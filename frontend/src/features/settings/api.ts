@@ -8,6 +8,7 @@ export type ConfigSource = components["schemas"]["ConfigSource"];
 export type ConfigApiError = components["schemas"]["Error"];
 export type NamingPreviewRequest = components["schemas"]["NamingPreviewRequest"];
 export type NamingPreviewResponse = components["schemas"]["NamingPreviewResponse"];
+export type NamingPreviewWarning = components["schemas"]["NamingPreviewWarning"];
 
 type Result<T> = { data: T | null; error: ConfigApiError | null };
 
