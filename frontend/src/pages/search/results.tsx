@@ -30,7 +30,7 @@ import {
 } from "@/features/search/components/search-special-filters";
 import { SearchError, SearchNoResults } from "@/features/search/components/search-states";
 import UserList, { UserListSkeleton } from "@/features/search/components/user-list";
-import { useRankedPageSize } from "@/features/search/hooks/use-ranked-page-size";
+import { useIllustSearchPageSize } from "@/features/search/hooks/use-illust-search-page-size";
 import { useSearchHistory } from "@/features/search/hooks/use-search-history";
 import { useMessages } from "@/i18n";
 import { type PageObservation, pageOutcome, pagerStateOf } from "@/lib/pagination";
@@ -113,12 +113,11 @@ function SearchResults({ keyword }: SearchResultsProps) {
     const endDate = readDateParam(searchParams, "end_date");
     const excludeAi = readExcludeAi(searchParams);
     const page = readPage(searchParams);
-    // bookmarks_desc / views_desc paginate in disjoint ranked windows of
-    // SEARCH_PAGE_SIZE * sample.pages (the backend re-ranks each window and
-    // returns the next window's offset); a normal sort uses the plain page size.
-    const ranked = type === "illust" && isRankedSearchSort(sort);
-    const rankedPageSize = useRankedPageSize(ranked);
-    const pageSize = ranked ? rankedPageSize : SEARCH_PAGE_SIZE;
+    // Illust search pages in disjoint windows of SEARCH_PAGE_SIZE * sample.pages
+    // for every sort (the backend fetches one window per response and returns the
+    // next window's offset); user search uses Pixiv's plain page size.
+    const illustPageSize = useIllustSearchPageSize(type === "illust");
+    const pageSize = type === "illust" ? illustPageSize : SEARCH_PAGE_SIZE;
     const offsetOf = (p: number) => (p - 1) * pageSize;
     const illustParams = {
         word: keyword,
@@ -143,7 +142,7 @@ function SearchResults({ keyword }: SearchResultsProps) {
     });
     const activeQuery = type === "illust" ? illustQuery : userQuery;
 
-    // The page stride is part of the list identity: a ranked window size change (settings)
+    // The page stride is part of the list identity: an illust window size change (settings)
     // re-slices the results, so pages learned under the old stride no longer apply.
     const queryClient = useQueryClient();
     const { frontier, record } = usePageFrontier(
@@ -260,16 +259,12 @@ function SearchResults({ keyword }: SearchResultsProps) {
         scrollAppToTop();
     };
 
-    // Prefetch on intent. Ranked sorts are skipped: one ranked page fans out to several
+    // Prefetch on intent, user search only: one illust page fans out to several
     // upstream requests, too costly to spend on a hover.
     const onPageIntent = (p: number) => {
         const fetched =
             type === "illust"
-                ? ranked
-                    ? null
-                    : queryClient
-                          .fetchQuery(searchIllustsQueryOptions({ ...illustParams, offset: offsetOf(p) }))
-                          .then((d) => pageOutcome(d.next_offset != null, d.illusts.length))
+                ? null
                 : queryClient
                       .fetchQuery(searchUsersQueryOptions({ ...userParams, offset: offsetOf(p) }))
                       .then((d) => pageOutcome(d.next_offset != null, d.user_previews.length));

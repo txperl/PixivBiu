@@ -129,24 +129,26 @@ type ImageCacheConfig struct {
 // duration fields reach services already decoded.
 func (c ImageCacheConfig) MaxBytes() int64 { return c.MaxSizeMB << 20 }
 
-// SearchConfig groups search-behavior settings. Pixiv's native popularity sort
-// (popular_desc) is Premium-only, so the bookmarks_desc / views_desc sorts
-// approximate it for any account by ranking date-sorted results locally on the
-// already-present total_bookmarks / total_view counts. Sample.Pages is the
-// window size: one search page shows Sample.Pages*30 date_desc works re-ranked,
-// and the pager steps to the next disjoint window. Sample.Concurrency bounds how
-// many of those upstream pages the ranked handler fetches in parallel (the page
-// offsets are deterministic +30 steps, so the window can be fanned out instead of
-// walked one-by-one). Hot-reloadable: the search handler reads both live per
-// request, via atomics seeded + updated by an OnReload hook in
-// cmd/server/main.go (Manager.Config() is boot-pinned), so there's no restart tag.
+// SearchConfig groups search-behavior settings. Sample.Pages is the illust search
+// window size: for every illust sort, one search page shows Sample.Pages*30 works
+// and the pager steps to the next disjoint window. Pixiv-native sorts keep Pixiv's
+// order; Pixiv's popularity sort (popular_desc) is Premium-only, so the synthetic
+// bookmarks_desc / views_desc sorts approximate it for any account by fetching the
+// window date-sorted and ranking it locally on total_bookmarks / total_view.
+// Sample.Concurrency bounds how many of a window's upstream pages are fetched in
+// parallel (the page offsets are deterministic +30 steps, so the window can be
+// fanned out instead of walked one-by-one). User search is unaffected. The key
+// names predate windowing every sort and are kept for compatibility.
+// Hot-reloadable: the search handler reads both live per request, via atomics
+// seeded + updated by an OnReload hook in cmd/server/reload.go (Manager.Config()
+// is boot-pinned), so there's no restart tag.
 type SearchConfig struct {
-	Sample SearchSampleConfig `koanf:"sample"` // ranked-sort window size + fan-out
+	Sample SearchSampleConfig `koanf:"sample"` // illust search window size + fan-out
 }
 
 type SearchSampleConfig struct {
-	Pages       int `koanf:"pages" cfg:"min=1,max=20"`      // upstream pages (~30 works each) per ranked search page for bookmarks_desc/views_desc
-	Concurrency int `koanf:"concurrency" cfg:"min=1,max=8"` // max upstream pages fetched in parallel per ranked search (capped at Pages)
+	Pages       int `koanf:"pages" cfg:"min=1,max=20"`      // upstream pages (~30 works each) per illust search page, for every sort
+	Concurrency int `koanf:"concurrency" cfg:"min=1,max=8"` // max upstream pages fetched in parallel per illust search page (capped at Pages)
 }
 
 // defaultUpdateChannel is the build-derived default for app.update.channel,
@@ -207,8 +209,8 @@ var baseDefaults = sync.OnceValue(func() map[string]any {
 
 		"image.cache.max_size_mb": int64(2048), // 2 GiB
 
-		"search.sample.pages":       5, // ~150 works sampled for bookmarks_desc/views_desc local sort
-		"search.sample.concurrency": 3, // upstream pages fetched in parallel per ranked search (conservative vs Pixiv rate limits)
+		"search.sample.pages":       5, // ~150 works per illust search page
+		"search.sample.concurrency": 3, // upstream pages fetched in parallel per illust search page (conservative vs Pixiv rate limits)
 	}
 })
 

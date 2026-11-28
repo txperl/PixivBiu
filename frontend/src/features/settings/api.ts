@@ -17,7 +17,7 @@ export async function getConfig(): Promise<Result<ConfigView>> {
 }
 
 // Cached read of the live config for non-settings consumers (e.g. search sizing
-// its ranked-sort windows from search.sample.pages). The settings page keeps its
+// its illust windows from search.sample.pages). The settings page keeps its
 // own FetchState loader, so this is a separate, lighter cache; it may briefly lag
 // a settings PATCH until it refetches on the next mount (or return to a kept-alive
 // page) after going stale — `refetchOnMount: true` restores that time-based refresh,

@@ -18,6 +18,12 @@ import (
 
 func bookmarkHandler(t *testing.T, upstream http.HandlerFunc) http.Handler {
 	t.Helper()
+	return HandlerWithOptions(&APIHandler{svc: stubPixivService(t, upstream)}, ChiServerOptions{})
+}
+
+// stubPixivService returns a signed-in pixiv.Service whose client talks to upstream.
+func stubPixivService(t *testing.T, upstream http.HandlerFunc) *pixiv.Service {
+	t.Helper()
 	srv := httptest.NewServer(upstream)
 	t.Cleanup(srv.Close)
 	store := state.NewStore(filepath.Join(t.TempDir(), "state.json"))
@@ -30,7 +36,7 @@ func bookmarkHandler(t *testing.T, upstream http.HandlerFunc) http.Handler {
 	}
 	pixivgo.WithBaseURL(srv.URL)(svc.Client())
 	pixivgo.WithHTTPClient(srv.Client())(svc.Client())
-	return HandlerWithOptions(&APIHandler{svc: svc}, ChiServerOptions{})
+	return svc
 }
 
 func TestBookmarkRequestValidation(t *testing.T) {

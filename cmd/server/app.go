@@ -46,7 +46,7 @@ type app struct {
 	hbAtomic *atomic.Int64
 	// searchPagesAtomic / searchConcurrencyAtomic let the reload hook adjust
 	// search.sample.pages and .concurrency live; the handler reads them per
-	// bookmarks_desc/views_desc search.
+	// illust search request.
 	searchPagesAtomic       *atomic.Int64
 	searchConcurrencyAtomic *atomic.Int64
 
