@@ -31,7 +31,7 @@ type APIHandler struct {
 	// connection so a hot-reload of inbox.heartbeat affects new streams.
 	heartbeat *atomic.Int64
 	// searchSamplePages is search.sample.pages, read per request so a
-	// hot-reload affects the next bookmarks_desc/views_desc search. Same
+	// hot-reload affects the next illust search. Same
 	// live-via-atomic pattern as heartbeat (Manager.Config() is boot-pinned).
 	searchSamplePages *atomic.Int64
 	// searchSampleConcurrency is search.sample.concurrency, read the same

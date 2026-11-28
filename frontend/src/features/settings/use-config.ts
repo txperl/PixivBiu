@@ -69,11 +69,11 @@ export function useConfig(): UseConfigResult {
     // sensitive-field edit.
     //
     // Also write the authoritative view into the shared ["config"] query cache
-    // so non-settings readers (search sizes its ranked-sort window from
-    // search.sample.pages via useRankedPageSize) see the new value immediately
+    // so non-settings readers (search sizes its illust window from
+    // search.sample.pages via useIllustSearchPageSize) see the new value immediately
     // after a save/reset — a PATCH/reset here doesn't otherwise touch that cache,
     // so it would serve a stale window size until staleTime elapsed and produce
-    // wrong ranked-search offsets.
+    // wrong illust-search offsets.
     const applyView = useCallback(
         (next: ConfigView) => {
             setView((prev) => (prev && JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
