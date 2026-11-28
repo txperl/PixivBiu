@@ -2,7 +2,7 @@ illusts:
   get:
     operationId: searchIllusts
     summary: Search illusts
-    description: Matches by keyword or tag; see `search_target` for matching mode and `sort` for ordering.
+    description: Matches by keyword or tag; see `search_target` for matching mode and `sort` for ordering. Every sort returns one window of `search.sample.pages` × 30 upstream results per page; `next_offset` is the offset of the next window, or null at the end.
     tags: [search]
     parameters:
       - name: word

@@ -24,11 +24,11 @@ export const SEARCH_TARGETS: readonly SearchTarget[] = [
 // User search offers only Pixiv-native sorts.
 export const SEARCH_SORTS: readonly SearchSort[] = ["date_desc", "date_asc", "popular_desc"] as const;
 
-// bookmarks_desc / views_desc are synthetic: the backend samples date_desc results
-// and ranks them locally, so they work for any account (Pixiv's popular_desc is
-// Premium-only). They paginate in disjoint windows of SEARCH_PAGE_SIZE *
-// sample.pages — each page is re-ranked and next_offset advances to the next
-// window (see useRankedPageSize + the backend's searchIllustsRanked).
+// bookmarks_desc / views_desc are synthetic: the backend fetches a date_desc window
+// and ranks it locally, so they work for any account (Pixiv's popular_desc is
+// Premium-only). Like every illust sort they paginate in disjoint windows of
+// SEARCH_PAGE_SIZE * sample.pages; these two are additionally re-ranked within
+// each window (see useIllustSearchPageSize + the backend's SearchIllusts).
 const RANKED_SEARCH_SORTS: readonly SearchSort[] = ["bookmarks_desc", "views_desc"] as const;
 
 // Illust search offers the native sorts plus the synthetic ranked ones.
