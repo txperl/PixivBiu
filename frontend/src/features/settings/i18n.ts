@@ -22,7 +22,7 @@ const cfgMessageKey = (field: FieldSpec): string => `cfg_${field.key.replaceAll(
 
 export function useFieldText(): (field: FieldSpec) => string {
     const m = useMessages();
-    // Keyed by `cfg_` + field.key.replaceAll(".", "_"). Covers all 31 leaf
+    // Keyed by `cfg_` + field.key.replaceAll(".", "_"). Covers all 32 leaf
     // fields; anything else falls through to the raw field.key.
     const map: Record<string, () => string> = {
         cfg_app_language: () => m.cfg_app_language(),
@@ -55,6 +55,7 @@ export function useFieldText(): (field: FieldSpec) => string {
         cfg_inbox_buffer_size: () => m.cfg_inbox_buffer_size(),
         cfg_inbox_progress_throttle: () => m.cfg_inbox_progress_throttle(),
         cfg_inbox_heartbeat: () => m.cfg_inbox_heartbeat(),
+        cfg_image_upstream: () => m.cfg_image_upstream(),
         cfg_image_cache_max_size_mb: () => m.cfg_image_cache_max_size_mb(),
         cfg_search_sample_pages: () => m.cfg_search_sample_pages(),
         cfg_search_sample_concurrency: () => m.cfg_search_sample_concurrency(),
@@ -85,6 +86,7 @@ export function useFieldHint(): (field: FieldSpec) => string | undefined {
         cfg_download_ugoira_format: () => m.cfg_download_ugoira_format_hint(),
         cfg_download_store_file: () => m.cfg_download_store_file_hint(),
         cfg_inbox_buffer_size: () => m.cfg_inbox_buffer_size_hint(),
+        cfg_image_upstream: () => m.cfg_image_upstream_hint(),
         cfg_image_cache_max_size_mb: () => m.cfg_image_cache_max_size_mb_hint(),
         cfg_search_sample_pages: () => m.cfg_search_sample_pages_hint(),
         cfg_search_sample_concurrency: () => m.cfg_search_sample_concurrency_hint(),

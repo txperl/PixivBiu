@@ -11,6 +11,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/txperl/PixivBiu/internal/pximg"
 )
 
 func TestHttpDownload_WritesFileAndReportsProgress(t *testing.T) {
@@ -31,6 +33,7 @@ func TestHttpDownload_WritesFileAndReportsProgress(t *testing.T) {
 	total, written, err := httpDownload(
 		context.Background(),
 		http.DefaultClient,
+		pximg.Upstream{},
 		srv.URL,
 		"https://app-api.pixiv.net/",
 		dest,
@@ -86,7 +89,7 @@ func TestHttpDownload_CancelRemovesPartial(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 		cancel()
 	}()
-	_, _, err := httpDownload(ctx, http.DefaultClient, srv.URL, "", dest, "tsk_test", nil, nil)
+	_, _, err := httpDownload(ctx, http.DefaultClient, pximg.Upstream{}, srv.URL, "", dest, "tsk_test", nil, nil)
 	if err == nil {
 		t.Fatal("expected cancel error")
 	}
@@ -111,7 +114,7 @@ func TestHttpDownload_LongNameAndRenameFailureCleanup(t *testing.T) {
 			}
 		}
 		taskID := newID("tsk_")
-		_, _, err := httpDownload(context.Background(), srv.Client(), srv.URL, "", dest, taskID, nil, nil)
+		_, _, err := httpDownload(context.Background(), srv.Client(), pximg.Upstream{}, srv.URL, "", dest, taskID, nil, nil)
 		if (err != nil) != failRename {
 			t.Fatalf("failRename=%v: %v", failRename, err)
 		}
@@ -132,7 +135,7 @@ func TestHttpDownload_4xxNotRetryable(t *testing.T) {
 	t.Cleanup(srv.Close)
 
 	_, _, err := httpDownload(
-		context.Background(), http.DefaultClient, srv.URL, "", filepath.Join(t.TempDir(), "x"), "tsk_test", nil, nil,
+		context.Background(), http.DefaultClient, pximg.Upstream{}, srv.URL, "", filepath.Join(t.TempDir(), "x"), "tsk_test", nil, nil,
 	)
 	if err == nil {
 		t.Fatal("expected error")
@@ -149,7 +152,7 @@ func TestHttpDownload_5xxIsRetryable(t *testing.T) {
 	t.Cleanup(srv.Close)
 
 	_, _, err := httpDownload(
-		context.Background(), http.DefaultClient, srv.URL, "", filepath.Join(t.TempDir(), "x"), "tsk_test", nil, nil,
+		context.Background(), http.DefaultClient, pximg.Upstream{}, srv.URL, "", filepath.Join(t.TempDir(), "x"), "tsk_test", nil, nil,
 	)
 	if err == nil {
 		t.Fatal("expected error")
@@ -181,6 +184,7 @@ func TestHttpDownload_OnSizeFiresBeforeFirstProgress(t *testing.T) {
 	_, _, err := httpDownload(
 		context.Background(),
 		http.DefaultClient,
+		pximg.Upstream{},
 		srv.URL,
 		"",
 		dest,
@@ -250,7 +254,7 @@ func TestHttpDownload_OverwritesExistingDestination(t *testing.T) {
 	t.Cleanup(srv.Close)
 
 	_, written, err := httpDownload(
-		context.Background(), http.DefaultClient, srv.URL, "", dest, "tsk_over", nil, nil,
+		context.Background(), http.DefaultClient, pximg.Upstream{}, srv.URL, "", dest, "tsk_over", nil, nil,
 	)
 	if err != nil {
 		t.Fatalf("download: %v", err)
@@ -316,7 +320,7 @@ func TestHttpDownload_ConcurrentTasksSameDestIsolatePartFiles(t *testing.T) {
 		go func() {
 			defer close(task.done)
 			var written int64
-			_, _, err := httpDownload(ctx, http.DefaultClient, srv.URL+"?who="+who, "", dest, task.id, nil, func(delta int64) {
+			_, _, err := httpDownload(ctx, http.DefaultClient, pximg.Upstream{}, srv.URL+"?who="+who, "", dest, task.id, nil, func(delta int64) {
 				written += delta
 				if written == int64(len(task.body)) {
 					close(task.ready)

@@ -116,8 +116,13 @@ type InboxConfig struct {
 // ImageConfig groups the image-proxy / disk-cache settings backing
 // GET /proxy/img. Hot-reloadable: the cache ceiling is read live on each
 // store and the HTTP client (which reuses pixiv.proxy) is rebuilt on reload.
+//
+// Upstream optionally routes i.pximg.net fetches (image proxy and downloads)
+// through a mirror base URL; empty = the official CDN. It is validated by
+// pximg.ParseUpstream (registered in cmd/server/app.go).
 type ImageConfig struct {
-	Cache ImageCacheConfig `koanf:"cache"` // on-disk image cache
+	Upstream string           `koanf:"upstream"` // image mirror base URL ("" = i.pximg.net)
+	Cache    ImageCacheConfig `koanf:"cache"`    // on-disk image cache
 }
 
 type ImageCacheConfig struct {
@@ -207,6 +212,7 @@ var baseDefaults = sync.OnceValue(func() map[string]any {
 		"inbox.progress_throttle": "250ms",
 		"inbox.heartbeat":         "15s",
 
+		"image.upstream":          "",          // official i.pximg.net
 		"image.cache.max_size_mb": int64(2048), // 2 GiB
 
 		"search.sample.pages":       5, // ~150 works per illust search page

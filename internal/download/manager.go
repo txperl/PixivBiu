@@ -21,6 +21,7 @@ import (
 
 	"github.com/txperl/PixivBiu/internal/config"
 	"github.com/txperl/PixivBiu/internal/pixiv"
+	"github.com/txperl/PixivBiu/internal/pximg"
 )
 
 // dlState bundles the download config with the objects derived from it
@@ -33,7 +34,8 @@ type dlState struct {
 	cfg      config.DownloadConfig
 	renderer *Renderer
 	client   *http.Client
-	proxyURL string // pixiv.proxy reused for image fetches; tracked to detect changes
+	proxyURL string         // pixiv.proxy reused for image fetches; tracked to detect changes
+	upstream pximg.Upstream // image.upstream mirror; zero = official CDN
 }
 
 // Manager owns the download queue, worker pool, job index, and
@@ -66,6 +68,7 @@ type Manager struct {
 //
 // proxyURL is reused from pixiv.proxy. bypass_sni is intentionally not
 // plumbed: its DoH client only resolves the API host, not i.pximg.net.
+// upstream is the parsed image.upstream mirror shared with the image proxy.
 //
 // root anchors a relative download.output_dir and populates
 // NameContext.Root; the composition root computes it once
@@ -73,6 +76,7 @@ type Manager struct {
 func NewManager(
 	cfg config.DownloadConfig,
 	proxyURL string,
+	upstream pximg.Upstream,
 	logger *slog.Logger,
 	svc *pixiv.Service,
 	store *Store,
@@ -109,7 +113,7 @@ func NewManager(
 		jobs:     jobs,
 		queue:    make(chan *Task, qSize),
 	}
-	m.state.Store(&dlState{cfg: cfg, renderer: renderer, client: client, proxyURL: proxyURL})
+	m.state.Store(&dlState{cfg: cfg, renderer: renderer, client: client, proxyURL: proxyURL, upstream: upstream})
 	return m, nil
 }
 
@@ -133,17 +137,23 @@ func (m *Manager) Home() string { return m.homeDir }
 
 // Reload swaps in download config that changed at runtime, rebuilding
 // the template renderer and HTTP client. proxyURL is pixiv.proxy, reused
-// for image fetches. Restart-only fields (max_concurrent, store_file)
+// for image fetches; upstream is the image.upstream mirror. Restart-only fields (max_concurrent, store_file)
 // are pinned to the running values — the worker pool and store path are
 // fixed for the process lifetime — so a change to only those is a no-op
 // here. Build-before-commit: on any build error the running state is
 // left untouched and the error returned, so the caller can log and keep
 // serving the previous good config.
-func (m *Manager) Reload(cfg config.DownloadConfig, proxyURL string) error {
+func (m *Manager) Reload(cfg config.DownloadConfig, proxyURL string, upstream pximg.Upstream) error {
 	cur := m.state.Load()
 	cfg.MaxConcurrent = cur.cfg.MaxConcurrent
 	cfg.StoreFile = cur.cfg.StoreFile
 	if cfg == cur.cfg && proxyURL == cur.proxyURL {
+		if upstream != cur.upstream {
+			// Mirror-only change: keep the renderer and warm client.
+			next := *cur
+			next.upstream = upstream
+			m.state.Store(&next)
+		}
 		return nil
 	}
 
@@ -155,7 +165,7 @@ func (m *Manager) Reload(cfg config.DownloadConfig, proxyURL string) error {
 	if err != nil {
 		return fmt.Errorf("rebuild http client: %w", err)
 	}
-	m.state.Store(&dlState{cfg: cfg, renderer: renderer, client: client, proxyURL: proxyURL})
+	m.state.Store(&dlState{cfg: cfg, renderer: renderer, client: client, proxyURL: proxyURL, upstream: upstream})
 	return nil
 }
 
@@ -854,6 +864,7 @@ func (m *Manager) runDownloadWithRetries(taskCtx, parent context.Context, task *
 		_, written, err := httpDownload(
 			taskCtx,
 			st.client,
+			st.upstream,
 			task.URL,
 			st.cfg.Referer,
 			task.FilePath,

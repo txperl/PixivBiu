@@ -8,6 +8,11 @@ import { Switch } from "@/components/ui/switch";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { detectProxies } from "@/features/auth/api";
 import { type FieldSpec, useFieldEnumLabel } from "@/features/settings";
+import {
+    IMAGE_UPSTREAM_MIRRORS,
+    IMAGE_UPSTREAM_OFFICIAL,
+    matchImageUpstreamPreset,
+} from "@/features/settings/image-upstream";
 import { useMessages } from "@/i18n";
 import { MapsSearchIcon } from "@/lib/icons";
 import { cn } from "@/lib/utils";
@@ -257,6 +262,85 @@ function ProxyControl(props: ControlProps) {
     );
 }
 
+// Select sentinels: "" can't be a Select item value, and "custom" isn't a URL.
+const UPSTREAM_OFFICIAL_ITEM = "official";
+const UPSTREAM_CUSTOM_ITEM = "custom";
+
+// Backs the "imageUpstream" control kind (image.upstream): a preset picker
+// (official CDN, known public mirrors, custom) plus a URL input in custom
+// mode. The saved value is always a plain base URL ("" = official), so the
+// backend stays preset-agnostic; a value matching no preset shows as custom.
+function ImageUpstreamControl({ id, value, invalid, disabled, describedBy, onChange }: ControlProps) {
+    const m = useMessages();
+    const preset = matchImageUpstreamPreset(value);
+    // Choosing "custom" with an empty/preset value must keep the input open
+    // even though the value alone would map back to a preset.
+    const [customChosen, setCustomChosen] = useState(false);
+    const custom = customChosen || preset === null;
+    const selected = custom
+        ? UPSTREAM_CUSTOM_ITEM
+        : preset === IMAGE_UPSTREAM_OFFICIAL
+          ? UPSTREAM_OFFICIAL_ITEM
+          : (preset as string);
+
+    const items = [
+        { value: UPSTREAM_OFFICIAL_ITEM, label: m.settings_image_upstream_official() },
+        ...IMAGE_UPSTREAM_MIRRORS.map((url) => ({ value: url, label: new URL(url).host })),
+        { value: UPSTREAM_CUSTOM_ITEM, label: m.settings_image_upstream_custom() },
+    ];
+
+    const onSelect = (next: string) => {
+        if (next === UPSTREAM_CUSTOM_ITEM) {
+            setCustomChosen(true);
+            // Start from a blank URL rather than echoing the preset address.
+            if (preset !== null) onChange("");
+            return;
+        }
+        setCustomChosen(false);
+        onChange(next === UPSTREAM_OFFICIAL_ITEM ? IMAGE_UPSTREAM_OFFICIAL : next);
+    };
+
+    return (
+        <div className="flex max-w-md items-center gap-2">
+            <Select items={items} value={selected} disabled={disabled} onValueChange={(v) => onSelect(String(v))}>
+                <SelectTrigger
+                    id={id}
+                    aria-invalid={(invalid && !custom) || undefined}
+                    aria-describedby={describedBy}
+                    className="w-[8.5rem] shrink-0"
+                >
+                    <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                    <SelectGroup>
+                        {items.map((item) => (
+                            <SelectItem key={item.value} value={item.value}>
+                                {item.label}
+                            </SelectItem>
+                        ))}
+                    </SelectGroup>
+                </SelectContent>
+            </Select>
+            {custom && (
+                <Input
+                    type="url"
+                    inputMode="url"
+                    spellCheck={false}
+                    autoComplete="off"
+                    value={value}
+                    disabled={disabled}
+                    aria-label={m.settings_image_upstream_custom_label()}
+                    aria-invalid={invalid || undefined}
+                    aria-describedby={describedBy}
+                    placeholder="https://example.com"
+                    className="min-w-0 flex-1 font-mono"
+                    onChange={(e) => onChange(e.target.value)}
+                />
+            )}
+        </div>
+    );
+}
+
 // Dispatches to the right control for a field. The control kind was decided
 // once in compileSchema, so this is a pure switch.
 export function FieldControl(props: ControlProps) {
@@ -273,6 +357,8 @@ export function FieldControl(props: ControlProps) {
             return <TemplateControl {...props} />;
         case "proxy":
             return <ProxyControl {...props} />;
+        case "imageUpstream":
+            return <ImageUpstreamControl {...props} />;
         default:
             return <InputControl {...props} />;
     }

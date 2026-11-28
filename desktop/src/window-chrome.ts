@@ -6,10 +6,14 @@ import type { BrowserWindow, BrowserWindowConstructorOptions } from "electron";
 // --pixivbiu-frameless / --pixivbiu-frost args (see preload.ts), selecting
 // matching layout and backdrop treatments when supported by the bundled SPA.
 
-// Light-scheme fallbacks matching the SPA's surface tokens
+// Fallbacks matching the SPA's pre-JS surface tokens for each scheme
 // (frontend/src/styles/material-you.css --md-sys-color-surface / on-surface).
-const SOLID_BG = "#fdf7ff";
-const WCO_SYMBOL = "#1c1b20";
+const SOLID_BG = { light: "#fdf7ff", dark: "#1a110f" } as const;
+const WCO_SYMBOL = { light: "#1c1b20", dark: "#f1dfdb" } as const;
+const TRANSPARENT = "#00000000";
+
+type Scheme = keyof typeof SOLID_BG;
+const schemeOf = (dark: boolean): Scheme => (dark ? "dark" : "light");
 
 // Height of the Windows caption-button overlay; the SPA's title bar uses
 // env(titlebar-area-height) with a fallback that must match this value.
@@ -57,7 +61,11 @@ export function framelessChrome(): boolean {
     return process.platform === "darwin" || process.platform === "win32";
 }
 
-export function chromeOptions(): BrowserWindowConstructorOptions {
+// chromeOptions returns the window's chrome for the current platform. `dark`
+// is nativeTheme.shouldUseDarkColors; it picks the solid fallback colors
+// (frosted materials follow nativeTheme on their own).
+export function chromeOptions(dark = false): BrowserWindowConstructorOptions {
+    const scheme = schemeOf(dark);
     if (process.platform === "darwin") {
         return {
             titleBarStyle: "hiddenInset",
@@ -68,26 +76,40 @@ export function chromeOptions(): BrowserWindowConstructorOptions {
             // focus automatically. backgroundColor must be fully transparent
             // for the material to show (and it kills the first-paint flash).
             vibrancy: "sidebar",
-            backgroundColor: "#00000000",
+            backgroundColor: TRANSPARENT,
         };
     }
     if (process.platform === "win32") {
         const frost = frostCapable();
         return {
             titleBarStyle: "hidden",
-            titleBarOverlay: {
-                // Caption buttons float over the frost; solid surface color
-                // when mica is unavailable.
-                color: frost ? "#00000000" : SOLID_BG,
-                symbolColor: WCO_SYMBOL,
-                height: WCO_HEIGHT,
-            },
+            titleBarOverlay: { ...captionOverlay(scheme, frost), height: WCO_HEIGHT },
             ...(frost
-                ? { backgroundMaterial: "mica" as const, backgroundColor: "#00000000" }
-                : { backgroundColor: SOLID_BG }),
+                ? { backgroundMaterial: "mica" as const, backgroundColor: TRANSPARENT }
+                : { backgroundColor: SOLID_BG[scheme] }),
         };
     }
-    return { backgroundColor: SOLID_BG };
+    return { backgroundColor: SOLID_BG[scheme] };
+}
+
+// Caption buttons float over the frost; solid surface color when mica is
+// unavailable. Symbols follow the scheme either way.
+function captionOverlay(scheme: Scheme, frost: boolean): { color: string; symbolColor: string } {
+    return { color: frost ? TRANSPARENT : SOLID_BG[scheme], symbolColor: WCO_SYMBOL[scheme] };
+}
+
+// applyWindowTheme re-colors an existing window's solid chrome after a
+// nativeTheme change. Translucent windows only need the caption symbols:
+// the native material itself tracks nativeTheme.
+export function applyWindowTheme(win: BrowserWindow, dark: boolean): void {
+    const scheme = schemeOf(dark);
+    const frost = frostCapable();
+    if (process.platform === "win32") {
+        win.setTitleBarOverlay({ ...captionOverlay(scheme, frost), height: WCO_HEIGHT });
+        if (!frost) win.setBackgroundColor(SOLID_BG[scheme]);
+        return;
+    }
+    if (process.platform !== "darwin") win.setBackgroundColor(SOLID_BG[scheme]);
 }
 
 // chromeArgs are appended to the renderer's argv so the preload bridge can
@@ -107,28 +129,34 @@ export function shellPageChrome({ nativeBackdrop = false }: { nativeBackdrop?: b
     return `<style>
         :root {
             --chrome-height: ${height}px;
-            --shell-page-background: ${frost ? "transparent" : SOLID_BG};
+            --shell-page-background: ${frost ? "transparent" : SOLID_BG.light};
+            --shell-page-foreground: ${WCO_SYMBOL.light};
             --shell-page-muted: #625d68;
             --shell-page-matrix-base: #c4becf;
             --shell-page-accent: #65558f;
+            color-scheme: light dark;
             background: transparent;
         }
-        ${frost ? `@media (prefers-color-scheme: dark) {
+        /* prefers-color-scheme follows nativeTheme.themeSource, which the
+           shell sets from the SPA's appearance preference (theme.ts). */
+        @media (prefers-color-scheme: dark) {
             :root {
+                ${frost ? "" : `--shell-page-background: ${SOLID_BG.dark};`}
+                --shell-page-foreground: ${WCO_SYMBOL.dark};
                 --shell-page-muted: #e6e1e9;
                 --shell-page-matrix-base: #696270;
                 --shell-page-accent: #d0bcff;
             }
-        }` : ""}
+        }
         @media (forced-colors: active) {
             :root { --shell-page-background: Canvas; }
         }
         ${process.platform === "win32" ? `:root { --chrome-height: max(${WCO_HEIGHT}px, calc(env(titlebar-area-y, 0px) + env(titlebar-area-height, ${WCO_HEIGHT}px))); }` : ""}
         :root[data-window-fullscreen] { --chrome-height: 0px; }
-        body { margin: 0; font: 14px/1.6 system-ui,sans-serif; background: var(--shell-page-background); color: ${WCO_SYMBOL}; }
+        body { margin: 0; font: 14px/1.6 system-ui,sans-serif; background: var(--shell-page-background); color: var(--shell-page-foreground); }
         .window-titlebar { height: var(--chrome-height); overflow: hidden; app-region: drag; -webkit-app-region: drag; user-select: none; }
         .window-titlebar span { display: block; box-sizing: border-box; margin-left: env(titlebar-area-x, 0px); width: env(titlebar-area-width, 0px); padding: 0 16px; overflow: hidden; white-space: nowrap; font-size: 12px; line-height: var(--chrome-height); opacity: .6; }
         main { padding: 3rem; }
-        a { color: #65558f; app-region: no-drag; -webkit-app-region: no-drag; }
+        a { color: var(--shell-page-accent); app-region: no-drag; -webkit-app-region: no-drag; }
     </style>`;
 }
