@@ -16,6 +16,7 @@ import (
 	"github.com/txperl/PixivBiu/internal/imgcache"
 	"github.com/txperl/PixivBiu/internal/inbox"
 	"github.com/txperl/PixivBiu/internal/pixiv"
+	"github.com/txperl/PixivBiu/internal/pximg"
 	"github.com/txperl/PixivBiu/internal/runtimepath"
 	"github.com/txperl/PixivBiu/internal/server"
 	"github.com/txperl/PixivBiu/internal/state"
@@ -105,6 +106,14 @@ func newApp(root, cacheRoot, settingsPath string, openFlag *bool, openFlagSet bo
 			}
 			return nil
 		}),
+		// The reload hooks and boot wiring assume image.upstream parses.
+		// Attribute the failure to the field so Settings shows it inline.
+		config.WithValidator(func(c *config.Config) error {
+			if _, err := pximg.ParseUpstream(c.Image.Upstream); err != nil {
+				return &config.PatchError{Errors: map[string]string{"image.upstream": err.Error()}}
+			}
+			return nil
+		}),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("load config: %w", err)
@@ -148,7 +157,12 @@ func newApp(root, cacheRoot, settingsPath string, openFlag *bool, openFlagSet bo
 	a.storeFile = runtimepath.Anchor(root, a.cfg.Download.StoreFile)
 	dlStore := download.NewStore(a.storeFile)
 	a.dlPub = download.NewPublisher(a.hub, a.cfg.Inbox.ProgressThrottle)
-	dlMgr, err := download.NewManager(a.cfg.Download, a.cfg.Pixiv.Proxy, logger, svc, dlStore, a.dlPub, root)
+	// image.upstream is shared by downloads and the image proxy.
+	imgUpstream, err := pximg.ParseUpstream(a.cfg.Image.Upstream)
+	if err != nil {
+		return nil, err
+	}
+	dlMgr, err := download.NewManager(a.cfg.Download, a.cfg.Pixiv.Proxy, imgUpstream, logger, svc, dlStore, a.dlPub, root)
 	if err != nil {
 		return nil, fmt.Errorf("init download manager: %w", err)
 	}
@@ -177,13 +191,15 @@ func newApp(root, cacheRoot, settingsPath string, openFlag *bool, openFlagSet bo
 	// usr/cache under the data root by default (consolidated layout), but
 	// -cache-dir / PIXIVBIU_CACHE_DIR relocate it (the desktop shell points it
 	// at the OS cache dir). It reuses pixiv.proxy and the download HTTP timeout
-	// so image traffic follows the same path/limits.
+	// so image traffic follows the same path/limits, and image.upstream so
+	// previews and downloads share one mirror.
 	imgProxy, err := imgcache.NewProxy(
 		filepath.Join(cacheRoot, "img"),
 		a.cfg.Image.Cache.MaxBytes(),
 		a.cfg.Download.Referer,
 		a.cfg.Pixiv.Proxy,
 		a.cfg.Download.HTTPTimeout,
+		imgUpstream,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("init image proxy: %w", err)

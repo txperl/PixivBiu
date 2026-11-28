@@ -56,11 +56,14 @@ export const FALLBACK_SECTION_ICON: IconSvgElement = Settings03Icon;
 // control: a monospace box plus a token-insertion palette and a live preview.
 // pixiv.proxy gets the "proxy" control: its secret input plus a button that
 // fills in the OS system proxy (overrides the sensitive→password default).
+// image.upstream gets the "imageUpstream" control: a mirror preset picker
+// (see image-upstream.ts) with a custom-URL input.
 export const CONTROL_OVERRIDE: Record<string, ControlKind> = {
     [OUTPUT_DIR_KEY]: "template",
     [FILE_KEY]: "template",
     [GROUP_KEY]: "template",
     "pixiv.proxy": "proxy",
+    "image.upstream": "imageUpstream",
 };
 
 // Advanced and internal (program-only) fields form one lower-priority tier:

@@ -18,6 +18,7 @@ import (
 
 	"github.com/txperl/PixivBiu/internal/config"
 	"github.com/txperl/PixivBiu/internal/inbox"
+	"github.com/txperl/PixivBiu/internal/pximg"
 )
 
 func newTestManager(t *testing.T) *Manager {
@@ -34,7 +35,7 @@ func newTestManager(t *testing.T) *Manager {
 	hub := inbox.NewHub(64)
 	pub := NewPublisher(hub, 0)
 	logger := slog.New(slog.DiscardHandler)
-	m, err := NewManager(cfg, "", logger, nil, NewStore(cfg.StoreFile), pub, "")
+	m, err := NewManager(cfg, "", pximg.Upstream{}, logger, nil, NewStore(cfg.StoreFile), pub, "")
 	if err != nil {
 		t.Fatalf("NewManager: %v", err)
 	}
@@ -239,7 +240,7 @@ func TestNewManager_HonorsProxy(t *testing.T) {
 	hub := inbox.NewHub(8)
 	pub := NewPublisher(hub, 0)
 	logger := slog.New(slog.DiscardHandler)
-	m, err := NewManager(cfg, proxy.URL, logger, nil, NewStore(cfg.StoreFile), pub, "")
+	m, err := NewManager(cfg, proxy.URL, pximg.Upstream{}, logger, nil, NewStore(cfg.StoreFile), pub, "")
 	if err != nil {
 		t.Fatalf("NewManager: %v", err)
 	}
@@ -507,7 +508,7 @@ func TestRemoveTerminal_PublishesEventsWithStableCounts(t *testing.T) {
 		Retry:             config.RetryConfig{Max: 2, InitialBackoff: 5 * time.Millisecond},
 		StoreFile:         filepath.Join(t.TempDir(), "downloads.json"),
 	}
-	m, err := NewManager(cfg, "", slog.New(slog.DiscardHandler), nil, NewStore(cfg.StoreFile), pub, "")
+	m, err := NewManager(cfg, "", pximg.Upstream{}, slog.New(slog.DiscardHandler), nil, NewStore(cfg.StoreFile), pub, "")
 	if err != nil {
 		t.Fatalf("NewManager: %v", err)
 	}
@@ -1035,7 +1036,7 @@ func TestReload_SwapsRendererAndConfig(t *testing.T) {
 	before := m.state.Load().renderer
 	cfg := m.conf()
 	cfg.FileTemplate = `{{.IllustID}}_v2{{.Ext}}`
-	if err := m.Reload(cfg, ""); err != nil {
+	if err := m.Reload(cfg, "", pximg.Upstream{}); err != nil {
 		t.Fatalf("Reload: %v", err)
 	}
 	if m.conf().FileTemplate != cfg.FileTemplate {
@@ -1051,7 +1052,7 @@ func TestReload_BadTemplateKeepsOldState(t *testing.T) {
 	before := m.state.Load()
 	cfg := m.conf()
 	cfg.FileTemplate = `{{.Nope` // unterminated action: parse error
-	if err := m.Reload(cfg, ""); err == nil {
+	if err := m.Reload(cfg, "", pximg.Upstream{}); err == nil {
 		t.Fatal("expected error for malformed template")
 	}
 	if m.state.Load() != before {
@@ -1064,7 +1065,7 @@ func TestReload_MaxConcurrentPinnedToStartup(t *testing.T) {
 	startup := m.conf().MaxConcurrent
 	cfg := m.conf()
 	cfg.MaxConcurrent = startup + 8 // restart-required: must not apply live
-	if err := m.Reload(cfg, ""); err != nil {
+	if err := m.Reload(cfg, "", pximg.Upstream{}); err != nil {
 		t.Fatalf("Reload: %v", err)
 	}
 	if got := m.conf().MaxConcurrent; got != startup {
@@ -1100,7 +1101,7 @@ func TestReload_ConcurrentWithReads(t *testing.T) {
 	for i := 0; i < 100; i++ {
 		cfg := m.conf()
 		cfg.Referer = "https://example.com/" + strconv.Itoa(i)
-		if err := m.Reload(cfg, ""); err != nil {
+		if err := m.Reload(cfg, "", pximg.Upstream{}); err != nil {
 			t.Fatalf("Reload: %v", err)
 		}
 	}
