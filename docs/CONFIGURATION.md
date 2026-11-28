@@ -169,8 +169,8 @@ Defaults below are core defaults; Docker/Desktop overrides are documented in the
 
 | Variable | Default | Values / notes | Flags |
 |---|---|---|---|
-| `PIXIVBIU_SEARCH_SAMPLE_PAGES` | `5` | `1`–`20` — page size for the bookmark-count / view-count illust-search sorts. Pixiv's popularity sort is Premium-only, so these sorts rank locally: each search page samples this many upstream pages (≈30 works each) and re-ranks them by bookmarks/views. Higher = more works per page, but more upstream requests (and latency) per page. | — |
-| `PIXIVBIU_SEARCH_SAMPLE_CONCURRENCY` | `3` | `1`–`8` — how many of those upstream sample pages are fetched in parallel per bookmark/view-count search page (capped at `PAGES`). Higher cuts the per-page wait roughly proportionally; keep it conservative to avoid hammering Pixiv (rate limits). | — |
+| `PIXIVBIU_SEARCH_SAMPLE_PAGES` | `5` | `1`–`20` — illust-search page size, in upstream pages (≈30 works each), for every sort. Native sorts (newest, oldest, Pixiv popularity) keep Pixiv's order; the bookmark-count / view-count sorts, which exist because Pixiv's popularity sort is Premium-only, re-rank each page locally. Higher = more works per page, but more upstream requests (and latency) per page. User search is unaffected (30 per page). | — |
+| `PIXIVBIU_SEARCH_SAMPLE_CONCURRENCY` | `3` | `1`–`8` — how many of those upstream pages are fetched in parallel per illust-search page (capped at `PAGES`). Higher cuts the per-page wait roughly proportionally; keep it conservative to avoid hammering Pixiv (rate limits). | — |
 
 ## Path templates
 

@@ -59,7 +59,7 @@ Open operations include health, the auth/onboarding surface, the image proxy, sy
 
 Pixiv-backed pagination returns `next_offset` or `next_max_bookmark_id`; send non-null continuation values back unchanged. Null means the end. Downloads use `page`/`per_page`, newest-first ordering, a filtered total, and global active/done counts.
 
-Bookmark/view-count search sorts sample date-ordered upstream pages and rank them locally. They are approximations, not Pixiv Premium popularity sorting or a global ranking. Window size and bounded parallelism come from `search.sample.*`.
+Illust search serves every sort as a window of several upstream pages fetched in parallel; window size and bounded parallelism come from `search.sample.*`. The merge stops at the first short page, so errors past the end of results don't fail the window, while an error before it does (the client pages by a fixed offset stride). Native sorts keep Pixiv's order. Bookmark/view-count sorts fetch the window date-ordered and rank it locally; they are approximations, not Pixiv Premium popularity sorting or a global ranking.
 
 ### Bookmark tags
 
