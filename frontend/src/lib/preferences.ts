@@ -8,6 +8,7 @@ const KEYS = [
     "pixivbiu.general-filters",
     "pixivbiu.search.history.v1",
     "pixivbiu.activity-bar",
+    "pixivbiu.theme",
 ] as const;
 
 export async function restoreDesktopPreferences(): Promise<void> {

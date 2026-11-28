@@ -17,6 +17,7 @@ import (
 
 	"github.com/txperl/PixivBiu/internal/config"
 	"github.com/txperl/PixivBiu/internal/pixiv"
+	"github.com/txperl/PixivBiu/internal/pximg"
 	"github.com/txperl/PixivBiu/internal/state"
 	"github.com/txperl/pixivgo"
 )
@@ -174,7 +175,7 @@ func TestMetadata_RecoverySkipsCompletedMedia(t *testing.T) {
 			if err := m.persist(); err != nil {
 				t.Fatal(err)
 			}
-			recovered, err := NewManager(m.conf(), "", m.logger, nil, m.store, m.pub, "")
+			recovered, err := NewManager(m.conf(), "", pximg.Upstream{}, m.logger, nil, m.store, m.pub, "")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -316,7 +317,7 @@ func TestSubmit_PinsMetadataAndPreservesPageIndexes(t *testing.T) {
 	for _, enabled := range []bool{true, false} {
 		cfg := m.conf()
 		cfg.SaveMetadata = enabled
-		if err := m.Reload(cfg, ""); err != nil {
+		if err := m.Reload(cfg, "", pximg.Upstream{}); err != nil {
 			t.Fatal(err)
 		}
 		submitted, err := m.Submit(context.Background(), 42)
@@ -324,7 +325,7 @@ func TestSubmit_PinsMetadataAndPreservesPageIndexes(t *testing.T) {
 			t.Fatal(err)
 		}
 		cfg.SaveMetadata = !enabled
-		if err := m.Reload(cfg, ""); err != nil {
+		if err := m.Reload(cfg, "", pximg.Upstream{}); err != nil {
 			t.Fatal(err)
 		}
 		job := m.jobs[submitted.ID]

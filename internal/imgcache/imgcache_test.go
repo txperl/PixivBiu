@@ -11,6 +11,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/txperl/PixivBiu/internal/pximg"
 )
 
 // dirSize sums the bytes of every regular file in dir — the on-disk truth the
@@ -49,7 +51,7 @@ func TestServeMissThenHit(t *testing.T) {
 	defer upstream.Close()
 
 	dir := t.TempDir()
-	p, err := NewProxy(dir, 0, testReferer, "", time.Second)
+	p, err := NewProxy(dir, 0, testReferer, "", time.Second, pximg.Upstream{})
 	if err != nil {
 		t.Fatalf("NewProxy: %v", err)
 	}
@@ -104,7 +106,7 @@ func TestServeUpstreamError(t *testing.T) {
 	}))
 	defer upstream.Close()
 
-	p, err := NewProxy(t.TempDir(), 0, "", "", time.Second)
+	p, err := NewProxy(t.TempDir(), 0, "", "", time.Second, pximg.Upstream{})
 	if err != nil {
 		t.Fatalf("NewProxy: %v", err)
 	}
@@ -133,7 +135,7 @@ func TestServeRejectsOversized(t *testing.T) {
 	defer upstream.Close()
 
 	dir := t.TempDir()
-	p, err := NewProxy(dir, 0, "", "", time.Second)
+	p, err := NewProxy(dir, 0, "", "", time.Second, pximg.Upstream{})
 	if err != nil {
 		t.Fatalf("NewProxy: %v", err)
 	}
@@ -158,7 +160,7 @@ func TestSweepEvictsOverCap(t *testing.T) {
 	defer upstream.Close()
 
 	// Cap 250 → low-water 225. Five 100-byte writes (=500) get trimmed to ≤225.
-	p, err := NewProxy(t.TempDir(), 250, "", "", time.Second)
+	p, err := NewProxy(t.TempDir(), 250, "", "", time.Second, pximg.Upstream{})
 	if err != nil {
 		t.Fatalf("NewProxy: %v", err)
 	}
@@ -192,7 +194,7 @@ func TestServeRejectsCrossHostRedirect(t *testing.T) {
 	}))
 	defer first.Close()
 
-	p, err := NewProxy(t.TempDir(), 0, "", "", time.Second)
+	p, err := NewProxy(t.TempDir(), 0, "", "", time.Second, pximg.Upstream{})
 	if err != nil {
 		t.Fatalf("NewProxy: %v", err)
 	}
@@ -218,7 +220,7 @@ func TestSweepUnderConcurrentMisses(t *testing.T) {
 	defer upstream.Close()
 
 	const cap = 500 // ~5 files; 50 distinct misses must not leave it over cap
-	p, err := NewProxy(t.TempDir(), cap, "", "", 5*time.Second)
+	p, err := NewProxy(t.TempDir(), cap, "", "", 5*time.Second, pximg.Upstream{})
 	if err != nil {
 		t.Fatalf("NewProxy: %v", err)
 	}
@@ -251,7 +253,7 @@ func TestServeCoalescesConcurrentMisses(t *testing.T) {
 	}))
 	defer upstream.Close()
 
-	p, err := NewProxy(t.TempDir(), 0, "", "", 5*time.Second)
+	p, err := NewProxy(t.TempDir(), 0, "", "", 5*time.Second, pximg.Upstream{})
 	if err != nil {
 		t.Fatalf("NewProxy: %v", err)
 	}
@@ -309,7 +311,7 @@ func TestManagerStart(t *testing.T) {
 	defer upstream.Close()
 
 	const cap = 300
-	p, err := NewProxy(t.TempDir(), cap, "", "", 5*time.Second)
+	p, err := NewProxy(t.TempDir(), cap, "", "", 5*time.Second, pximg.Upstream{})
 	if err != nil {
 		t.Fatalf("NewProxy: %v", err)
 	}

@@ -21,7 +21,9 @@ export type ControlKind =
     // Go text/template field with a token-insertion palette + live preview.
     | "template"
     // Secret input plus a button that fills in the detected OS system proxy.
-    | "proxy";
+    | "proxy"
+    // Image mirror preset picker with a custom-URL fallback.
+    | "imageUpstream";
 
 // A single leaf setting, flattened to its dotted key.
 export interface FieldSpec {

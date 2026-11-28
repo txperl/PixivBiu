@@ -5,13 +5,17 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime"
 	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/txperl/pixivgo"
+
+	"github.com/txperl/PixivBiu/internal/pximg"
 )
 
 // progressCallback is invoked after each Copy chunk so the caller
@@ -30,6 +34,11 @@ type sizeCallback func(total int64)
 // Referer and writes the response body to destPath. On cancel via
 // ctx, the partial file is removed.
 //
+// fullURL is always the canonical URL; upstream may route the request
+// through the configured image mirror, falling back to the canonical URL
+// once when the mirror fails before any body bytes arrive (see
+// openDownload). Mid-body failures are left to the caller's retry loop.
+//
 // taskID is mixed into the temporary filename so concurrent tasks
 // targeting the same destPath don't overwrite each other's partial
 // data. A successful final rename replaces destPath; the manager
@@ -46,28 +55,16 @@ type sizeCallback func(total int64)
 func httpDownload(
 	ctx context.Context,
 	client *http.Client,
+	upstream pximg.Upstream,
 	fullURL, referer, destPath, taskID string,
 	onSize sizeCallback,
 	onProgress progressCallback,
 ) (total, written int64, err error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, fullURL, nil)
+	resp, err := openDownload(ctx, client, upstream, fullURL, referer)
 	if err != nil {
-		return 0, 0, fmt.Errorf("build request: %w", err)
-	}
-	if referer != "" {
-		req.Header.Set("Referer", referer)
-	}
-	req.Header.Set("User-Agent", "PixivBiu/3.x")
-
-	resp, err := client.Do(req)
-	if err != nil {
-		return 0, 0, fmt.Errorf("http get: %w", err)
+		return 0, 0, err
 	}
 	defer resp.Body.Close()
-
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return 0, 0, &httpError{StatusCode: resp.StatusCode, URL: fullURL}
-	}
 
 	total = resp.ContentLength // -1 when upstream omitted the header
 	if onSize != nil {
@@ -102,6 +99,89 @@ func httpDownload(
 		return total, written, fmt.Errorf("rename: %w", err)
 	}
 	return total, written, nil
+}
+
+// openDownload issues the GET for fullURL and returns a validated 2xx
+// response whose body the caller must close. With a mirror configured it
+// tries the mirror first and, on a fast failure (pximg.ShouldFallback),
+// the canonical URL once. Errors always name the canonical URL so task
+// errors stay stable regardless of the mirror.
+func openDownload(ctx context.Context, client *http.Client, upstream pximg.Upstream, fullURL, referer string) (*http.Response, error) {
+	targets := upstream.Targets(fullURL)
+	var err error
+	for i, target := range targets {
+		var resp *http.Response
+		var status int
+		viaMirror := i < len(targets)-1
+		resp, status, err = getChecked(ctx, client, target, referer, viaMirror)
+		if err == nil {
+			return resp, nil
+		}
+		if i == len(targets)-1 || !pximg.ShouldFallback(transportErr(err), status) {
+			break
+		}
+	}
+	var he *httpError
+	if errors.As(err, &he) {
+		he.URL = fullURL
+	}
+	return nil, err
+}
+
+// errUnexpectedContent marks a 2xx response whose body is an error page.
+var errUnexpectedContent = errors.New("unexpected content type")
+
+// transportErr returns err when no usable response arrived, or nil when the
+// failure was the response itself (status or content), matching
+// pximg.ShouldFallback's contract.
+func transportErr(err error) error {
+	var he *httpError
+	if errors.As(err, &he) || errors.Is(err, errUnexpectedContent) {
+		return nil
+	}
+	return err
+}
+
+// getChecked performs one GET. It returns the response only for a 2xx (with,
+// for a mirror, an acceptable body type); otherwise the body is closed and
+// the status (0 when no response arrived) and error are returned.
+func getChecked(ctx context.Context, client *http.Client, target, referer string, viaMirror bool) (*http.Response, int, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+	if err != nil {
+		return nil, 0, fmt.Errorf("build request: %w", err)
+	}
+	if referer != "" {
+		req.Header.Set("Referer", referer)
+	}
+	req.Header.Set("User-Agent", "PixivBiu/3.x")
+
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, 0, fmt.Errorf("http get: %w", err)
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		resp.Body.Close()
+		return nil, resp.StatusCode, &httpError{StatusCode: resp.StatusCode, URL: target}
+	}
+	// Images and ugoira zips are binary; a text/JSON body on a mirror's 2xx
+	// is its error page and must not be saved as artwork. The official CDN
+	// path keeps its existing behavior.
+	if ct := resp.Header.Get("Content-Type"); viaMirror && isErrorPageType(ct) {
+		resp.Body.Close()
+		return nil, resp.StatusCode, fmt.Errorf("%w %q", errUnexpectedContent, ct)
+	}
+	return resp, resp.StatusCode, nil
+}
+
+func isErrorPageType(ct string) bool {
+	if ct == "" {
+		return false
+	}
+	mt, _, err := mime.ParseMediaType(ct)
+	if err != nil {
+		return false
+	}
+	return strings.HasPrefix(mt, "text/") || mt == "application/json" || mt == "application/xml" || mt == "application/xhtml+xml"
 }
 
 func partialPath(destPath, taskID string) string {
@@ -207,7 +287,9 @@ func pickPreviewURL(u pixivgo.ImageUrls) string {
 
 // buildHTTPClient constructs an http.Client with the configured
 // timeout and proxy. Kept here (not in manager) so tests can dial it
-// directly.
+// directly. Redirects are limited to the host being fetched (official CDN
+// or mirror) and the official CDN, so a mirror can't bounce downloads to
+// arbitrary hosts.
 func buildHTTPClient(timeout time.Duration, proxyURL string) (*http.Client, error) {
 	tr := &http.Transport{
 		ForceAttemptHTTP2:   true,
@@ -224,5 +306,5 @@ func buildHTTPClient(timeout time.Duration, proxyURL string) (*http.Client, erro
 	if timeout <= 0 {
 		timeout = 60 * time.Second
 	}
-	return &http.Client{Timeout: timeout, Transport: tr}, nil
+	return &http.Client{Timeout: timeout, Transport: tr, CheckRedirect: pximg.CheckRedirect}, nil
 }

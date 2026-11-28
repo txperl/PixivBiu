@@ -163,6 +163,7 @@ Defaults below are core defaults; Docker/Desktop overrides are documented in the
 
 | Variable | Default | Values / notes | Flags |
 |---|---|---|---|
+| `PIXIVBIU_IMAGE_UPSTREAM` | *(empty)* | Image mirror base URL `http(s)://host[:port][/prefix]` for image proxy and download fetches (empty = official `i.pximg.net`); no credentials, query, or fragment. Falls back to the official CDN on fast mirror failures | — |
 | `PIXIVBIU_IMAGE_CACHE_MAX_SIZE_MB` | `2048` | `≥0` — on-disk cap (MiB; the setting name uses MB) for the `/api/v1/proxy/img` image cache (`0` = unlimited) | — |
 
 ## search

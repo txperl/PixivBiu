@@ -143,7 +143,9 @@ The frame illustrates the envelope; event-specific payloads are in OpenAPI. Trea
 
 ## Image proxy and cache
 
-The open `GET /api/v1/proxy/img?url=...` endpoint only accepts the allowed Pixiv CDN host. Input validation and redirect validation are distinct boundaries: invalid client URLs fail with 400; cross-host upstream redirects fail with 502. Both use the allowlist in [internal/imgcache](../internal/imgcache).
+The open `GET /api/v1/proxy/img?url=...` endpoint only accepts the allowed Pixiv CDN host. Input validation and redirect validation are distinct boundaries: invalid client URLs fail with 400; cross-host upstream redirects fail with 502. Input checks use the allowlist in [internal/imgcache](../internal/imgcache); redirect checks use `pximg.CheckRedirect` in [internal/pximg](../internal/pximg), which allows hops on the host being fetched or to the official CDN.
+
+The optional `image.upstream` mirror is applied only to the outgoing request: clients, cache keys, download filenames, and the desktop CSP keep seeing canonical `i.pximg.net` URLs, so changing the mirror keeps the cache. The image proxy and downloads share the setting. A fast mirror failure (connect/TLS error, refused redirect, non-2xx other than 429, or a non-image body) falls back to the official CDN once; timeouts and cancellation do not, so a dead origin can't double the wait. The proxy logs the first fallback per configured mirror.
 
 Concurrent misses share a singleflight fetch. Upstream images use the configured proxy, Referer, and timeout; bodies over 64 MiB are rejected instead of cached truncated. Responses have immutable cache headers. Frontend `PximgImage` rewrites URLs and reveals decoded images over its fallback.
 

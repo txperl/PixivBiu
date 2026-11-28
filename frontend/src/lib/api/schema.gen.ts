@@ -564,8 +564,11 @@ export interface paths {
          * Proxy and cache a Pixiv image
          * @description Fetches an `i.pximg.net` image with the Pixiv Referer, caches it to
          *     disk, and streams it back with an immutable cache header. The `url`
-         *     host is restricted to `i.pximg.net` (SSRF guard). Open endpoint: it
-         *     only proxies public Pixiv image CDN URLs, so it needs no session.
+         *     host is restricted to `i.pximg.net` (SSRF guard). When the
+         *     `image.upstream` setting names a mirror, the server fetches the same
+         *     path from it and falls back to `i.pximg.net` on fast failures; the
+         *     cache stays keyed by the canonical `url`. Open endpoint: it only
+         *     proxies public Pixiv image CDN URLs, so it needs no session.
          */
         get: operations["ProxyImage"];
         put?: never;
