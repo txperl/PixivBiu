@@ -36,7 +36,7 @@
         "test:native-chrome": "npm run build && electron ../scripts/desktop-chrome-smoke.cjs",
         "test:install:mac": "node ../scripts/desktop-mac-install-e2e.cjs",
         "test:native-updates": "npm run build && electron ../scripts/desktop-update-smoke.cjs",
-    "test:native": "npm run build && electron ../scripts/desktop-session-smoke.cjs",
+        "test:native": "npm run build && electron ../scripts/desktop-session-smoke.cjs",
         "typecheck": "tsc -p tsconfig.json --noEmit"
     },
     "dependencies": {
@@ -44,7 +44,7 @@
     },
     "devDependencies": {
         "@types/node": "^24.13.3",
-        "electron": "^44.1.1",
+        "electron": "^44.11.6",
         "electron-builder": "^26.16.1",
         "typescript": "^7.0.2"
     }
