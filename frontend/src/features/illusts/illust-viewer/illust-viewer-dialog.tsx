@@ -1,31 +1,92 @@
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useQuery } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { type Illust, illustDetailQueryOptions } from "@/features/illusts/api";
 import { useMessages } from "@/i18n";
-import { CloseIcon, ExternalLinkIcon } from "@/lib/icons";
+import { CloseIcon, ExternalLinkIcon, FullScreenIcon, MinimizeScreenIcon } from "@/lib/icons";
+import { cn } from "@/lib/utils";
 import IllustInfo, { IllustEngagementFooter } from "./illust-info";
 import IllustStage from "./illust-stage";
 import type { ViewerKeyboardScope } from "./use-viewer-keyboard";
+import { VIEWER_MORPH } from "./viewer-motion";
 
-function ViewerContent({ illust, open, dialogRef, keyDownRef }: { illust: Illust } & ViewerKeyboardScope) {
+// Fullscreen preview: the artwork alone, filling the window content area.
+type ViewerMode = { fullscreen: boolean; onToggleFullscreen: () => void };
+
+// Top-right dialog controls: ghost over the panel (or over black in fullscreen),
+// with a scrim only where they overlay artwork (narrow stacked layout).
+function controlClass(fullscreen: boolean) {
+    return cn(
+        "flex size-8 items-center justify-center rounded-full transition-[color,background-color,opacity]",
+        fullscreen
+            ? "text-white/70 hover:bg-white/10 hover:text-white"
+            : "bg-black/55 text-white hover:bg-black/70 md:bg-transparent md:text-muted-foreground md:hover:bg-muted md:hover:text-foreground",
+    );
+}
+
+// True while the pointer has moved within the last `idleMs`, as video players
+// reveal their fullscreen controls.
+function usePointerActivity(idleMs = 2000) {
+    const [active, setActive] = useState(false);
+    const timer = useRef<number | undefined>(undefined);
+    useEffect(() => () => window.clearTimeout(timer.current), []);
+    const onMove = useCallback(() => {
+        setActive(true);
+        window.clearTimeout(timer.current);
+        timer.current = window.setTimeout(() => setActive(false), idleMs);
+    }, [idleMs]);
+    const onLeave = useCallback(() => {
+        window.clearTimeout(timer.current);
+        setActive(false);
+    }, []);
+    return { active, onMove, onLeave };
+}
+
+function ViewerContent({
+    illust,
+    fullscreen,
+    onToggleFullscreen,
+    open,
+    dialogRef,
+    keyDownRef,
+}: { illust: Illust } & ViewerMode & ViewerKeyboardScope) {
     return (
         <div className="flex h-full flex-col overflow-hidden md:flex-row">
             {/* key remounts the stage on a new work so page/zoom reset */}
-            <IllustStage key={illust.id} illust={illust} open={open} dialogRef={dialogRef} keyDownRef={keyDownRef} />
-            <aside className="flex min-h-0 flex-1 flex-col bg-popover md:h-full md:w-[360px] md:flex-none">
-                <ScrollArea className="min-h-0 flex-1">
-                    <IllustInfo illust={illust} />
-                </ScrollArea>
-                {/* Stats + actions pinned to the bottom, always reachable. key resets
-                    per-illust local UI state (download "sent"/error, bookmark error/popover)
-                    when the viewer switches to another work; bookmark count/state itself is
-                    cache-derived, so a same-id detail refetch updates it via props. */}
-                <IllustEngagementFooter key={illust.id} illust={illust} />
+            <IllustStage
+                key={illust.id}
+                illust={illust}
+                fullscreen={fullscreen}
+                onToggleFullscreen={onToggleFullscreen}
+                open={open}
+                dialogRef={dialogRef}
+                keyDownRef={keyDownRef}
+            />
+            {/* In fullscreen the panel slides shut (inert, still naming the dialog); its
+                content keeps a fixed width pinned to the outer edge, so it is revealed
+                like a drawer rather than reflowing. */}
+            <aside
+                inert={fullscreen}
+                className={cn(
+                    "flex min-h-0 flex-1 flex-col overflow-hidden bg-popover transition-[width,opacity] md:h-full md:w-[360px] md:flex-none",
+                    VIEWER_MORPH,
+                    fullscreen && "opacity-0 md:w-0",
+                )}
+            >
+                <div className="flex min-h-0 flex-1 flex-col md:w-[360px] md:self-end">
+                    <ScrollArea className="min-h-0 flex-1">
+                        <IllustInfo illust={illust} />
+                    </ScrollArea>
+                    {/* Stats + actions pinned to the bottom, always reachable. key resets
+                        per-illust local UI state (download "sent"/error, bookmark error/popover)
+                        when the viewer switches to another work; bookmark count/state itself is
+                        cache-derived, so a same-id detail refetch updates it via props. */}
+                    <IllustEngagementFooter key={illust.id} illust={illust} />
+                </div>
             </aside>
         </div>
     );
@@ -81,15 +142,13 @@ function ViewerError({ illustId }: { illustId: number }) {
 function ViewerBody({
     illustId,
     seed,
-    open,
-    dialogRef,
-    keyDownRef,
-}: { illustId: number; seed: Illust | null } & ViewerKeyboardScope) {
+    ...rest
+}: { illustId: number; seed: Illust | null } & ViewerMode & ViewerKeyboardScope) {
     // Seeded from the clicked card -> instant render; a cold deep-link has no seed
     // and fetches /illusts/{id}.
     const query = useQuery(illustDetailQueryOptions(illustId, seed));
     const illust = query.data?.illust ?? seed ?? null;
-    if (illust) return <ViewerContent illust={illust} open={open} dialogRef={dialogRef} keyDownRef={keyDownRef} />;
+    if (illust) return <ViewerContent illust={illust} {...rest} />;
     if (query.isPending) return <ViewerSkeleton />;
     return <ViewerError illustId={illustId} />;
 }
@@ -120,43 +179,94 @@ function IllustViewerDialog({
     if (illustId != null && (shown?.id !== illustId || (seed != null && seed !== shown?.seed))) {
         setShown({ id: illustId, seed });
     }
+    const m = useMessages();
+    const [fullscreen, setFullscreen] = useState(false);
+    const toggleFullscreen = useCallback(() => setFullscreen((f) => !f), []);
+    const pointer = usePointerActivity();
+
+    // Fullscreen drops Close; if it held focus, keep focus in the dialog so its
+    // shortcuts (F, arrows, Escape) keep working.
+    useEffect(() => {
+        const root = dialogRef.current;
+        if (fullscreen && root && !root.contains(root.ownerDocument.activeElement)) root.focus({ preventScroll: true });
+    }, [fullscreen]);
 
     return (
         <Dialog
             open={open}
-            onOpenChange={(o) => {
-                if (!o) onClose();
+            onOpenChange={(o, details) => {
+                if (o) return;
+                // Escape leaves fullscreen first, then closes on the next press.
+                if (fullscreen && details.reason === "escape-key") {
+                    details.cancel();
+                    setFullscreen(false);
+                    return;
+                }
+                onClose();
             }}
             onOpenChangeComplete={(isOpen) => {
                 // `shown` is retained through the close ANIMATION (so content stays
                 // painted as it fades out); once that animation completes, drop it so
                 // ViewerBody/IllustStage fully unmount — releasing the seed reference and
                 // guaranteeing a later open of the same artwork starts fresh (page 1,
-                // unzoomed) instead of reusing hidden stage state.
-                if (!isOpen) setShown(null);
+                // unzoomed, not fullscreen) instead of reusing hidden stage state.
+                if (!isOpen) {
+                    setShown(null);
+                    setFullscreen(false);
+                }
             }}
         >
             <DialogContent
                 ref={dialogRef}
+                data-viewer-fullscreen={fullscreen ? "" : undefined}
                 onKeyDown={(event) => keyDownRef.current?.(event.nativeEvent)}
+                onPointerMove={pointer.onMove}
+                onPointerLeave={pointer.onLeave}
                 showCloseButton={false}
-                className="block h-[calc(var(--window-content-height)*0.85)] w-[calc(100%-2rem)] max-w-6xl gap-0 overflow-hidden p-0 sm:max-w-6xl"
+                // Fullscreen grows the centered popup to the content area in place; the
+                // open/close animation keeps the shared dialog's 100ms.
+                className={cn(
+                    "block h-[calc(var(--window-content-height)*0.85)] w-[calc(100%-2rem)] max-w-6xl gap-0 overflow-hidden p-0 transition-[width,height,max-width,max-height,border-radius,background-color,box-shadow] [--tw-animation-duration:100ms] sm:max-w-6xl",
+                    VIEWER_MORPH,
+                    fullscreen &&
+                        "h-(--window-content-height) w-full max-w-full rounded-none bg-black ring-0 sm:max-w-full",
+                )}
             >
-                <DialogClose
-                    render={
-                        <button
-                            type="button"
-                            aria-label="Close"
-                            className="absolute top-3 right-3 z-30 flex size-8 items-center justify-center rounded-full bg-black/55 text-white transition-colors hover:bg-black/70"
+                <div className="absolute top-3 right-3 z-30 flex gap-1">
+                    <button
+                        type="button"
+                        onClick={toggleFullscreen}
+                        aria-label={fullscreen ? m.illust_exit_fullscreen() : m.illust_fullscreen()}
+                        aria-keyshortcuts={open ? "F" : undefined}
+                        className={cn(
+                            controlClass(fullscreen),
+                            // In fullscreen it stays out of the way until the pointer moves
+                            // (always on touch, which has no hover).
+                            fullscreen &&
+                                !pointer.active &&
+                                "opacity-0 pointer-coarse:opacity-100 hover:opacity-100 focus-visible:opacity-100",
+                        )}
+                    >
+                        <HugeiconsIcon
+                            icon={fullscreen ? MinimizeScreenIcon : FullScreenIcon}
+                            size={16}
+                            strokeWidth={2}
                         />
-                    }
-                >
-                    <HugeiconsIcon icon={CloseIcon} size={16} strokeWidth={2} />
-                </DialogClose>
+                    </button>
+                    {!fullscreen && (
+                        <DialogClose
+                            render={<button type="button" aria-label="Close" className={controlClass(false)} />}
+                        >
+                            <HugeiconsIcon icon={CloseIcon} size={16} strokeWidth={2} />
+                        </DialogClose>
+                    )}
+                </div>
                 {shown && (
                     <ViewerBody
                         illustId={shown.id}
                         seed={shown.seed}
+                        fullscreen={fullscreen}
+                        onToggleFullscreen={toggleFullscreen}
                         open={open}
                         dialogRef={dialogRef}
                         keyDownRef={keyDownRef}
