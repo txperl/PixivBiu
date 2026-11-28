@@ -1,5 +1,11 @@
 import { type RefObject, useLayoutEffect } from "react";
-import { clampViewerPage, ownsViewerKeyboard, type ViewerNavigationState, viewerKeyStep } from "./viewer-navigation";
+import {
+    clampViewerPage,
+    ownsViewerKeyboard,
+    type ViewerNavigationState,
+    viewerFullscreenKey,
+    viewerKeyStep,
+} from "./viewer-navigation";
 
 export type ViewerKeyboardScope = {
     open: boolean;
@@ -15,19 +21,26 @@ export function useViewerKeyboard({
     total,
     active,
     step,
-}: ViewerKeyboardScope & ViewerNavigationState & { active: number; step: (delta: -1 | 1) => void }) {
+    onToggleFullscreen,
+}: ViewerKeyboardScope &
+    ViewerNavigationState & { active: number; step: (delta: -1 | 1) => void; onToggleFullscreen: () => void }) {
     // Base UI stops arrow-key propagation at Dialog.Popup. Register at that
     // React bubbling boundary after child controls, rather than on window.
-    // Layout cleanup disables the committed handler before paint on close,
-    // zoom or Activity hide, even while closing content remains mounted.
+    // Layout cleanup disables the committed handler before paint on close or
+    // Activity hide, even while closing content remains mounted; zoom only
+    // pauses page steps, so `F` keeps working there.
     useLayoutEffect(() => {
-        if (!open || zoomed || total <= 1) return;
+        if (!open) return;
         const onKeyDown = (event: KeyboardEvent) => {
-            const delta = viewerKeyStep(event, { open, zoomed, total });
             const root = dialogRef.current;
-            if (delta === null || !root || !ownsViewerKeyboard(root, event.target, root.ownerDocument.activeElement))
+            if (!root || !ownsViewerKeyboard(root, event.target, root.ownerDocument.activeElement)) return;
+            if (viewerFullscreenKey(event)) {
+                event.preventDefault();
+                onToggleFullscreen();
                 return;
-            if (clampViewerPage(active + delta, total) === active) return;
+            }
+            const delta = viewerKeyStep(event, { open, zoomed, total });
+            if (delta === null || clampViewerPage(active + delta, total) === active) return;
             event.preventDefault();
             step(delta);
         };
@@ -35,5 +48,5 @@ export function useViewerKeyboard({
         return () => {
             if (keyDownRef.current === onKeyDown) keyDownRef.current = null;
         };
-    }, [open, zoomed, total, active, dialogRef, keyDownRef, step]);
+    }, [open, zoomed, total, active, dialogRef, keyDownRef, step, onToggleFullscreen]);
 }

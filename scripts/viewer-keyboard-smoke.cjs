@@ -91,6 +91,8 @@ module.exports = async function checkViewerKeyboard({ win, click, waitFor, mode,
     await focus('[data-slot="popover-content"] input');
     await key('Right');
     await unchanged();
+    await key('F');
+    assert.equal(await evaluate(`document.querySelector(${JSON.stringify(dialog)}).hasAttribute('data-viewer-fullscreen')`), false);
     await focus('[data-slot="popover-content"] button[aria-pressed]');
     const oldFocus = await evaluate('document.activeElement.textContent');
     await key('Right');
@@ -108,7 +110,7 @@ module.exports = async function checkViewerKeyboard({ win, click, waitFor, mode,
 
     // Zoom keeps its own scrolling and removes shortcut advertisements.
     await waitFor(`document.querySelector('${dialog} img[alt="Fixture artwork 2"]')?.naturalWidth > 0`);
-    await click(`${dialog} .cursor-zoom-in`);
+    await click(displayed); // The painted artwork, not its letterbox.
     await waitFor(`!!document.querySelector('${dialog} .cursor-grab')`);
     assert.equal(await evaluate(`document.querySelector(${JSON.stringify(next)}).hasAttribute('aria-keyshortcuts')`), false);
     await key('Right');
@@ -122,6 +124,43 @@ module.exports = async function checkViewerKeyboard({ win, click, waitFor, mode,
     await key('Right');
     await page(2);
 
+    // F previews the artwork alone: once the morph settles the dialog is flush with the
+    // content viewport, the panel/strip are collapsed and inert, and Close is gone
+    // (focus it held stays in the dialog, so shortcuts keep working). Escape leaves
+    // fullscreen first, then closes.
+    const fullscreen = `(() => {
+        const root = document.querySelector('${dialog}[data-viewer-fullscreen]');
+        if (!root || root.querySelector('aside:not([inert])') || root.querySelector('aside').offsetWidth > 1) return false;
+        const d = root.getBoundingClientRect();
+        const c = document.querySelector('[data-window-content]').getBoundingClientRect();
+        return [d.top - c.top, innerHeight - d.bottom, d.left, innerWidth - d.right].every(gap => Math.abs(gap) <= 1);
+    })()`;
+    const windowed = `!!document.querySelector('${dialog}[data-open]:not([data-viewer-fullscreen]) aside:not([inert])')`;
+    const closeButton = `${dialog} button[aria-label="Close"]`;
+    await focus(closeButton);
+    await key('F');
+    await waitFor(fullscreen);
+    assert.equal(await evaluate(`!!document.querySelector(${JSON.stringify(closeButton)})`), false);
+    await key('Left');
+    await page(1);
+    // A real click on the letterbox (left of the 4:3 artwork, above the arrow) exits.
+    await waitFor(`document.querySelector('${displayed} img')?.naturalWidth > 0`);
+    const letterbox = await evaluate(`(() => {
+        const img = document.querySelector('${displayed} img');
+        const box = img.getBoundingClientRect();
+        const w = Math.min(box.width, box.height * img.naturalWidth / img.naturalHeight);
+        return { x: Math.round(box.left + (box.width - w) / 4), y: Math.round(box.top + box.height / 4) };
+    })()`);
+    win.webContents.sendInputEvent({ type: 'mouseDown', button: 'left', clickCount: 1, ...letterbox });
+    win.webContents.sendInputEvent({ type: 'mouseUp', button: 'left', clickCount: 1, ...letterbox });
+    await waitFor(windowed);
+    assert.equal(await evaluate(`!!document.querySelector('${dialog} .cursor-grab')`), false);
+    await key('F');
+    await waitFor(fullscreen);
+    await key('Escape');
+    await waitFor(windowed);
+    await key('Right');
+    await page(2);
     await key('Escape');
     await waitFor(`!document.querySelector('${dialog}[data-open]')`);
     // A retained animation tree must not expose or execute a shortcut.
@@ -153,7 +192,7 @@ module.exports = async function checkViewerKeyboard({ win, click, waitFor, mode,
     await click('img[alt="Fixture artwork 1"]');
     await waitFor(`!!document.querySelector('${dialog}')`);
     await key('Right');
-    assert.equal(await evaluate(`!!document.querySelector('${dialog} [aria-keyshortcuts]')`), false);
+    assert.equal(await evaluate(`!!document.querySelector('${dialog} [aria-keyshortcuts^="Arrow"]')`), false);
     await key('Escape');
     await waitFor(`!document.querySelector('${dialog}')`);
     console.log(`Viewer keyboard smoke passed: ${mode}${mode === 'native' ? ` (${process.platform})` : ' (no desktop bridge)'}`);

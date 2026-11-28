@@ -9,11 +9,9 @@ export function clampViewerPage(page: number, total: number): number {
     return Math.max(0, Math.min(total - 1, page));
 }
 
-export function viewerKeyStep(event: NavigationKey, { open, zoomed, total }: ViewerNavigationState): -1 | 1 | null {
-    if (
-        !open ||
-        zoomed ||
-        total <= 1 ||
+// Viewer shortcuts are bare, single presses not already handled or composing.
+function isBareKey(event: NavigationKey): boolean {
+    return !(
         event.defaultPrevented ||
         event.isComposing ||
         event.repeat ||
@@ -21,9 +19,17 @@ export function viewerKeyStep(event: NavigationKey, { open, zoomed, total }: Vie
         event.ctrlKey ||
         event.metaKey ||
         event.shiftKey
-    )
-        return null;
+    );
+}
+
+export function viewerKeyStep(event: NavigationKey, { open, zoomed, total }: ViewerNavigationState): -1 | 1 | null {
+    if (!open || zoomed || total <= 1 || !isBareKey(event)) return null;
     return event.key === "ArrowLeft" ? -1 : event.key === "ArrowRight" ? 1 : null;
+}
+
+// `F` toggles fullscreen preview, also while zoomed and on single-image works.
+export function viewerFullscreenKey(event: NavigationKey): boolean {
+    return isBareKey(event) && (event.key === "f" || event.key === "F");
 }
 
 // These controls own arrow keys even when their current handler doesn't cancel

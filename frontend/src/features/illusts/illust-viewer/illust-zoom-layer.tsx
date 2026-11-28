@@ -1,6 +1,7 @@
 import { useCallback, useLayoutEffect, useRef } from "react";
 import { rewritePximgUrl } from "@/lib/pixiv-image";
 import { useDragScroll } from "@/lib/use-drag-scroll";
+import { cn } from "@/lib/utils";
 
 // Where the user clicked to zoom, so the enlarged image can keep that point under the
 // cursor. fracX/fracY: focal point as a fraction (0–1) of the image; cursorX/cursorY:
@@ -16,11 +17,13 @@ function IllustZoomLayer({
     alt,
     anchor,
     onExit,
+    className,
 }: {
     src: string; // pixiv URL; rewritten here for the proxy
     alt: string;
     anchor: ZoomAnchor | null;
     onExit: () => void;
+    className: string; // the stage's background
 }) {
     const { ref, dragProps } = useDragScroll<HTMLDivElement>();
     const imgRef = useRef<HTMLImageElement>(null);
@@ -58,7 +61,10 @@ function IllustZoomLayer({
             ref={ref}
             onClick={onExit}
             {...dragProps}
-            className="scrollbar-none absolute inset-0 z-20 flex cursor-grab touch-none select-none overflow-auto bg-muted p-0 active:cursor-grabbing"
+            className={cn(
+                "scrollbar-none absolute inset-0 z-20 flex cursor-grab touch-none select-none overflow-auto p-0 active:cursor-grabbing",
+                className,
+            )}
         >
             <img
                 ref={imgRef}

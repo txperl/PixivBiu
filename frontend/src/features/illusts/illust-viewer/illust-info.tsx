@@ -125,8 +125,8 @@ function IllustInfo({ illust }: { illust: Illust }) {
 
     return (
         <div className="flex flex-col gap-5 p-5">
-            {/* Title + badges (pr to clear the floating close button) */}
-            <div className="flex flex-col gap-2 pr-8">
+            {/* Title + badges (pr to clear the floating fullscreen/close buttons) */}
+            <div className="flex flex-col gap-2 pr-16">
                 <Badges illust={illust} />
                 <DialogTitle className="font-heading font-semibold text-foreground text-lg leading-snug">
                     {illust.title}

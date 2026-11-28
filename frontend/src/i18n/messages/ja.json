@@ -311,6 +311,8 @@
     "illust_load_error": "この作品を読み込めませんでした",
     "illust_page_counter": "{current} / {total}",
     "illust_go_to_page": "{page} 枚目の画像を表示",
+    "illust_fullscreen": "全画面表示",
+    "illust_exit_fullscreen": "全画面を終了",
     "illust_page_load_error": "{page} ページ目を読み込めませんでした",
     "illust_page_retry": "再試行",
     "cfg_server_host": "待ち受けアドレス",
