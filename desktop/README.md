@@ -268,9 +268,10 @@ Windows uses the configured **Azure Trusted Signing** integration for cloud code
 
 ### Icons
 
-The application intentionally has two platform treatments:
+Both platform treatments use the same white serif "P" on a pink vertical gradient (`#F7A2C1` → `#F28AB0` → `#E5689A`). The vector masters are in `build/icon-src/`, and every raster below is rendered from them:
 
-- `build/icon.icns` is the macOS bundle icon, generated from the 1024×1024 Unix artwork; `build/icon.png` is its 512×512 counterpart for Linux packages and the Linux runtime window.
-- `build/icon.ico` is the supplied multi-size Windows artwork and is used by the executable, NSIS installer, shortcuts, and runtime window.
+- `build/icon.icns` is the macOS bundle icon, rendered from `icon-src/macos.svg`. It follows the macOS app icon grid: an 824×824 continuous-corner squircle (corner radius ≈187 px) inset 100 px on a 1024×1024 canvas, with the standard drop shadow and a faint top rim light. The system does not add a backing plate, so the artwork must keep that shape and inset. Representations of 32 px and below use a larger, heavier glyph fitted to the pixel grid so the letter stays readable in Finder lists and menus.
+- `build/icon.ico` is the Windows executable, NSIS installer, shortcut, and runtime icon, rendered from `icon-src/default.svg`. It is a rounded square that nearly fills the canvas. It contains 16, 20, 24, 30, 32, 36, 40, 48, 64, 72, and 96 px frames as 32-bit BMP, covering 100–200% display scaling, plus a 256 px PNG frame. Padding is a whole number of pixels in every frame so edges stay sharp. Frames of 48 px and below use a thicker glyph fitted to the pixel grid so it stays legible in the taskbar and Explorer.
+- `build/icon.png` is a 512×512 render of `icon-src/default.svg`, used for Linux packages and the Linux runtime window.
 
 The runtime PNG/ICO files are copied into app resources so `BrowserWindow` can select the platform-appropriate icon explicitly. The core no longer ships a Windows `.exe` icon, so the desktop app owns all icon assets.
