@@ -128,15 +128,19 @@ func (h *APIHandler) PreviewNaming(w http.ResponseWriter, r *http.Request) {
 	}
 
 	root := h.dl.Root()
-	outDir, single, multi, errs := download.PreviewNaming(cand, root, h.dl.Home(), root)
-	if errs == nil {
-		errs = map[string]string{}
+	p := download.PreviewNaming(cand, root, h.dl.Home(), root)
+	warns := make(map[string][]NamingPreviewWarning, len(p.Warnings))
+	for k, codes := range p.Warnings {
+		for _, c := range codes {
+			warns[k] = append(warns[k], NamingPreviewWarning(c))
+		}
 	}
 	writeJSON(w, http.StatusOK, NamingPreviewResponse{
-		OutputDir:  outDir,
-		SinglePage: single,
-		MultiPage:  multi,
-		Fields:     errs,
+		OutputDir:  p.OutputDir,
+		SinglePage: p.SinglePage,
+		MultiPage:  p.MultiPage,
+		Fields:     p.Errors,
+		Warnings:   warns,
 	})
 }
 

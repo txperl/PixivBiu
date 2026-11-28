@@ -1,4 +1,5 @@
 import { useMessages } from "@/i18n";
+import type { NamingPreviewWarning } from "./api";
 import type { FieldSpec } from "./types";
 
 // Settings i18n resolvers.
@@ -82,6 +83,7 @@ export function useFieldHint(): (field: FieldSpec) => string | undefined {
         cfg_pixiv_bypass_sni: () => m.cfg_pixiv_bypass_sni_hint(),
         cfg_pixiv_state_file: () => m.cfg_pixiv_state_file_hint(),
         cfg_download_referer: () => m.cfg_download_referer_hint(),
+        cfg_download_file_group_template: () => m.cfg_download_file_group_template_hint(),
         cfg_download_save_metadata: () => m.cfg_download_save_metadata_hint(),
         cfg_download_ugoira_format: () => m.cfg_download_ugoira_format_hint(),
         cfg_download_store_file: () => m.cfg_download_store_file_hint(),
@@ -117,6 +119,28 @@ export function useNamingFieldLabel(): (id: string) => string {
         root: () => m.settings_template_field_root(),
     };
     return (id: string) => map[id]?.() ?? id;
+}
+
+// useNamingLayoutLabel resolves a layout preset id (see layoutPresetsForField
+// in naming-tokens.ts) to its localized label. Falls back to the raw id.
+export function useNamingLayoutLabel(): (id: string) => string {
+    const m = useMessages();
+    const map: Record<string, () => string> = {
+        folder: () => m.settings_template_layout_folder(),
+        flat: () => m.settings_template_layout_flat(),
+    };
+    return (id: string) => map[id]?.() ?? id;
+}
+
+// useNamingWarningText resolves a naming-preview warning code (the OpenAPI
+// NamingPreviewWarning enum) to localized text. Falls back to the raw code so
+// a newer backend code still surfaces something.
+export function useNamingWarningText(): (code: NamingPreviewWarning) => string {
+    const m = useMessages();
+    const map: Record<NamingPreviewWarning, () => string> = {
+        pages_share_name: () => m.settings_template_warning_pages_share_name(),
+    };
+    return (code: NamingPreviewWarning) => map[code]?.() ?? code;
 }
 
 // Resolves a section id to its localized title. `about` resolves here too

@@ -1206,7 +1206,24 @@ export interface components {
              *     template failed.
              */
             single_page: string;
+            /**
+             * @description Per-template advisory codes keyed by dotted config path, for
+             *     templates that render but would behave surprisingly. A key is
+             *     present only when that template has at least one warning; an
+             *     empty map means no warnings. Codes are stable identifiers for
+             *     the client to localize.
+             */
+            warnings: {
+                [key: string]: components["schemas"]["NamingPreviewWarning"][];
+            };
         };
+        /**
+         * @description `pages_share_name`: `file_group_template` renders the same path for
+         *     different pages (e.g. it omits `.Index`), so pages after the first
+         *     receive collision suffixes instead of distinct names.
+         * @enum {string}
+         */
+        NamingPreviewWarning: "pages_share_name";
         /** @description Pixiv novel metadata. Shape mirrors pixivgo.NovelInfo. */
         Novel: {
             caption: string;

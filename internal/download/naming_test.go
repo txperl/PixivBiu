@@ -59,9 +59,10 @@ func TestPreviewNaming(t *testing.T) {
 	}
 
 	t.Run("defaults render cleanly", func(t *testing.T) {
-		outDir, single, multi, errs := PreviewNaming(cfg, base, "/home/sample", base)
-		if errs != nil {
-			t.Fatalf("defaults should render cleanly, got errs=%v", errs)
+		p := PreviewNaming(cfg, base, "/home/sample", base)
+		outDir, single, multi := p.OutputDir, p.SinglePage, p.MultiPage
+		if len(p.Errors) != 0 || len(p.Warnings) != 0 {
+			t.Fatalf("defaults should render cleanly, got errs=%v warnings=%v", p.Errors, p.Warnings)
 		}
 		today := time.Now().Local().Format("2006-01-02")
 		wantOut := filepath.Join(base, "downloads", today)
@@ -83,7 +84,8 @@ func TestPreviewNaming(t *testing.T) {
 	t.Run("a broken template isolates its own error", func(t *testing.T) {
 		bad := cfg
 		bad.FileTemplate = `{{.Title` // unterminated action → parse error
-		outDir, single, multi, errs := PreviewNaming(bad, base, "/home/sample", base)
+		p := PreviewNaming(bad, base, "/home/sample", base)
+		outDir, single, multi, errs := p.OutputDir, p.SinglePage, p.MultiPage, p.Errors
 		if outDir == "" {
 			t.Error("output_dir should still render when only file_template is broken")
 		}
@@ -101,6 +103,34 @@ func TestPreviewNaming(t *testing.T) {
 		}
 		if _, ok := errs["download.file_group_template"]; ok {
 			t.Errorf("file_group_template should not carry an error, got %v", errs)
+		}
+	})
+
+	t.Run("flat group template keeps pages distinct", func(t *testing.T) {
+		flat := cfg
+		flat.FileGroupTemplate = `{{.IllustID}}_{{.Title | trunc 80}}_p{{ .Index | pad 2 }}{{.Ext}}`
+		p := PreviewNaming(flat, base, "/home/sample", base)
+		if len(p.Errors) != 0 || len(p.Warnings) != 0 {
+			t.Fatalf("flat template should render cleanly, got errs=%v warnings=%v", p.Errors, p.Warnings)
+		}
+		if want := filepath.Join(p.OutputDir, "123456789_Sample Work タイトル_p02.png"); p.MultiPage != want {
+			t.Errorf("multi_page = %q, want %q", p.MultiPage, want)
+		}
+	})
+
+	t.Run("group template without a page index warns", func(t *testing.T) {
+		same := cfg
+		same.FileGroupTemplate = `{{.IllustID}}/{{.Title}}{{.Ext}}`
+		p := PreviewNaming(same, base, "/home/sample", base)
+		if len(p.Errors) != 0 {
+			t.Fatalf("unexpected errs=%v", p.Errors)
+		}
+		got := p.Warnings["download.file_group_template"]
+		if len(got) != 1 || got[0] != WarnPagesShareName {
+			t.Errorf("warnings = %v, want [%s]", p.Warnings, WarnPagesShareName)
+		}
+		if len(p.Warnings) != 1 {
+			t.Errorf("only file_group_template should warn, got %v", p.Warnings)
 		}
 	})
 }
