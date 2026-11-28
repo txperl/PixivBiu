@@ -88,7 +88,7 @@ test("desktop toolchain and package hardening stay on the supported contract", (
   assert.equal(manifest.homepage, "https://biu.tls.moe");
   assert.equal(manifest.desktopName, "moe.tls.pixivbiu");
   assert.equal(manifest.engines.node, ">=22.12.0");
-  assert.equal(manifest.devDependencies.electron, "^44.1.1");
+  assert.equal(manifest.devDependencies.electron, "^44.11.6");
   assert.equal(manifest.devDependencies["@types/node"], "^24.13.3");
 
   const config = fs.readFileSync(path.join(repositoryRoot, "desktop/electron-builder.yml"), "utf8");
