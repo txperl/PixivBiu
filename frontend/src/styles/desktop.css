@@ -162,6 +162,7 @@
 
 .dark:root[data-frost] {
     /* Dark frost needs a stronger tint or text contrast collapses over bright
-       wallpapers. Unused today (light-only app) but future-proof. */
+       wallpapers. The shell keeps the native material's appearance in step
+       with the SPA via nativeTheme.themeSource (desktop/src/theme.ts). */
     --sidebar: color-mix(in srgb, var(--md-sys-color-surface-container) 65%, transparent);
 }

@@ -160,7 +160,9 @@ function JobRowInner({ job, compact, isFirst, error, submitError, cancel, submit
                             fallback={
                                 <div
                                     className="size-8 shrink-0 rounded-lg"
-                                    style={{ background: `oklch(0.86 0.06 ${hue})` }}
+                                    style={{
+                                        background: `light-dark(oklch(0.86 0.06 ${hue}), oklch(0.4 0.06 ${hue}))`,
+                                    }}
                                 />
                             }
                             className="size-8 shrink-0 rounded-lg object-cover"

@@ -116,7 +116,7 @@ function IllustCard({
                     className="aspect-square w-full rounded-xl object-cover"
                 />
 
-                <div className="pointer-events-none absolute inset-2 rounded-xl bg-black/4 opacity-0 transition-opacity group-hover:opacity-100" />
+                <div className="pointer-events-none absolute inset-2 rounded-xl bg-black/4 opacity-0 transition-opacity group-hover:opacity-100 dark:bg-white/6" />
 
                 {selectable && (
                     <span

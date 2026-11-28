@@ -103,6 +103,7 @@
     "auth_account_menu": "Account menu",
     "auth_refresh_status": "Refresh status",
     "auth_logout": "Sign out",
+    "theme_dark_mode": "Dark mode",
     "downloads_title": "Downloads",
     "downloads_counts": "{active} active / {total} total",
     "downloads_filter_all": "All",

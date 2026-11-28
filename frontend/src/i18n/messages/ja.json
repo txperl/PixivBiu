@@ -103,6 +103,7 @@
     "auth_account_menu": "アカウントメニュー",
     "auth_refresh_status": "状態を更新",
     "auth_logout": "ログアウト",
+    "theme_dark_mode": "ダークモード",
     "downloads_title": "ダウンロード管理",
     "downloads_counts": "{active} 進行中 / {total} 全体",
     "downloads_filter_all": "すべて",

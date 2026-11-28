@@ -1,0 +1,93 @@
+import { useSyncExternalStore } from "react";
+import { writePreference } from "@/lib/preferences";
+
+// Light/dark appearance. The preference is a local UI choice (localStorage,
+// mirrored by the desktop shell), not a backend setting, so it applies before
+// login and per device. `system` follows prefers-color-scheme live.
+//
+// public/theme-init.js applies the same rules before first paint; keep the
+// key, values, and class/colorScheme handling in sync with it.
+export type ColorModePreference = "system" | "light" | "dark";
+export type ColorMode = "light" | "dark";
+
+export const COLOR_MODE_KEY = "pixivbiu.theme";
+
+const DARK_QUERY = "(prefers-color-scheme: dark)";
+
+function isPreference(value: unknown): value is ColorModePreference {
+    return value === "system" || value === "light" || value === "dark";
+}
+
+function readPreference(): ColorModePreference {
+    try {
+        const stored = window.localStorage.getItem(COLOR_MODE_KEY);
+        return isPreference(stored) ? stored : "system";
+    } catch {
+        return "system";
+    }
+}
+
+function systemMode(): ColorMode {
+    return window.matchMedia?.(DARK_QUERY).matches ? "dark" : "light";
+}
+
+interface Snapshot {
+    preference: ColorModePreference;
+    mode: ColorMode;
+}
+
+let snapshot: Snapshot | null = null;
+const listeners = new Set<() => void>();
+
+function compute(preference: ColorModePreference): Snapshot {
+    return { preference, mode: preference === "system" ? systemMode() : preference };
+}
+
+function apply(next: Snapshot): void {
+    const root = document.documentElement;
+    root.classList.toggle("dark", next.mode === "dark");
+    // Native scrollbars, form controls and the canvas follow the page.
+    root.style.colorScheme = next.mode;
+    const changed = snapshot?.preference !== next.preference || snapshot?.mode !== next.mode;
+    snapshot = next;
+    if (changed) for (const listener of listeners) listener();
+}
+
+let watchingSystem = false;
+
+// initColorMode re-reads the stored preference, applies it, and starts
+// following OS appearance changes for `system`. Call at startup after desktop
+// preferences are restored (they may differ from the value theme-init.js saw
+// in localStorage). Idempotent.
+export function initColorMode(): void {
+    apply(compute(readPreference()));
+    if (!watchingSystem) {
+        watchingSystem = true;
+        window.matchMedia?.(DARK_QUERY).addEventListener("change", () => {
+            if (snapshot?.preference === "system") apply(compute("system"));
+        });
+    }
+}
+
+export function setColorModePreference(preference: ColorModePreference): void {
+    writePreference(COLOR_MODE_KEY, preference);
+    apply(compute(preference));
+}
+
+function getSnapshot(): Snapshot {
+    if (!snapshot) initColorMode();
+    return snapshot as Snapshot;
+}
+
+function subscribe(listener: () => void): () => void {
+    listeners.add(listener);
+    return () => {
+        listeners.delete(listener);
+    };
+}
+
+// useColorMode exposes the stored preference and the resolved mode.
+export function useColorMode(): Snapshot & { setPreference: (preference: ColorModePreference) => void } {
+    const current = useSyncExternalStore(subscribe, getSnapshot);
+    return { ...current, setPreference: setColorModePreference };
+}

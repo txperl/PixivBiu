@@ -8,6 +8,7 @@ export const PREFERENCE_KEYS = [
     "pixivbiu.general-filters",
     "pixivbiu.search.history.v1",
     "pixivbiu.activity-bar",
+    "pixivbiu.theme",
 ] as const;
 const MAX_VALUE_BYTES = 64 * 1024;
 const MAX_FILE_BYTES = 300 * 1024;
