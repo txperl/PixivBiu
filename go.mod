@@ -2,13 +2,13 @@ module github.com/txperl/PixivBiu
 
 go 1.26.1
 
-toolchain go1.26.9
+toolchain go1.26.11
 
 require (
 	aead.dev/minisign v0.2.0
 	github.com/HugoSmits86/nativewebp v1.2.1
 	github.com/getkin/kin-openapi v0.149.0
-	github.com/go-chi/chi/v5 v5.3.0
+	github.com/go-chi/chi/v5 v5.4.0
 	github.com/go-chi/httplog/v3 v3.3.0
 	github.com/go-viper/mapstructure/v2 v2.5.0
 	github.com/knadh/koanf/providers/confmap v1.0.0
