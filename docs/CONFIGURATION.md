@@ -188,7 +188,7 @@ file_group_template {{.IllustID}}_{{.Title | trunc 80}}/{{.Index | pad 2}}{{.Ext
 | `.IllustID`, `.Title`, `.Type` | Artwork ID, sanitized title, and artwork type |
 | `.UserID`, `.UserName` | Artist ID and sanitized name |
 | `.CreatedAt`, `.Now` | Artwork creation time and job submission time; Now is shared across the job |
-| `.Index` | Zero-based page index |
+| `.Index` | Page number: `0` for single files; multi-page works number pages from `1` |
 | `.Ext` | Output extension, including the leading dot |
 | `.Home` | OS home directory |
 | `.Root` | Runtime data root used by the download Manager |
@@ -201,11 +201,13 @@ file_template       {{.UserID}}/{{.IllustID}}{{.Ext}}
 file_group_template {{.UserID}}/{{.IllustID}}/{{.Index | pad 3}}{{.Ext}}
 ```
 
+A multi-page work gets its own folder only because the default `file_group_template` contains a literal `/`. To save pages directly in the output directory, drop the separator and keep `.Index` in the filename, for example `{{.IllustID}}_{{.Title | trunc 80}}_p{{.Index | pad 2}}{{.Ext}}`. The Settings template editor offers this as the "Flat" layout preset next to the default "In folders". A group template without `.Index` would give every page the same name, so pages after the first would only differ by collision suffix; the preview warns about that.
+
 The date format is Go's reference date layout, not strftime. Dated directories are optional, not the default. `output_dir` may be absolute, including `{{.Home}}/Downloads/PixivBiu`; relative output roots use the data root. Both filename templates are always relative to the rendered output directory.
 
 Every generated path segment is sanitized and clamped to at most 240 UTF-8 bytes, preserving normal file extensions. User titles/names cannot introduce subdirectories; literal template separators can. Existing or reserved filenames get a collision suffix rather than being deliberately overwritten; the suffix counts toward the 240-byte budget. A metadata sidecar appends `.json` to the complete media filename, so its name is at most 245 bytes. These are component limits, not a guarantee about the total path length supported by every filesystem or application.
 
-Use the Settings naming preview to inspect results. Its API, `POST /api/v1/config/naming/preview`, writes nothing and uses a sample artwork with the current time. Omitted templates use live download settings. Parse/render errors appear per template in a 200 response's `fields`; the preview is an editor aid, while PATCH performs authoritative validation.
+Use the Settings naming preview to inspect results. Its API, `POST /api/v1/config/naming/preview`, writes nothing and uses a sample artwork with the current time. Omitted templates use live download settings. Parse/render errors appear per template in a 200 response's `fields`, and advisory codes (currently `pages_share_name`, when page 1 and page 2 of `file_group_template` render the same path) appear in `warnings`; the preview is an editor aid, while PATCH performs authoritative validation.
 
 ## Artwork metadata
 
@@ -217,4 +219,4 @@ Metadata uses information already fetched for the download, without extra Pixiv 
 
 With metadata enabled, both media and JSON must be written before a task completes. A metadata error fails the artwork job and removes files written by that job, including successful sibling pages and their JSON. Conflicting files not owned by the job are retained. Removing successful download history preserves both media and JSON. See [Downloads and recovery](ARCHITECTURE.md#downloads-and-recovery) for interruption and ownership boundaries.
 
-For compact filenames, use `{{.IllustID}}{{.Ext}}` for single files and `{{.IllustID}}/{{.Index | pad 3}}{{.Ext}}` for multi-page works, then keep complete titles, authors, and tags in the JSON. The default naming templates remain unchanged. This export does not add local browsing, indexing, or search.
+For compact filenames, use `{{.IllustID}}{{.Ext}}` for single files and `{{.IllustID}}/{{.Index | pad 3}}{{.Ext}}` (or flat: `{{.IllustID}}_p{{.Index | pad 3}}{{.Ext}}`) for multi-page works, then keep complete titles, authors, and tags in the JSON. The default naming templates remain unchanged. This export does not add local browsing, indexing, or search.

@@ -64,26 +64,48 @@ func SampleContext(home, root string) NameContext {
 	}
 }
 
+// NamingWarning is a preview advisory code. Codes are stable machine
+// identifiers (not prose) so the editor can localize them; mirrored by the
+// OpenAPI NamingPreviewWarning enum.
+type NamingWarning string
+
+// WarnPagesShareName: the multi-page template renders the same path for
+// different pages, so every page past the first gets a collision suffix.
+const WarnPagesShareName NamingWarning = "pages_share_name"
+
+// NamingPreview is the result of PreviewNaming. Errors and Warnings are keyed
+// by dotted config path, always non-nil, and empty when nothing applies.
+type NamingPreview struct {
+	// OutputDir is the rendered output_dir (absolute/relative aware).
+	OutputDir string
+	// SinglePage is output_dir + file_template at page index 0.
+	SinglePage string
+	// MultiPage is output_dir + file_group_template at page index 2 (to
+	// demonstrate pad).
+	MultiPage string
+	// Errors holds per-template parse/exec failures.
+	Errors map[string]string
+	// Warnings holds per-template advisory codes for templates that render
+	// but would behave surprisingly.
+	Warnings map[string][]NamingWarning
+}
+
 // PreviewNaming renders the three download templates against SampleContext
 // for the settings-UI live preview. Unlike NewRenderer (which short-circuits
 // on the first parse error), it parses+renders each template INDIVIDUALLY so
 // a single broken template yields a per-key error while the others still
 // render. It never returns a Go error: parse/exec failures are recorded in
-// `errs` (keyed by dotted config path) so the HTTP layer can answer 200 and
-// the editor can show inline errors mid-edit.
-//
-// Returns the rendered output_dir, the single-page full example path
-// (output_dir + file_template, page index 0), the multi-page full example
-// path (output_dir + file_group_template, page index 2 to demonstrate pad),
-// and the per-key error map (nil when everything rendered cleanly). The full
-// paths are left empty when either their relative part or output_dir failed.
-func PreviewNaming(cfg config.DownloadConfig, baseDir, home, root string) (outputDir, single, multi string, errs map[string]string) {
+// Errors so the HTTP layer can answer 200 and the editor can show inline
+// errors mid-edit. The full paths are left empty when either their relative
+// part or output_dir failed.
+func PreviewNaming(cfg config.DownloadConfig, baseDir, home, root string) NamingPreview {
 	const (
 		keyOut   = "download.output_dir"
 		keyFile  = "download.file_template"
 		keyGroup = "download.file_group_template"
 	)
-	errs = map[string]string{}
+	p := NamingPreview{Errors: map[string]string{}, Warnings: map[string][]NamingWarning{}}
+	errs, warns := p.Errors, p.Warnings
 	fm := funcMap()
 	r := &Renderer{BaseDir: baseDir}
 	ctx := SampleContext(home, root)
@@ -95,20 +117,23 @@ func PreviewNaming(cfg config.DownloadConfig, baseDir, home, root string) (outpu
 	} else if rendered, err := r.RenderRootPath(tmpl, ctx); err != nil {
 		errs[keyOut] = err.Error()
 	} else {
-		outputDir, outOK = rendered, true
+		p.OutputDir, outOK = rendered, true
 	}
 
 	// file_template → single-page relative path (page index 0, .jpg).
-	singleCtx := ctx
 	if tmpl, err := template.New("file_template").Funcs(fm).Parse(cfg.FileTemplate); err != nil {
 		errs[keyFile] = err.Error()
-	} else if rel, err := r.RenderRelativePath(tmpl, singleCtx); err != nil {
+	} else if rel, err := r.RenderRelativePath(tmpl, ctx); err != nil {
 		errs[keyFile] = err.Error()
 	} else if outOK {
-		single = filepath.Join(outputDir, rel)
+		p.SinglePage = filepath.Join(p.OutputDir, rel)
 	}
 
 	// file_group_template → multi-page relative path (page index 2, .png).
+	// Pages are numbered from 1 at download time, so also render page 1: if
+	// both pages yield the same path the template does not distinguish pages
+	// (e.g. {{.Index}} was dropped). Comparing renders, rather than scanning
+	// the source for ".Index", holds for any template spelling.
 	groupCtx := ctx
 	groupCtx.Index = 2
 	groupCtx.Ext = ".png"
@@ -116,14 +141,18 @@ func PreviewNaming(cfg config.DownloadConfig, baseDir, home, root string) (outpu
 		errs[keyGroup] = err.Error()
 	} else if rel, err := r.RenderRelativePath(tmpl, groupCtx); err != nil {
 		errs[keyGroup] = err.Error()
-	} else if outOK {
-		multi = filepath.Join(outputDir, rel)
+	} else {
+		if outOK {
+			p.MultiPage = filepath.Join(p.OutputDir, rel)
+		}
+		firstCtx := groupCtx
+		firstCtx.Index = 1
+		if first, err := r.RenderRelativePath(tmpl, firstCtx); err == nil && first == rel {
+			warns[keyGroup] = append(warns[keyGroup], WarnPagesShareName)
+		}
 	}
 
-	if len(errs) == 0 {
-		errs = nil
-	}
-	return outputDir, single, multi, errs
+	return p
 }
 
 // Renderer holds pre-parsed templates. Build it once at startup from

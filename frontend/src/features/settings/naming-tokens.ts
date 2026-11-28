@@ -80,3 +80,26 @@ export const NAMING_MENU: readonly NamingMenuItem[] = [
 export function menuForField(fieldKey: string): readonly NamingMenuItem[] {
     return NAMING_MENU.filter((item) => !item.fields || item.fields.includes(fieldKey));
 }
+
+// One-click layouts for a template field. Only the multi-page template has
+// them: its per-artwork folder comes solely from the literal "/" in the
+// template, so the flat layout is the same name with "/" turned into "_p".
+// The folder layout IS the field default, passed in from FieldSpec.default so
+// it can never drift from the backend's baseDefaults.
+export interface NamingLayoutPreset {
+    // Label key suffix (settings_template_layout_<id>) + toggle value.
+    id: string;
+    template: string;
+}
+
+const FLAT_GROUP_TEMPLATE = "{{.IllustID}}_{{.Title | trunc 80}}_p{{.Index | pad 2}}{{.Ext}}";
+
+// layoutPresetsForField returns the layouts offered for one template field
+// (empty when it has none), mirroring menuForField.
+export function layoutPresetsForField(fieldKey: string, fieldDefault: string): readonly NamingLayoutPreset[] {
+    if (fieldKey !== GROUP_KEY) return [];
+    return [
+        { id: "folder", template: fieldDefault },
+        { id: "flat", template: FLAT_GROUP_TEMPLATE },
+    ];
+}
