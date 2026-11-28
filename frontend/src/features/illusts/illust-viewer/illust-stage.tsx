@@ -11,17 +11,22 @@ import { cn } from "@/lib/utils";
 import IllustZoomLayer, { type ZoomAnchor } from "./illust-zoom-layer";
 import { createStageTransition, stageTransition } from "./stage-transition";
 import { useViewerKeyboard, type ViewerKeyboardScope } from "./use-viewer-keyboard";
+import { VIEWER_MORPH } from "./viewer-motion";
 import { clampViewerPage } from "./viewer-navigation";
 
 // Mounted only for the loading candidate and keyed by its generation: selecting
 // another page or retrying starts a fresh delay, and readiness removes it at once.
-function ThumbnailLoadingIndicator() {
+// Placed on the target thumbnail, or beside the counter in fullscreen.
+function PageLoadingIndicator({ className }: { className: string }) {
     const shown = useDelayedFlag(true, 1000);
     if (!shown) return null;
     return (
         <span
             aria-hidden="true"
-            className="pointer-events-none absolute right-1 bottom-1 flex size-4 items-center justify-center rounded-full bg-black/55 text-white"
+            className={cn(
+                "pointer-events-none absolute flex size-4 items-center justify-center rounded-full bg-black/55 text-white",
+                className,
+            )}
         >
             <HugeiconsIcon icon={LoaderIcon} size={12} className="animate-spin motion-reduce:animate-none" />
         </span>
@@ -70,23 +75,38 @@ function StageArrow({
     );
 }
 
-// Fraction (0–1) of a client point within an object-contain image's *painted* area,
-// ignoring the letterbox bars. Lets the zoom layer re-anchor that same point.
-function containFraction(clientX: number, clientY: number, img: HTMLImageElement) {
+// The *painted* area of an object-contain image, excluding its letterbox bars.
+function paintedRect(img: HTMLImageElement) {
     const box = img.getBoundingClientRect();
     const natAspect = img.naturalWidth / img.naturalHeight;
     let w = box.width;
     let h = box.height;
     if (natAspect > box.width / box.height) h = box.width / natAspect;
     else w = box.height * natAspect;
-    const clamp = (v: number) => Math.min(1, Math.max(0, v));
-    return {
-        fracX: clamp((clientX - (box.left + (box.width - w) / 2)) / w),
-        fracY: clamp((clientY - (box.top + (box.height - h) / 2)) / h),
-    };
+    return { left: box.left + (box.width - w) / 2, top: box.top + (box.height - h) / 2, width: w, height: h };
 }
 
-function IllustStage({ illust, open, dialogRef, keyDownRef }: { illust: Illust } & ViewerKeyboardScope) {
+// Fraction (0–1) of a client point within the painted area. Lets the zoom layer
+// re-anchor that same point.
+function containFraction(clientX: number, clientY: number, img: HTMLImageElement) {
+    const r = paintedRect(img);
+    const clamp = (v: number) => Math.min(1, Math.max(0, v));
+    return { fracX: clamp((clientX - r.left) / r.width), fracY: clamp((clientY - r.top) / r.height) };
+}
+
+function isOverPainted(clientX: number, clientY: number, img: HTMLImageElement) {
+    const r = paintedRect(img);
+    return clientX >= r.left && clientX <= r.left + r.width && clientY >= r.top && clientY <= r.top + r.height;
+}
+
+function IllustStage({
+    illust,
+    fullscreen,
+    onToggleFullscreen,
+    open,
+    dialogRef,
+    keyDownRef,
+}: { illust: Illust; fullscreen: boolean; onToggleFullscreen: () => void } & ViewerKeyboardScope) {
     const m = useMessages();
     const pages = useMemo(() => illustPageUrls(illust), [illust]);
     const thumbs = useMemo(() => illustPageThumbUrls(illust), [illust]);
@@ -126,19 +146,41 @@ function IllustStage({ illust, open, dialogRef, keyDownRef }: { illust: Illust }
         setZoomed(false);
     };
     const step = (delta: -1 | 1) => go(active + delta);
-    useViewerKeyboard({ dialogRef, keyDownRef, open, zoomed, total, active, step });
+    useViewerKeyboard({ dialogRef, keyDownRef, open, zoomed, total, active, step, onToggleFullscreen });
     const shortcutsEnabled = open && !zoomed;
 
-    // Zoom in anchored on the click: record the focal point (as a fraction of the
-    // painted image) and where the cursor sits in the stage, so the enlarged image
-    // keeps that spot under the cursor. Falls back to no anchor (centered view) if the
-    // image isn't measurable yet (clicked before it loaded) or a synthetic click reports
-    // detail 0 / clientX-Y 0, which aren't real coordinates.
-    const openZoom = (e: ReactMouseEvent<HTMLDivElement>) => {
-        if (busy || !displayed) return;
+    // The displayed frame's image, once it is measurable (loaded).
+    const displayedImg = () => {
+        const img = displayed
+            ? stageRef.current?.querySelector<HTMLImageElement>(`[data-stage-frame="${displayed.id}"] img`)
+            : null;
+        return img?.isConnected && img.naturalWidth > 0 ? img : null;
+    };
+
+    // Only the painted artwork zooms (and shows the zoom cursor); in fullscreen a
+    // click on its letterbox exits fullscreen instead.
+    const [overArt, setOverArt] = useState(false);
+    const trackOverArt = (e: ReactMouseEvent<HTMLDivElement>) => {
+        const img = displayedImg();
+        setOverArt(img != null && isOverPainted(e.clientX, e.clientY, img));
+    };
+
+    // A letterbox click exits fullscreen (even mid-load). An artwork click zooms in
+    // anchored on the click: record the focal point (as a fraction of the painted
+    // image) and where the cursor sits in the stage, so the enlarged image keeps that
+    // spot under the cursor. Falls back to no anchor (centered view) if the image isn't
+    // measurable yet (clicked before it loaded) or a synthetic click reports detail 0 /
+    // clientX-Y 0, which aren't real coordinates.
+    const onStageClick = (e: ReactMouseEvent<HTMLDivElement>) => {
         const stage = stageRef.current;
-        const img = stage?.querySelector<HTMLImageElement>(`[data-stage-frame="${displayed.id}"] img`);
-        if (e.detail > 0 && stage && img?.isConnected && img.naturalWidth > 0) {
+        const img = displayedImg();
+        const real = e.detail > 0;
+        if (real && img && !isOverPainted(e.clientX, e.clientY, img)) {
+            if (fullscreen) onToggleFullscreen();
+            return;
+        }
+        if (busy || !displayed) return;
+        if (real && stage && img) {
             const view = stage.getBoundingClientRect();
             const { fracX, fracY } = containFraction(e.clientX, e.clientY, img);
             setAnchor({ fracX, fracY, cursorX: e.clientX - view.left, cursorY: e.clientY - view.top });
@@ -148,22 +190,44 @@ function IllustStage({ illust, open, dialogRef, keyDownRef }: { illust: Illust }
         setZoomed(true);
     };
 
-    // Keep the active thumbnail in view as pages change.
+    // Keep the active thumbnail in view as pages change, unless the strip is folded
+    // away (scrolling it then could shift its clipped ancestors).
     useEffect(() => {
-        thumbRefs.current[active]?.scrollIntoView({ inline: "center", block: "nearest" });
-    }, [active]);
+        if (!fullscreen) thumbRefs.current[active]?.scrollIntoView({ inline: "center", block: "nearest" });
+    }, [active, fullscreen]);
+
+    // One background across the stage and its zoom layer.
+    const surface = fullscreen ? "bg-black" : "bg-muted";
 
     return (
-        <div className="relative flex h-[45vh] shrink-0 flex-col overflow-hidden bg-muted md:h-full md:min-w-0 md:flex-1">
-            <div ref={stageRef} className="relative flex min-h-0 flex-1 items-center justify-center">
+        <div
+            className={cn(
+                "relative flex h-[45vh] shrink-0 flex-col overflow-hidden transition-[height,background-color] md:h-full md:min-w-0 md:flex-1",
+                VIEWER_MORPH,
+                fullscreen && "h-full",
+                surface,
+            )}
+        >
+            {/* The artwork inset lives here, not on the frames, so a page swap stays an
+                instant replace while fullscreen still eases the inset away. */}
+            <div
+                ref={stageRef}
+                className={cn(
+                    "relative flex min-h-0 flex-1 items-center justify-center p-2 transition-[padding] md:p-4",
+                    VIEWER_MORPH,
+                    fullscreen && "p-0 md:p-0",
+                )}
+            >
                 {/* Zoom is mouse-only by design — a plain clickable div, not a button, so it
                     isn't keyboard-activatable. */}
                 {/* biome-ignore lint/a11y/noStaticElementInteractions: mouse-only zoom by design */}
                 {/* biome-ignore lint/a11y/useKeyWithClickEvents: keyboard activation intentionally removed */}
                 <div
-                    onClick={openZoom}
+                    onClick={onStageClick}
+                    onMouseMove={trackOverArt}
+                    onMouseLeave={() => setOverArt(false)}
                     aria-busy={phase === "loading"}
-                    className={cn("relative size-full", !busy && displayed && "cursor-zoom-in")}
+                    className={cn("relative size-full", !busy && overArt && "cursor-zoom-in")}
                 >
                     {[displayed, candidate].map((frame) => {
                         if (!frame) return null;
@@ -173,10 +237,7 @@ function IllustStage({ illust, open, dialogRef, keyDownRef }: { illust: Illust }
                                 key={frame.id}
                                 data-stage-frame={frame.id}
                                 aria-hidden={isCandidate}
-                                className={cn(
-                                    "absolute inset-0 bg-muted p-2 md:p-4",
-                                    isCandidate && "pointer-events-none invisible",
-                                )}
+                                className={cn("absolute inset-0", isCandidate && "pointer-events-none invisible")}
                             >
                                 <PximgImage
                                     src={frame.src}
@@ -232,6 +293,12 @@ function IllustStage({ illust, open, dialogRef, keyDownRef }: { illust: Illust }
                                 className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-black/60 px-2.5 py-1 font-mono text-[11px] text-white"
                             >
                                 {m.illust_page_counter({ current: displayed.index + 1, total })}
+                                {fullscreen && phase === "loading" && candidate && (
+                                    <PageLoadingIndicator
+                                        key={candidate.id}
+                                        className="top-1/2 left-full ml-1.5 -translate-y-1/2"
+                                    />
+                                )}
                             </div>
                         )}
                     </>
@@ -245,40 +312,56 @@ function IllustStage({ illust, open, dialogRef, keyDownRef }: { illust: Illust }
                         alt={illust.title}
                         anchor={anchor}
                         onExit={() => setZoomed(false)}
+                        className={surface}
                     />
                 )}
             </div>
 
             {total > 1 && (
-                <div className="scrollbar-none flex shrink-0 gap-2 overflow-x-auto border-border/60 border-t bg-muted p-2.5">
-                    {pages.map((src, i) => (
-                        <button
-                            key={src}
-                            ref={(el) => {
-                                thumbRefs.current[i] = el;
-                            }}
-                            type="button"
-                            aria-pressed={i === active}
-                            aria-busy={i === active && phase === "loading"}
-                            onClick={() => go(i)}
-                            aria-label={m.illust_go_to_page({ page: i + 1 })}
-                            aria-current={i === active ? "true" : undefined}
-                            className={cn(
-                                "relative size-14 shrink-0 overflow-hidden rounded-md outline-offset-2 transition",
-                                i === active ? "outline outline-2 outline-primary" : "opacity-60 hover:opacity-100",
-                            )}
-                        >
-                            <PximgImage
-                                src={thumbs[i]}
-                                alt=""
-                                fallback={<div className="size-full bg-muted-foreground/10" />}
-                                className="size-full"
-                            />
-                            {i === active && phase === "loading" && candidate && (
-                                <ThumbnailLoadingIndicator key={candidate.id} />
-                            )}
-                        </button>
-                    ))}
+                // Folds away in fullscreen (0fr row) instead of unmounting, so it animates;
+                // the unpadded clip lets the row reach zero despite the strip's padding.
+                <div
+                    inert={fullscreen}
+                    className={cn(
+                        "grid shrink-0 transition-[grid-template-rows]",
+                        VIEWER_MORPH,
+                        fullscreen ? "grid-rows-[0fr]" : "grid-rows-[1fr]",
+                    )}
+                >
+                    <div className="min-h-0 overflow-hidden">
+                        <div className="scrollbar-none flex gap-2 overflow-x-auto border-border/60 border-t bg-muted p-2.5">
+                            {pages.map((src, i) => (
+                                <button
+                                    key={src}
+                                    ref={(el) => {
+                                        thumbRefs.current[i] = el;
+                                    }}
+                                    type="button"
+                                    aria-pressed={i === active}
+                                    aria-busy={i === active && phase === "loading"}
+                                    onClick={() => go(i)}
+                                    aria-label={m.illust_go_to_page({ page: i + 1 })}
+                                    aria-current={i === active ? "true" : undefined}
+                                    className={cn(
+                                        "relative size-14 shrink-0 overflow-hidden rounded-md outline-offset-2 transition",
+                                        i === active
+                                            ? "outline outline-2 outline-primary"
+                                            : "opacity-60 hover:opacity-100",
+                                    )}
+                                >
+                                    <PximgImage
+                                        src={thumbs[i]}
+                                        alt=""
+                                        fallback={<div className="size-full bg-muted-foreground/10" />}
+                                        className="size-full"
+                                    />
+                                    {i === active && phase === "loading" && candidate && (
+                                        <PageLoadingIndicator key={candidate.id} className="right-1 bottom-1" />
+                                    )}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
                 </div>
             )}
         </div>

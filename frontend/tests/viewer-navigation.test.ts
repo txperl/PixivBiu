@@ -1,5 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { clampViewerPage, viewerKeyStep } from "../src/features/illusts/illust-viewer/viewer-navigation";
+import {
+    clampViewerPage,
+    viewerFullscreenKey,
+    viewerKeyStep,
+} from "../src/features/illusts/illust-viewer/viewer-navigation";
 
 const state = { open: true, zoomed: false, total: 3 };
 const key = {
@@ -53,5 +57,29 @@ describe("viewer keyboard navigation", () => {
         expect(clampViewerPage(2, 1)).toBe(0);
         expect(clampViewerPage(-1, 3)).toBe(0);
         expect(clampViewerPage(0, 0)).toBe(0);
+    });
+});
+
+describe("viewer fullscreen shortcut", () => {
+    const f = { ...key, key: "f" };
+
+    test("bare F toggles fullscreen regardless of case", () => {
+        expect(viewerFullscreenKey(f)).toBe(true);
+        expect(viewerFullscreenKey({ ...f, key: "F" })).toBe(true);
+        for (const other of ["i", "Enter", " ", "ArrowRight", "Escape"])
+            expect(viewerFullscreenKey({ ...f, key: other })).toBe(false);
+    });
+
+    test("controls, IME, modifiers and key repeat retain ownership", () => {
+        for (const flag of [
+            "defaultPrevented",
+            "isComposing",
+            "repeat",
+            "altKey",
+            "ctrlKey",
+            "metaKey",
+            "shiftKey",
+        ] as const)
+            expect(viewerFullscreenKey({ ...f, [flag]: true })).toBe(false);
     });
 });
