@@ -100,6 +100,7 @@
     "auth_account_menu": "帳戶選單",
     "auth_refresh_status": "重新整理狀態",
     "auth_logout": "登出",
+    "theme_dark_mode": "深色模式",
     "downloads_title": "下載管理",
     "downloads_counts": "{active} 進行 / {total} 全部",
     "downloads_filter_all": "全部",

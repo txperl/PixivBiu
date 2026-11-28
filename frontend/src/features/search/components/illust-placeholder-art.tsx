@@ -13,7 +13,8 @@ type IllustPlaceholderArtProps = {
 };
 
 // Stripe-and-blur tile that stands in for real artwork. Hue is data-driven, so
-// inline style is unavoidable here.
+// inline style is unavoidable here; light-dark() retunes it for dark mode via
+// the root color-scheme (see lib/theme/color-mode.ts).
 function IllustPlaceholderArt({
     hue,
     ratio = "1/1",
@@ -22,8 +23,8 @@ function IllustPlaceholderArt({
     className,
     children,
 }: IllustPlaceholderArtProps) {
-    const a = `oklch(0.88 0.05 ${hue})`;
-    const b = `oklch(0.93 0.035 ${hue})`;
+    const a = `light-dark(oklch(0.88 0.05 ${hue}), oklch(0.34 0.04 ${hue}))`;
+    const b = `light-dark(oklch(0.93 0.035 ${hue}), oklch(0.3 0.03 ${hue}))`;
     return (
         <div
             className={cn("relative overflow-hidden", fill ? "size-full" : "w-full", className)}
@@ -41,7 +42,7 @@ function IllustPlaceholderArt({
                     top: "24%",
                     right: "22%",
                     bottom: "28%",
-                    background: `oklch(0.78 0.09 ${hue} / 0.55)`,
+                    background: `light-dark(oklch(0.78 0.09 ${hue} / 0.55), oklch(0.48 0.08 ${hue} / 0.55))`,
                     filter: "blur(6px)",
                 }}
             />
@@ -52,7 +53,7 @@ function IllustPlaceholderArt({
                     top: "34%",
                     right: "34%",
                     bottom: "40%",
-                    background: `oklch(0.65 0.12 ${hue} / 0.55)`,
+                    background: `light-dark(oklch(0.65 0.12 ${hue} / 0.55), oklch(0.58 0.11 ${hue} / 0.45))`,
                     filter: "blur(10px)",
                 }}
             />

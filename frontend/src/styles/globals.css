@@ -147,6 +147,21 @@
     --sidebar-ring: oklch(0.556 0 0);
 }
 
+/*
+ * Theme reveal (lib/theme/theme-transition.ts): replace the default root
+ * crossfade with a JS-driven circular clip on the new snapshot, kept above the
+ * old one. Scoped to the marker attribute so other view transitions keep the
+ * browser defaults.
+ */
+:root[data-theme-transition]::view-transition-old(root),
+:root[data-theme-transition]::view-transition-new(root) {
+    animation: none;
+    mix-blend-mode: normal;
+}
+:root[data-theme-transition]::view-transition-new(root) {
+    z-index: 1;
+}
+
 @layer base {
     * {
         @apply border-border outline-ring/50;

@@ -172,7 +172,8 @@ test('Windows window close waits for cleanup and cancels updates (already prepar
     };
     const ses = { setPermissionRequestHandler() {}, setPermissionCheckHandler() {} };
     const electron = { app, BrowserWindow: Window, dialog: { showErrorBox: () => assert.fail('unexpected quit failure') },
-        ipcMain: { handle() {} }, session: { fromPartition: () => ses }, shell: {} };
+        ipcMain: { handle() {} }, session: { fromPartition: () => ses }, shell: {},
+        nativeTheme: { themeSource: 'system', shouldUseDarkColors: false, on() {} } };
     const filename = path.resolve(import.meta.dirname, '../desktop/dist/main.js');
     const localRequire = createRequire(filename);
     const modules = {
@@ -180,8 +181,8 @@ test('Windows window close waits for cleanup and cancels updates (already prepar
         './core-protocol': { installCoreProtocol() {}, registerCoreScheme() {} },
         './menu': { installMenu() {} }, './oauth-window': { captureOAuthCode() {} },
         './updater': { initUpdater(_window, prepareQuit) { updateBarrier = prepareQuit; return { beginQuit() { cancelledUpdate = true; }, cancelQuit() {} }; } },
-        './window-chrome': { chromeArgs: () => [], chromeOptions: () => ({}), trackWindowChrome: () => () => ({ fullscreen: false }) },
-        './preferences': { PreferenceStore: class {} },
+        './window-chrome': { chromeArgs: () => [], chromeOptions: () => ({}), applyWindowTheme() {}, trackWindowChrome: () => () => ({ fullscreen: false }) },
+        './preferences': { PreferenceStore: class { read() { return { 'pixivbiu.theme': 'dark' }; } write() {} } },
         './window-state': { restoreWindowState: () => ({ bounds: {} }), trackWindowState() {} },
     };
     loadWithElectron('main.js', electron, {
@@ -189,6 +190,7 @@ test('Windows window close waits for cleanup and cancels updates (already prepar
         require: name => name === 'electron' ? electron : modules[name] || localRequire(name),
     });
     await new Promise(resolve => setImmediate(resolve));
+    assert.equal(electron.nativeTheme.themeSource, 'dark', 'saved appearance applies before the first window');
     const close = () => {
         const event = { prevented: false, preventDefault() { this.prevented = true; } };
         windows[0].emit('close', event);
@@ -231,6 +233,44 @@ test('window chrome preserves native Linux frames and Windows caption controls a
             assert.match(shellPageChrome(), /titlebar-area-height/);
         } else {
             assert.equal(options.titleBarStyle, 'hiddenInset');
+        }
+    }
+});
+
+test('appearance preference is persisted and drives native chrome colors', () => {
+    const { THEME_PREFERENCE_KEY, themeSourceFromPreference } = require('../desktop/dist/theme.js');
+    assert.equal(THEME_PREFERENCE_KEY, 'pixivbiu.theme');
+    for (const [value, source] of [['dark', 'dark'], ['light', 'light'], ['system', 'system'], ['bogus', 'system'], [undefined, 'system']]) {
+        assert.equal(themeSourceFromPreference(value), source);
+    }
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pixivbiu-theme-'));
+    try {
+        const file = path.join(dir, 'prefs.json');
+        new PreferenceStore(file).write(THEME_PREFERENCE_KEY, 'dark');
+        assert.equal(new PreferenceStore(file).read()[THEME_PREFERENCE_KEY], 'dark');
+    } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
+
+    for (const [platform, release, frost] of [['linux', '6.8.0', false], ['win32', '10.0.19045', false], ['win32', '10.0.22621', true], ['darwin', '24.0.0', true]]) {
+        const { chromeOptions, applyWindowTheme, shellPageChrome } = loadWithElectron('window-chrome.js', {}, {
+            process: { platform }, require: name => name === 'node:os' ? { release: () => release } : require(name),
+        });
+        const dark = chromeOptions(true);
+        if (!frost) assert.equal(dark.backgroundColor, '#1a110f');
+        if (platform === 'win32') assert.equal(dark.titleBarOverlay.symbolColor, '#f1dfdb');
+        // Solid shell pages switch background with the native scheme; frost stays transparent.
+        assert.equal(shellPageChrome({ nativeBackdrop: true }).includes('--shell-page-background: #1a110f'), !frost);
+        assert.match(shellPageChrome(), /prefers-color-scheme: dark[\s\S]*--shell-page-background: #1a110f/);
+
+        const calls = [];
+        const win = { setBackgroundColor: c => calls.push(['bg', c]), setTitleBarOverlay: o => calls.push(['overlay', o.symbolColor, o.color]) };
+        applyWindowTheme(win, true);
+        if (platform === 'darwin') assert.deepEqual(calls, []);
+        if (platform === 'linux') assert.deepEqual(calls, [['bg', '#1a110f']]);
+        if (platform === 'win32') {
+            assert.deepEqual(calls[0], ['overlay', '#f1dfdb', frost ? '#00000000' : '#1a110f']);
+            assert.equal(calls.some(([kind]) => kind === 'bg'), !frost);
         }
     }
 });

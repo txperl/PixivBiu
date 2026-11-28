@@ -103,6 +103,7 @@
     "auth_account_menu": "账户菜单",
     "auth_refresh_status": "刷新状态",
     "auth_logout": "退出登录",
+    "theme_dark_mode": "深色模式",
     "downloads_title": "下载管理",
     "downloads_counts": "{active} 进行 / {total} 全部",
     "downloads_filter_all": "全部",

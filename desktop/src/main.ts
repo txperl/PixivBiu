@@ -1,5 +1,5 @@
 import path from "node:path";
-import { app, BrowserWindow, dialog, ipcMain, session, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, nativeTheme, session, shell } from "electron";
 import { createCore } from "./core-process";
 import type { CoreSupervisor, CoreFailure, CoreState } from "./core-supervisor";
 import { installCoreProtocol, registerCoreScheme } from "./core-protocol";
@@ -16,7 +16,8 @@ import {
     isTrustedIPCEvent,
 } from "./security";
 import { initUpdater } from "./updater";
-import { chromeArgs, chromeOptions, trackWindowChrome, type WindowChromeState } from "./window-chrome";
+import { THEME_PREFERENCE_KEY, themeSourceFromPreference } from "./theme";
+import { applyWindowTheme, chromeArgs, chromeOptions, trackWindowChrome, type WindowChromeState } from "./window-chrome";
 import { PreferenceStore } from "./preferences";
 import { restoreWindowState, trackWindowState } from "./window-state";
 
@@ -143,7 +144,7 @@ function createMainWindow(): void {
         // have an embedded executable icon, so setting this explicitly also
         // keeps development windows and less conventional WMs branded.
         ...(process.platform === "darwin" ? {} : { icon: APP_ICON }),
-        ...chromeOptions(),
+        ...chromeOptions(nativeTheme.shouldUseDarkColors),
         webPreferences: {
             session: mainSession(),
             preload: PRELOAD,
@@ -220,6 +221,12 @@ if (gotInstanceLock) {
         core = createCore(showCoreState);
         installCoreProtocol(mainSession(), () => core?.port ?? null);
         const preferences = new PreferenceStore(path.join(app.getPath("userData"), "ui-preferences.json"));
+        // Follow the SPA's appearance preference natively (theme.ts), before
+        // the first window is created so it opens in the right colors.
+        nativeTheme.themeSource = themeSourceFromPreference(preferences.read()[THEME_PREFERENCE_KEY]);
+        nativeTheme.on("updated", () => {
+            if (mainWindow) applyWindowTheme(mainWindow, nativeTheme.shouldUseDarkColors);
+        });
         ipcMain.handle("pixivbiu:window-chrome-read", (event) => {
             if (!isTrustedIPCEvent(event, mainWindow)) throw new Error("unauthorized_ipc");
             return readWindowChrome?.();
@@ -231,6 +238,7 @@ if (gotInstanceLock) {
         ipcMain.handle("pixivbiu:preferences-write", (event, key: unknown, value: unknown) => {
             if (!isTrustedIPCEvent(event, mainWindow)) throw new Error("unauthorized_ipc");
             preferences.write(key, value);
+            if (key === THEME_PREFERENCE_KEY) nativeTheme.themeSource = themeSourceFromPreference(value);
         });
 
         // Renderer permission policy: deny everything except the clipboard

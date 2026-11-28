@@ -61,9 +61,12 @@
     --sidebar-ring: var(--md-sys-color-primary);
 }
 
+/* Dark pre-JS fallback: the default seed's dark surface/on-surface, so the
+ * swap to the generated scheme is seamless (desktop/src/window-chrome.ts
+ * uses the same surface for the native window background). */
 .dark {
-    --md-sys-color-surface: #141318;
-    --md-sys-color-on-surface: #e6e1e9;
+    --md-sys-color-surface: #1a110f;
+    --md-sys-color-on-surface: #f1dfdb;
 }
 
 @layer base {

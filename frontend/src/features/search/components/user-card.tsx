@@ -22,7 +22,7 @@ function UserCard({ preview }: UserCardProps) {
                         src={user.profile_image_urls.medium}
                         alt={user.name}
                         fallback={<Avatar hue={hueFromId(user.id)} initial={user.name[0] ?? "?"} size={48} />}
-                        className="size-12 shrink-0 rounded-full object-cover ring-2 ring-white/80"
+                        className="size-12 shrink-0 rounded-full object-cover ring-2 ring-background/80"
                     />
                     <div className="min-w-0 flex-1">
                         <div className="truncate font-medium text-foreground text-sm hover:underline">{user.name}</div>
