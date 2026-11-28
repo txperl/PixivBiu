@@ -4,6 +4,7 @@ import (
 	"log/slog"
 
 	"github.com/txperl/PixivBiu/internal/config"
+	"github.com/txperl/PixivBiu/internal/pximg"
 )
 
 // registerReloadHooks wires the config-manager reload callbacks that apply
@@ -26,7 +27,9 @@ func (a *app) registerReloadHooks() {
 		}
 	})
 	a.cfgMgr.OnReload(func(n *config.Config) {
-		if err := a.dlMgr.Reload(n.Download, n.Pixiv.Proxy); err != nil {
+		// image.upstream was validated before the reload committed.
+		up, _ := pximg.ParseUpstream(n.Image.Upstream)
+		if err := a.dlMgr.Reload(n.Download, n.Pixiv.Proxy, up); err != nil {
 			a.logger.Error("download config reload failed", slog.Any("error", err))
 		}
 	})
@@ -44,7 +47,8 @@ func (a *app) registerReloadHooks() {
 		a.updSvc.Reload(n.App.Update, n.Pixiv.Proxy)
 	})
 	a.cfgMgr.OnReload(func(n *config.Config) {
-		if err := a.imgProxy.Reload(n.Image.Cache.MaxBytes(), n.Pixiv.Proxy, n.Download.HTTPTimeout); err != nil {
+		up, _ := pximg.ParseUpstream(n.Image.Upstream)
+		if err := a.imgProxy.Reload(n.Image.Cache.MaxBytes(), n.Pixiv.Proxy, n.Download.HTTPTimeout, up); err != nil {
 			a.logger.Error("image proxy reload failed", slog.Any("error", err))
 		}
 	})

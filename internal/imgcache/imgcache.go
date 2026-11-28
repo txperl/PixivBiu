@@ -1,7 +1,8 @@
 // Package imgcache fetches Pixiv CDN images (i.pximg.net) with the Pixiv
 // Referer, caches them on disk, and streams them back. It exists so the
-// frontend can load images same-origin (no third-party mirror) with a
-// persistent local cache.
+// frontend can load images same-origin with a persistent local cache. The
+// outgoing fetch may go through a user-configured mirror (image.upstream,
+// see package pximg); the cache is always keyed by the canonical URL.
 package imgcache
 
 import (
@@ -12,23 +13,29 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
+	"mime"
 	"net/http"
 	"net/url"
 	"os"
 	"path"
 	"path/filepath"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"golang.org/x/sync/singleflight"
 
 	"github.com/txperl/PixivBiu/internal/atomicfile"
+	"github.com/txperl/PixivBiu/internal/pximg"
 )
 
-// AllowedHost is the only upstream host the proxy will fetch from. Pinning
-// it turns the endpoint from an open proxy into a narrow Pixiv-image relay
-// (SSRF guard): a caller can't make the server fetch arbitrary URLs.
-const AllowedHost = "i.pximg.net"
+// AllowedHost is the only host a caller may ask the proxy for. Pinning it
+// turns the endpoint from an open proxy into a narrow Pixiv-image relay
+// (SSRF guard): a caller can't make the server fetch arbitrary URLs. The
+// configured mirror only changes where that canonical URL is fetched from.
+const AllowedHost = pximg.Host
 
 // userAgent matches the download worker so upstream sees one client.
 const userAgent = "PixivBiu/3.x"
@@ -42,7 +49,7 @@ var maxImageBytes int64 = 64 << 20 // 64 MiB
 // package maps it to a 400 bad_request.
 var ErrInvalidURL = errors.New("imgcache: invalid image url")
 
-// UpstreamError is returned when the i.pximg.net fetch fails. Status is the
+// UpstreamError is returned when the upstream image fetch fails. Status is the
 // upstream HTTP status, or 0 when no response arrived (transport failure).
 // The api package maps it to a kind=upstream 502 envelope — the same
 // discriminator pixiv upstream failures use. The wrapped cause is for logs
@@ -61,18 +68,23 @@ func (e *UpstreamError) Error() string {
 
 func (e *UpstreamError) Unwrap() error { return e.err }
 
-// Proxy fetches and caches Pixiv images. The HTTP client is swapped under a
-// lock on Reload so a live change to pixiv.proxy / download.http_timeout
-// takes effect without disturbing in-flight requests (they keep the old
-// client). Safe for concurrent use.
+// Proxy fetches and caches Pixiv images. The HTTP client and mirror are
+// swapped under a lock on Reload so a live change to pixiv.proxy /
+// download.http_timeout / image.upstream takes effect without disturbing
+// in-flight requests (they keep the old values). Safe for concurrent use.
 type Proxy struct {
 	cache   *cache
 	referer string
 
 	mu       sync.RWMutex
 	client   *http.Client
-	proxyURL string        // last-applied, so Reload can skip an unchanged rebuild
-	timeout  time.Duration // last-applied
+	proxyURL string         // last-applied, so Reload can skip an unchanged rebuild
+	timeout  time.Duration  // last-applied
+	upstream pximg.Upstream // image.upstream; zero = official CDN
+
+	// fallbackLogged limits the mirror-fallback warning to once per
+	// configured mirror, so a dead mirror doesn't log on every image.
+	fallbackLogged atomic.Bool
 
 	// group coalesces concurrent misses for the same cache key, so the upstream
 	// is fetched — and the cache size accounted — exactly once per burst.
@@ -87,8 +99,9 @@ func (p *Proxy) Start(ctx context.Context) {
 }
 
 // NewProxy builds the disk cache (creating dir) and the initial HTTP
-// client. maxBytes ≤ 0 disables eviction (unbounded cache).
-func NewProxy(dir string, maxBytes int64, referer, proxyURL string, timeout time.Duration) (*Proxy, error) {
+// client. maxBytes ≤ 0 disables eviction (unbounded cache). upstream is the
+// parsed image.upstream mirror (zero value = official CDN).
+func NewProxy(dir string, maxBytes int64, referer, proxyURL string, timeout time.Duration, upstream pximg.Upstream) (*Proxy, error) {
 	c, err := newCache(dir, maxBytes)
 	if err != nil {
 		return nil, err
@@ -97,16 +110,23 @@ func NewProxy(dir string, maxBytes int64, referer, proxyURL string, timeout time
 	if err != nil {
 		return nil, err
 	}
-	return &Proxy{cache: c, referer: referer, client: client, proxyURL: proxyURL, timeout: timeout}, nil
+	return &Proxy{cache: c, referer: referer, client: client, proxyURL: proxyURL, timeout: timeout, upstream: upstream}, nil
 }
 
-// Reload updates the cache size ceiling and, only when proxy/timeout actually
-// changed, rebuilds the HTTP client. Skipping the rebuild on an unrelated
-// config save keeps the warm idle-connection pool alive (matching the
-// download/pixiv/update reload pattern, which all diff before rebuilding).
-// Called from the config OnReload hook.
-func (p *Proxy) Reload(maxBytes int64, proxyURL string, timeout time.Duration) error {
+// Reload updates the cache size ceiling and mirror and, only when
+// proxy/timeout actually changed, rebuilds the HTTP client. Skipping the
+// rebuild on an unrelated config save keeps the warm idle-connection pool
+// alive (matching the download/pixiv/update reload pattern, which all diff
+// before rebuilding). Called from the config OnReload hook.
+func (p *Proxy) Reload(maxBytes int64, proxyURL string, timeout time.Duration, upstream pximg.Upstream) error {
 	p.cache.setMax(maxBytes)
+
+	p.mu.Lock()
+	if upstream != p.upstream {
+		p.upstream = upstream
+		p.fallbackLogged.Store(false)
+	}
+	p.mu.Unlock()
 
 	p.mu.RLock()
 	unchanged := proxyURL == p.proxyURL && timeout == p.timeout
@@ -126,10 +146,11 @@ func (p *Proxy) Reload(maxBytes int64, proxyURL string, timeout time.Duration) e
 	return nil
 }
 
-func (p *Proxy) currentClient() *http.Client {
+// current returns the client and mirror as one consistent snapshot.
+func (p *Proxy) current() (*http.Client, pximg.Upstream) {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
-	return p.client
+	return p.client, p.upstream
 }
 
 // FetchTimeout reports the upstream fetch timeout so the HTTP handler can widen
@@ -200,8 +221,44 @@ type stored struct {
 // detached context (bounded by the client's Timeout) rather than any single
 // request's, so one requester disconnecting doesn't abort a fill the others
 // are waiting on.
+//
+// With a mirror configured it tries the mirror first and falls back to the
+// canonical URL once on a fast mirror failure (see pximg.ShouldFallback).
+// The cache key stays the canonical rawURL either way.
 func (p *Proxy) fetchAndStore(rawURL, cachePath string) (*stored, error) {
-	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, rawURL, nil)
+	client, upstream := p.current()
+	targets := upstream.Targets(rawURL)
+
+	var res *stored
+	for i, target := range targets {
+		var err error
+		res, err = p.fetch(client, target)
+		if err == nil {
+			break
+		}
+		var ue *UpstreamError
+		if i == len(targets)-1 || !errors.As(err, &ue) || !pximg.ShouldFallback(ue.err, ue.Status) {
+			return nil, err
+		}
+		if !p.fallbackLogged.Swap(true) {
+			slog.Warn("image mirror failed; falling back to the official CDN",
+				slog.String("mirror", upstream.String()),
+				slog.Any("error", err))
+		}
+	}
+
+	// Persist best-effort; a cache-write failure must not fail the response.
+	// notify() asks the background manager to reconcile the cap — the cache
+	// itself keeps no byte total, so there's nothing to (mis)account here.
+	if err := atomicfile.Write(cachePath, res.data); err == nil {
+		p.cache.notify()
+	}
+	return res, nil
+}
+
+// fetch performs one bounded GET of target and validates the response.
+func (p *Proxy) fetch(client *http.Client, target string) (*stored, error) {
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, target, nil)
 	if err != nil {
 		return nil, &UpstreamError{err: err}
 	}
@@ -210,13 +267,22 @@ func (p *Proxy) fetchAndStore(rawURL, cachePath string) (*stored, error) {
 	}
 	req.Header.Set("User-Agent", userAgent)
 
-	resp, err := p.currentClient().Do(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		return nil, &UpstreamError{err: err}
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		return nil, &UpstreamError{Status: resp.StatusCode}
+	}
+	// Everything served here is cached for a year as immutable, so a typed
+	// non-image body (e.g. a mirror's HTML error page sent with 200) must not
+	// be stored. Untyped bodies (none / octet-stream, which some CDNs send)
+	// are accepted, and their type is left for ServeContent to derive from
+	// the extension.
+	ct, ok := imageType(resp.Header.Get("Content-Type"))
+	if !ok {
+		return nil, &UpstreamError{err: fmt.Errorf("unexpected content type %q", resp.Header.Get("Content-Type"))}
 	}
 	if resp.ContentLength > maxImageBytes {
 		return nil, &UpstreamError{err: fmt.Errorf("image too large: %d bytes (cap %d)", resp.ContentLength, maxImageBytes)}
@@ -231,14 +297,29 @@ func (p *Proxy) fetchAndStore(rawURL, cachePath string) (*stored, error) {
 	if int64(len(data)) > maxImageBytes {
 		return nil, &UpstreamError{err: fmt.Errorf("image exceeds cap of %d bytes", maxImageBytes)}
 	}
+	return &stored{data: data, contentType: ct, modTime: time.Now()}, nil
+}
 
-	// Persist best-effort; a cache-write failure must not fail the response.
-	// notify() asks the background manager to reconcile the cap — the cache
-	// itself keeps no byte total, so there's nothing to (mis)account here.
-	if err := atomicfile.Write(cachePath, data); err == nil {
-		p.cache.notify()
+// imageType classifies an upstream Content-Type. It returns the type to pass
+// through ("" to let ServeContent derive one) and whether the response is
+// acceptable: image/* passes through; a missing or application/octet-stream
+// type is accepted untyped; anything else (including a malformed header) is
+// rejected.
+func imageType(ct string) (string, bool) {
+	if ct == "" {
+		return "", true
 	}
-	return &stored{data: data, contentType: resp.Header.Get("Content-Type"), modTime: time.Now()}, nil
+	mt, _, err := mime.ParseMediaType(ct)
+	switch {
+	case err != nil:
+		return "", false
+	case strings.HasPrefix(mt, "image/"):
+		return ct, true
+	case mt == "application/octet-stream":
+		return "", true
+	default:
+		return "", false
+	}
 }
 
 // cacheName is the on-disk filename for rawURL: sha256(url) plus the URL's
@@ -282,18 +363,9 @@ func buildClient(proxyURL string, timeout time.Duration) (*http.Client, error) {
 		Timeout:   timeout,
 		Transport: tr,
 		// Keep the SSRF guard effective across redirects: the handler validates
-		// only the original url, so without this an i.pximg.net 3xx could send
-		// the fetch to any host. Only follow a redirect that stays on the
-		// allowed host; setting CheckRedirect drops Go's default 10-hop cap, so
-		// re-impose it.
-		CheckRedirect: func(req *http.Request, via []*http.Request) error {
-			if req.URL.Scheme != "https" || req.URL.Hostname() != AllowedHost {
-				return fmt.Errorf("imgcache: refusing redirect to %q", req.URL.Host)
-			}
-			if len(via) >= 10 {
-				return errors.New("imgcache: too many redirects")
-			}
-			return nil
-		},
+		// only the original url, so without this a 3xx could send the fetch to
+		// any host. Hops may stay on the host being tried (official CDN or the
+		// mirror) or move to the official CDN; see pximg.CheckRedirect.
+		CheckRedirect: pximg.CheckRedirect,
 	}, nil
 }
