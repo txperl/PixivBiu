@@ -1,8 +1,11 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { usePatchCachedAuthorFollow } from "@/features/illusts/use-patch-cached-illust";
 import { addFollow, deleteFollow } from "@/features/users/api";
 import { useMessages } from "@/i18n";
 import { useApiErrorMessage } from "@/lib/api";
+import { refreshToFirstPage } from "@/lib/query/offset-infinite-query-options";
 import { useInvalidateIllustLists } from "@/lib/query/use-invalidate-illust-lists";
 import { usePropSyncedState } from "@/lib/use-prop-synced-state";
 import { cn } from "@/lib/utils";
@@ -20,6 +23,8 @@ function FollowButton({ userId, initialIsFollowed, className }: FollowButtonProp
     // embedded is_followed state (user-following / search-user lists); the in-view
     // button is already covered by local state below.
     const invalidateIllustLists = useInvalidateIllustLists();
+    const patchAuthorFollow = usePatchCachedAuthorFollow();
+    const queryClient = useQueryClient();
     const [pending, setPending] = useState(false);
     // Seeded from the prop, but re-adopts it when the backing query revalidates (a return-visit
     // re-seeds is_followed from a fresh refetch); the optimistic value wins while pending.
@@ -53,6 +58,9 @@ function FollowButton({ userId, initialIsFollowed, className }: FollowButtonProp
             setErrorTitle(resolveApiError(error));
         } else {
             invalidateIllustLists();
+            patchAuthorFollow(userId, next);
+            // Following/unfollowing changes which works the following feed holds.
+            refreshToFirstPage(queryClient, ["following-infinite"]);
         }
         setPending(false);
     };

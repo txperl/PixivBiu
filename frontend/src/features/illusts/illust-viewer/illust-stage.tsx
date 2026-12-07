@@ -244,6 +244,7 @@ function IllustStage({
                                     alt={illust.title}
                                     fit="contain"
                                     loading="eager"
+                                    fetchPriority="high"
                                     reveal="instant"
                                     fallback={null}
                                     className="size-full"

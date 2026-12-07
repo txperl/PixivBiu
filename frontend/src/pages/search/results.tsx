@@ -176,10 +176,15 @@ function SearchResults({ keyword }: SearchResultsProps) {
     });
     const { selected, toggle } = selection;
 
+    // Through a ref: react-router recreates setSearchParams on every navigation, and
+    // patch feeds the filter-panel payload, so a fresh identity (e.g. opening the
+    // viewer's ?illust=) would re-register the panel and re-render every kept page root.
+    const setParamsRef = useRef(setSearchParams);
+    setParamsRef.current = setSearchParams;
     const patch = useCallback(
         (p: Record<string, string | undefined>, resetPage = true) =>
-            setSearchParams((sp) => patchParams(sp, p, resetPage)),
-        [setSearchParams],
+            setParamsRef.current((sp) => patchParams(sp, p, resetPage)),
+        [],
     );
 
     const specialFilters = useMemo(() => {

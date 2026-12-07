@@ -1,6 +1,6 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { writePreference } from "@/lib/preferences";
-import { ActivityBarContext, type ActivityBarContextValue } from "./activity-bar-context";
+import { ActivityBarContext, type ActivityBarContextValue, ActivityBarRegisterContext } from "./activity-bar-context";
 import { type ActivityItemId, ITEM_DEFS } from "./items";
 import { FILTER_ID } from "./items/filter";
 
@@ -85,5 +85,9 @@ export function ActivityBarProvider({ children }: { children: ReactNode }) {
         [items, activeItemId, isOpen, toggle, close, registerItem],
     );
 
-    return <ActivityBarContext.Provider value={value}>{children}</ActivityBarContext.Provider>;
+    return (
+        <ActivityBarRegisterContext.Provider value={registerItem}>
+            <ActivityBarContext.Provider value={value}>{children}</ActivityBarContext.Provider>
+        </ActivityBarRegisterContext.Provider>
+    );
 }

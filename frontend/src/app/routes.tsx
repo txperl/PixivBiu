@@ -1,14 +1,45 @@
+import { type ComponentType, lazy, type ReactNode, Suspense } from "react";
 import { Navigate, type RouteObject } from "react-router";
 import type { KeepAliveHandle } from "@/app/keep-alive/instance-key";
-import DownloadsPage from "@/pages/downloads";
+import LeapyLoading from "@/components/series-leapy/leapy-loading";
 import Home from "@/pages/home";
 import MeRedirect from "@/pages/me/me-redirect";
-import RankingPage from "@/pages/ranking";
 import SearchPage from "@/pages/search";
-import SettingsPage from "@/pages/settings";
-import UserPage from "@/pages/user";
 
 const uncached: KeepAliveHandle = { keepAlive: false };
+
+// Home and Search are the landing pages and stay in the boot chunk. The others load
+// on demand so the boot chunk parses and compiles faster; preloadLazyPages fetches
+// them once the app is idle, so the first visit rarely waits.
+const pageLoaders = {
+    downloads: () => import("@/pages/downloads"),
+    ranking: () => import("@/pages/ranking"),
+    settings: () => import("@/pages/settings"),
+    user: () => import("@/pages/user"),
+} satisfies Record<string, () => Promise<{ default: ComponentType }>>;
+
+const DownloadsPage = lazy(pageLoaders.downloads);
+const RankingPage = lazy(pageLoaders.ranking);
+const SettingsPage = lazy(pageLoaders.settings);
+const UserPage = lazy(pageLoaders.user);
+
+export function preloadLazyPages() {
+    for (const load of Object.values(pageLoaders)) void load();
+}
+
+function PageSuspense({ children }: { children: ReactNode }) {
+    return (
+        <Suspense
+            fallback={
+                <div className="flex justify-center py-20 text-muted-foreground/70">
+                    <LeapyLoading size={18} />
+                </div>
+            }
+        >
+            {children}
+        </Suspense>
+    );
+}
 
 // Pages under the authenticated layout. The data router only mounts RootLayout at
 // "/*"; KeepAliveOutlet renders these per kept-alive instance with that instance's
@@ -17,10 +48,38 @@ export const appRoutes: RouteObject[] = [
     { index: true, element: <Home /> },
     { path: "search", element: <SearchPage /> },
     { path: "search/:keyword", element: <SearchPage /> },
-    { path: "ranking", element: <RankingPage /> },
-    { path: "user/:id", element: <UserPage /> },
+    {
+        path: "ranking",
+        element: (
+            <PageSuspense>
+                <RankingPage />
+            </PageSuspense>
+        ),
+    },
+    {
+        path: "user/:id",
+        element: (
+            <PageSuspense>
+                <UserPage />
+            </PageSuspense>
+        ),
+    },
     { path: "me/:tab?", element: <MeRedirect />, handle: uncached },
-    { path: "downloads", element: <DownloadsPage /> },
-    { path: "settings", element: <SettingsPage /> },
+    {
+        path: "downloads",
+        element: (
+            <PageSuspense>
+                <DownloadsPage />
+            </PageSuspense>
+        ),
+    },
+    {
+        path: "settings",
+        element: (
+            <PageSuspense>
+                <SettingsPage />
+            </PageSuspense>
+        ),
+    },
     { path: "*", element: <Navigate to="/" replace />, handle: uncached },
 ];
