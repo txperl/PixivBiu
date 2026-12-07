@@ -368,3 +368,63 @@ func TestCall_NonAuthErrorNotRetried(t *testing.T) {
 		t.Errorf("apiCount = %d, want 1 (no retry)", got)
 	}
 }
+
+// TestCall_RefreshesKnownExpiredTokenFirst: a token whose recorded expiry has
+// passed (sleep, long idle) is refreshed before the first API attempt, so the
+// call costs a refresh plus one request instead of a 401, a refresh and a
+// replay.
+func TestCall_RefreshesKnownExpiredTokenFirst(t *testing.T) {
+	var refreshCount, apiCount atomic.Int32
+	srv := routeServer(t, map[string]http.HandlerFunc{
+		"/auth/token": freshToken(&refreshCount),
+		"/v1/illust/detail": func(w http.ResponseWriter, r *http.Request) {
+			apiCount.Add(1)
+			if r.Header.Get("Authorization") != "Bearer at2" {
+				t.Errorf("API called with %q, want the refreshed token", r.Header.Get("Authorization"))
+				w.WriteHeader(http.StatusUnauthorized)
+				return
+			}
+			_, _ = w.Write([]byte(`{}`))
+		},
+	})
+
+	svc := newTestService(t, config.PixivConfig{})
+	seedStaleAuth(t, svc, srv)
+	svc.token.AccessTokenExpiresAt = time.Now().Add(-time.Minute).Round(0)
+
+	if _, err := Call(context.Background(), svc, func(c *pixivgo.Client) (*pixivgo.IllustDetailResponse, error) {
+		return c.IllustDetail(context.Background(), pixivgo.IllustDetailParams{IllustID: 1})
+	}); err != nil {
+		t.Fatalf("Call: %v", err)
+	}
+	if got := refreshCount.Load(); got != 1 {
+		t.Errorf("refreshCount = %d, want 1", got)
+	}
+	if got := apiCount.Load(); got != 1 {
+		t.Errorf("apiCount = %d, want 1 (no 401 round trip)", got)
+	}
+}
+
+// TestCall_ValidTokenSkipsRefresh: a token with life left is used as is.
+func TestCall_ValidTokenSkipsRefresh(t *testing.T) {
+	var refreshCount atomic.Int32
+	srv := routeServer(t, map[string]http.HandlerFunc{
+		"/auth/token": freshToken(&refreshCount),
+		"/v1/illust/detail": func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte(`{}`))
+		},
+	})
+
+	svc := newTestService(t, config.PixivConfig{})
+	seedStaleAuth(t, svc, srv)
+	svc.token.AccessTokenExpiresAt = time.Now().Add(30 * time.Minute).Round(0)
+
+	if _, err := Call(context.Background(), svc, func(c *pixivgo.Client) (*pixivgo.IllustDetailResponse, error) {
+		return c.IllustDetail(context.Background(), pixivgo.IllustDetailParams{IllustID: 1})
+	}); err != nil {
+		t.Fatalf("Call: %v", err)
+	}
+	if got := refreshCount.Load(); got != 0 {
+		t.Errorf("refreshCount = %d, want 0", got)
+	}
+}

@@ -1,6 +1,7 @@
 package imgcache
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -241,8 +242,8 @@ func TestSweepUnderConcurrentMisses(t *testing.T) {
 }
 
 // TestServeCoalescesConcurrentMisses verifies concurrent misses for the SAME
-// url hit the upstream once and write one file (stampede control via
-// singleflight).
+// url hit the upstream once and write one file (stampede control: they all
+// join one in-flight fill).
 func TestServeCoalescesConcurrentMisses(t *testing.T) {
 	var hits int32
 	release := make(chan struct{})
@@ -265,7 +266,7 @@ func TestServeCoalescesConcurrentMisses(t *testing.T) {
 			_ = p.Serve(rec, httptest.NewRequest(http.MethodGet, "/", nil), imgURL)
 		})
 	}
-	time.Sleep(100 * time.Millisecond) // let all 10 join the singleflight group
+	time.Sleep(100 * time.Millisecond) // let all 10 join the in-flight fill
 	close(release)
 	wg.Wait()
 
@@ -332,4 +333,193 @@ func TestManagerStart(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	t.Errorf("cache still over cap %d after manager ran: %d bytes", cap, dirSize(t, p.cache.dir))
+}
+
+// firstWrite is a ResponseWriter that reports when the first body byte is
+// written, so a test can observe streaming without racing on a recorder.
+type firstWrite struct {
+	*httptest.ResponseRecorder
+	mu    sync.Mutex
+	first chan struct{}
+	once  sync.Once
+}
+
+func newFirstWrite() *firstWrite {
+	return &firstWrite{ResponseRecorder: httptest.NewRecorder(), first: make(chan struct{})}
+}
+
+func (w *firstWrite) Write(b []byte) (int, error) {
+	w.mu.Lock()
+	n, err := w.ResponseRecorder.Write(b)
+	w.mu.Unlock()
+	w.once.Do(func() { close(w.first) })
+	return n, err
+}
+
+// TestServeStreamsMissBeforeUpstreamCompletes is the latency fix: on a miss the
+// first bytes reach the client while the upstream body is still arriving,
+// instead of after the whole image is buffered and written to disk.
+func TestServeStreamsMissBeforeUpstreamCompletes(t *testing.T) {
+	release := make(chan struct{})
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "image/jpeg")
+		w.Header().Set("Content-Length", "8")
+		_, _ = w.Write([]byte("HEAD"))
+		w.(http.Flusher).Flush()
+		<-release
+		_, _ = w.Write([]byte("TAIL"))
+	}))
+	defer upstream.Close()
+
+	dir := t.TempDir()
+	p, err := NewProxy(dir, 0, "", "", 5*time.Second, pximg.Upstream{})
+	if err != nil {
+		t.Fatalf("NewProxy: %v", err)
+	}
+	imgURL := upstream.URL + "/slow.jpg"
+	w := newFirstWrite()
+	done := make(chan error, 1)
+	go func() { done <- p.Serve(w, httptest.NewRequest(http.MethodGet, "/", nil), imgURL) }()
+
+	select {
+	case <-w.first:
+	case <-time.After(2 * time.Second):
+		close(release)
+		t.Fatal("no bytes streamed while upstream was still sending")
+	}
+	close(release)
+	if err := <-done; err != nil {
+		t.Fatalf("Serve: %v", err)
+	}
+	if got := w.Body.String(); got != "HEADTAIL" {
+		t.Errorf("body = %q, want HEADTAIL", got)
+	}
+	if got := w.Header().Get("Content-Length"); got != "8" {
+		t.Errorf("Content-Length = %q, want 8", got)
+	}
+	if got := w.Header().Get("Cache-Control"); got != "public, max-age=31536000, immutable" {
+		t.Errorf("Cache-Control = %q", got)
+	}
+	if got := dirSize(t, dir); got != 8 {
+		t.Errorf("on-disk cache = %d, want 8", got)
+	}
+}
+
+// TestServeCancelsAbandonedFill: when every client waiting on a miss goes away,
+// the upstream fetch is cancelled and nothing is cached, so images scrolled
+// past stop competing for bandwidth.
+func TestServeCancelsAbandonedFill(t *testing.T) {
+	upstreamGone := make(chan struct{})
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "image/jpeg")
+		_, _ = w.Write([]byte("PART"))
+		w.(http.Flusher).Flush()
+		<-r.Context().Done()
+		close(upstreamGone)
+	}))
+	defer upstream.Close()
+
+	dir := t.TempDir()
+	p, err := NewProxy(dir, 0, "", "", 30*time.Second, pximg.Upstream{})
+	if err != nil {
+		t.Fatalf("NewProxy: %v", err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	w := newFirstWrite()
+	done := make(chan error, 1)
+	go func() {
+		done <- p.Serve(w, httptest.NewRequest(http.MethodGet, "/", nil).WithContext(ctx), upstream.URL+"/gone.jpg")
+	}()
+	select {
+	case <-w.first:
+	case err := <-done:
+		t.Fatalf("Serve returned before streaming: %v", err)
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Errorf("Serve after client cancel = %v, want nil", err)
+	}
+	select {
+	case <-upstreamGone:
+	case <-time.After(2 * time.Second):
+		t.Fatal("upstream fetch kept running after its only client left")
+	}
+	p.fillsMu.Lock()
+	n := len(p.fills)
+	p.fillsMu.Unlock()
+	if n != 0 {
+		t.Errorf("in-flight fills = %d, want 0", n)
+	}
+	if files, _ := os.ReadDir(dir); len(files) != 0 {
+		t.Errorf("cached %d files, want 0 (abandoned fill must not be stored)", len(files))
+	}
+}
+
+// TestServeMidStreamFailureAborts: once bytes were sent, an upstream failure is
+// reported as ErrStreamAborted (the handler then drops the connection) rather
+// than a clean end that a browser would cache as a complete image.
+func TestServeMidStreamFailureAborts(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "image/jpeg")
+		w.Header().Set("Content-Length", "100")
+		_, _ = w.Write([]byte("PART"))
+		w.(http.Flusher).Flush()
+		panic(http.ErrAbortHandler) // drop the connection mid-body
+	}))
+	defer upstream.Close()
+
+	dir := t.TempDir()
+	p, err := NewProxy(dir, 0, "", "", 5*time.Second, pximg.Upstream{})
+	if err != nil {
+		t.Fatalf("NewProxy: %v", err)
+	}
+	w := newFirstWrite()
+	err = p.Serve(w, httptest.NewRequest(http.MethodGet, "/", nil), upstream.URL+"/cut.jpg")
+	if !errors.Is(err, ErrStreamAborted) {
+		t.Fatalf("err = %v, want ErrStreamAborted", err)
+	}
+	if files, _ := os.ReadDir(dir); len(files) != 0 {
+		t.Errorf("cached %d files, want 0 (truncated image must not be stored)", len(files))
+	}
+}
+
+// TestServeRangeDuringFill: a Range request that joins a running fill waits for
+// the whole image, then gets a proper 206 from ServeContent.
+func TestServeRangeDuringFill(t *testing.T) {
+	release := make(chan struct{})
+	var hits int32
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		atomic.AddInt32(&hits, 1)
+		<-release
+		w.Header().Set("Content-Type", "image/jpeg")
+		_, _ = w.Write([]byte("0123456789"))
+	}))
+	defer upstream.Close()
+
+	p, err := NewProxy(t.TempDir(), 0, "", "", 5*time.Second, pximg.Upstream{})
+	if err != nil {
+		t.Fatalf("NewProxy: %v", err)
+	}
+	imgURL := upstream.URL + "/r.jpg"
+	var wg sync.WaitGroup
+	full := httptest.NewRecorder()
+	wg.Go(func() { _ = p.Serve(full, httptest.NewRequest(http.MethodGet, "/", nil), imgURL) })
+	time.Sleep(50 * time.Millisecond) // let the first request start the fill
+	ranged := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/", nil)
+	req.Header.Set("Range", "bytes=2-4")
+	wg.Go(func() { _ = p.Serve(ranged, req, imgURL) })
+	time.Sleep(50 * time.Millisecond)
+	close(release)
+	wg.Wait()
+
+	if ranged.Code != http.StatusPartialContent || ranged.Body.String() != "234" {
+		t.Errorf("range response = %d %q, want 206 \"234\"", ranged.Code, ranged.Body.String())
+	}
+	if full.Body.String() != "0123456789" {
+		t.Errorf("full body = %q", full.Body.String())
+	}
+	if n := atomic.LoadInt32(&hits); n != 1 {
+		t.Errorf("upstream hits = %d, want 1", n)
+	}
 }

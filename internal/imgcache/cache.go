@@ -21,15 +21,19 @@ const touchInterval = time.Hour
 // eviction. A var so tests can shrink it.
 var sweepInterval = 2 * time.Minute
 
-// kickDebounce is the quiet window a write-kick waits before the manager
-// sweeps. A burst of writes (e.g. a gallery loading many images) thus collapses
-// into a single directory walk instead of one per write.
-const kickDebounce = 2 * time.Second
+// kickDebounce is the quiet window after the last write-kick before the
+// manager reconciles, so a burst of writes (a gallery loading many images)
+// collapses into one check. kickMaxDelay bounds the wait while writes keep
+// coming, e.g. during continuous scrolling.
+const (
+	kickDebounce = 2 * time.Second
+	kickMaxDelay = 10 * time.Second
+)
 
 // cache is a size-bounded directory of cached image files.
 //
-// The filesystem is the single source of truth: there is deliberately NO
-// in-memory byte total to drift from disk. A background manager (run)
+// The filesystem is the single source of truth: no in-memory byte total ever
+// decides what to delete (see estimate below for the hint that gates walks). A background manager (run)
 // reconciles the directory against the cap — on a periodic tick and whenever a
 // write kicks it — by deleting the oldest files (by mtime, so cache hits that
 // touch() a file keep it warm) until under a low-water mark. This reconcile-loop
@@ -37,9 +41,17 @@ const kickDebounce = 2 * time.Second
 // resync+event loop) is what makes concurrent writes, duplicate writes of the
 // same key, and an already-over-cap startup all harmless: every sweep simply
 // re-reads the current on-disk truth, so there is no accounting to corrupt.
+//
+// estimate is only a hint for skipping work: the last sweep's on-disk total
+// plus the bytes written since. A write-kick walks the directory only when the
+// estimate exceeds the cap; it never decides what to delete. Errors in it only
+// cost an early walk (overestimate) or defer trimming to the periodic tick,
+// which always walks (underestimate).
 type cache struct {
 	dir      string
 	maxBytes atomic.Int64  // ≤0 = unbounded (no eviction); hot-reloadable
+	estimate atomic.Int64  // approximate on-disk bytes; see above
+	recheck  atomic.Bool   // the cap changed: the next kick walks regardless
 	kick     chan struct{} // buffered(1): a write asks the manager to reconcile
 }
 
@@ -60,24 +72,48 @@ func (c *cache) run(ctx context.Context) {
 	c.sweep() // reconcile immediately on boot
 	t := time.NewTicker(sweepInterval)
 	defer t.Stop()
-	// A write-kick arms a short debounce timer; further kicks during the window
-	// fold into it, so a burst of writes triggers one sweep, not one per write.
-	var debounce <-chan time.Time
+	// Each write-kick restarts a short quiet timer (trailing debounce), capped
+	// at kickMaxDelay after the first kick of a burst.
+	quiet := time.NewTimer(kickDebounce)
+	quiet.Stop()
+	var pending bool
+	var deadline time.Time
 	for {
 		select {
 		case <-ctx.Done():
+			quiet.Stop()
 			return
 		case <-t.C:
 			c.sweep()
 		case <-c.kick:
-			if debounce == nil {
-				debounce = time.After(kickDebounce)
+			now := time.Now()
+			if !pending {
+				pending = true
+				deadline = now.Add(kickMaxDelay)
 			}
-		case <-debounce:
-			debounce = nil
-			c.sweep()
+			quiet.Reset(min(kickDebounce, deadline.Sub(now)))
+		case <-quiet.C:
+			pending = false
+			if c.mayBeOverCap() {
+				c.sweep()
+			}
 		}
 	}
+}
+
+// mayBeOverCap reports whether a write-kick should walk the directory.
+func (c *cache) mayBeOverCap() bool {
+	if c.recheck.Swap(false) {
+		return true
+	}
+	max := c.maxBytes.Load()
+	return max > 0 && c.estimate.Load() > max
+}
+
+// added records n freshly written bytes and asks the manager to reconcile.
+func (c *cache) added(n int64) {
+	c.estimate.Add(n)
+	c.notify()
 }
 
 // notify asks the manager to reconcile soon (non-blocking, coalesced). Called
@@ -95,6 +131,7 @@ func (c *cache) notify() {
 // limit is enforced promptly rather than only on the next tick.
 func (c *cache) setMax(maxBytes int64) {
 	c.maxBytes.Store(maxBytes)
+	c.recheck.Store(true)
 	c.notify()
 }
 
@@ -148,6 +185,7 @@ func (c *cache) sweep() {
 		total += info.Size()
 	}
 	if total <= max {
+		c.estimate.Store(total)
 		return
 	}
 
@@ -164,4 +202,5 @@ func (c *cache) sweep() {
 		}
 		total -= f.size
 	}
+	c.estimate.Store(total)
 }

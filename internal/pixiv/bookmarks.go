@@ -86,10 +86,9 @@ func (l *bookmarkLocks) acquire(ctx context.Context, key bookmarkKey) (func(), e
 // Both the initial attempt and any 401 replay use a pinned client. Login/logout
 // cannot change the account halfway through the read/modify/write operation.
 func (s *Service) runBookmark(ctx context.Context, id int, fn func(*pixivgo.Client) error) error {
-	s.refreshMu.Lock()
-	before := s.Snapshot()
-	c := s.Client().Clone()
-	s.refreshMu.Unlock()
+	// pinned reads under mu, not refreshMu, so a token refresh in progress
+	// (a network call of up to authTimeout) doesn't stall bookmark reads.
+	before, c := s.pinned()
 	if before.IsEmpty() {
 		return ErrNotAuthenticated
 	}
@@ -164,10 +163,7 @@ func (s *Service) BookmarkDetail(ctx context.Context, id int) (*pixivgo.Bookmark
 
 // Pin identity and credentials together, including the private-directory check.
 func (s *Service) BookmarkTags(ctx context.Context, userID int, restrict pixivgo.Restrict, offset *int) (*pixivgo.UserBookmarkTagsResponse, error) {
-	s.refreshMu.Lock()
-	before := s.Snapshot()
-	c := s.Client().Clone()
-	s.refreshMu.Unlock()
+	before, c := s.pinned()
 	if before.IsEmpty() {
 		return nil, ErrNotAuthenticated
 	}

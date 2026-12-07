@@ -15,6 +15,7 @@ import (
 
 	"github.com/txperl/pixivgo"
 
+	"github.com/txperl/PixivBiu/internal/httpclient"
 	"github.com/txperl/PixivBiu/internal/pximg"
 )
 
@@ -291,20 +292,17 @@ func pickPreviewURL(u pixivgo.ImageUrls) string {
 // or mirror) and the official CDN, so a mirror can't bounce downloads to
 // arbitrary hosts.
 func buildHTTPClient(timeout time.Duration, proxyURL string) (*http.Client, error) {
-	tr := &http.Transport{
-		ForceAttemptHTTP2:   true,
-		MaxIdleConns:        16,
-		MaxIdleConnsPerHost: 4,
-	}
+	var proxy *url.URL
 	if proxyURL != "" {
 		u, err := url.Parse(proxyURL)
 		if err != nil {
 			return nil, fmt.Errorf("invalid proxy URL: %w", err)
 		}
-		tr.Proxy = http.ProxyURL(u)
+		proxy = u
 	}
 	if timeout <= 0 {
 		timeout = 60 * time.Second
 	}
+	tr := httpclient.NewTransport(proxy, httpclient.NoEnvProxy, 4)
 	return &http.Client{Timeout: timeout, Transport: tr, CheckRedirect: pximg.CheckRedirect}, nil
 }

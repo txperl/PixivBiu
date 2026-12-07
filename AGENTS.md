@@ -76,7 +76,7 @@ Run checks appropriate to the change. CI also runs Go race tests on Linux and Wi
 - Preserve per-job output format, collision reservations, partial-file cleanup, and written-file ownership. Failure/cancel cleanup only targets job-owned files. Removing download history must never delete downloaded files.
 - Sanitize template path segments and clamp filename bytes while preserving extensions. User titles cannot introduce directories; literal template separators can. Keep output-root and relative filename semantics distinct.
 - Replay via Last-Event-ID; on `system.resync`, clients refetch REST state. Only `download.job.*` events set client job status; task events don't derive it.
-- Keep the image proxy allowlist on both input URLs and upstream redirects, bounded downloads, singleflight fetches, and disk-based cache reconciliation.
+- Keep the image proxy allowlist on both input URLs and upstream redirects, bounded downloads, one coalesced in-flight fetch per image, and disk-based cache reconciliation.
 
 ## Frontend and desktop rules
 
