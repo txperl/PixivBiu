@@ -236,6 +236,10 @@ make desktop-fetch-core                 # -> resources/x64/ (+ resources/arm64/ 
 cd desktop && npm ci && npm run dist
 ```
 
+### Dependency overrides
+
+`package.json` `overrides` force patched versions of build-only transitive dependencies that electron-builder still pins to vulnerable ranges: `tar` 8 (app-builder-lib and node-gyp declare `^7`) and `minimatch` 11 for the 9.x/10.x copies. app-builder-lib's `tar` calls (`create` with a file, `extract` from a file) work under the v8 API; node-gyp's streaming `extract` does not, which is acceptable only while the shell has no native modules to rebuild. Older `minimatch` 3/5 copies used by `glob` 7 are outside the advisories and stay untouched. `glob` 7 under `@electron/asar` and `rimraf` is not overridden: newer `glob` is promise-only and would break asar's callback use. Drop each override once electron-builder ships patched ranges, and re-run a macOS package plus a Linux `tar.gz` package after changing them.
+
 ### Package footprint and verification
 
 The app ships Electron resources for English, Simplified Chinese, Traditional Chinese and Japanese via `electronLanguages`, including matching regional/gender variants. Other system languages use available fallback text for Electron/Chromium UI, usually English; OS-native dialogs may still use the system language. This does not remove website translations, fonts, input methods, ICU data or the ability to display other languages. The SPA keeps its four existing translations. Validate unsupported-system-language startup and Pixiv OAuth/captcha language negotiation with native packages.
