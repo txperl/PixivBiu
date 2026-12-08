@@ -250,6 +250,17 @@ func TestCheckOnlyOffersApplicableReleases(t *testing.T) {
 		"archive and checksums":     {[]ghAsset{archive, sums}, true},
 		"archive without checksums": {[]ghAsset{archive}, false},
 		"no assets":                 {nil, false},
+		// One release carries the desktop installers and update metadata too.
+		"alongside desktop assets": {[]ghAsset{
+			{Name: "PixivBiu-Desktop-3.1.0-darwin-arm64.dmg", BrowserDownloadURL: "https://example/d"},
+			{Name: "latest-mac.yml", BrowserDownloadURL: "https://example/m"},
+			archive, sums,
+		}, true},
+		"only desktop assets": {[]ghAsset{
+			{Name: "PixivBiu-Desktop-3.1.0-windows-x64-setup.exe", BrowserDownloadURL: "https://example/w"},
+			{Name: "latest.yml", BrowserDownloadURL: "https://example/l"},
+			sums,
+		}, false},
 		"archive for another OS": {[]ghAsset{{
 			Name: "PixivBiu_3.1.0_someos_somearch.tar.gz", BrowserDownloadURL: "https://example/x",
 		}, sums}, false},

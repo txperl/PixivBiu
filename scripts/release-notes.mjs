@@ -1,15 +1,12 @@
 #!/usr/bin/env node
 
-// One changelog generator for both release trains. The core (`v*`, via
-// .github/workflows/release.yml → GoReleaser --release-notes) and the desktop
-// shell (`desktop-v*`, via scripts/desktop-release.mjs) render the same
-// user-facing Markdown, which the SPA's release-notes dialog displays:
+// The changelog of one PixivBiu release (.github/workflows/release.yml). The
+// same Markdown becomes the release page's changelog (scripts/release.mjs),
+// the desktop updater's latest*.yml releaseNotes, and what the SPA's
+// release-notes dialog displays:
 //
 //   Optional highlight paragraphs (an annotated tag's message, no heading)
 //   ### New / ### Improved / ### Fixed   (h3, localized by the SPA)
-//
-// The commit scope decides which train announces a change: `desktop`-scoped
-// commits ship in the desktop notes only, everything else in the core notes.
 
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -23,7 +20,11 @@ export const changelogStartMarker = "<!-- pixivbiu:changelog:start -->";
 export const changelogEndMarker = "<!-- pixivbiu:changelog:end -->";
 
 const conventionalSubjectPattern = /^(\w+)(?:\(([^)]*)\))?(!)?:\s*(.+)$/;
-const coreTagPattern =
+// Release tags are strict vX.Y.Z or vX.Y.Z-(alpha|beta).N: the channels both
+// the core updater and electron-updater select. scripts/previous-tag.sh
+// enforces the same shape.
+export const releaseTagPattern = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(alpha|beta)\.(0|[1-9]\d*))?$/;
+const tagPattern =
   /^v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
 
 // Only user-visible change types reach the changelog; the SPA maps these exact
@@ -42,10 +43,6 @@ export function parseCommitSubject(subject) {
   const match = conventionalSubjectPattern.exec(subject.trim());
   if (!match) return undefined;
   return { type: match[1].toLowerCase(), scope: match[2] ?? "", breaking: Boolean(match[3]), description: match[4].trim() };
-}
-
-export function isDesktopScope(commit) {
-  return commit.scope === "desktop";
 }
 
 function commitLine(commit) {
@@ -112,31 +109,29 @@ export function tagHighlights(cwd, tag) {
   return contents.split(/^-----BEGIN [A-Z ]*SIGNATURE-----$/m)[0].trim();
 }
 
-// generateCoreChangelog builds a core release's changelog: non-desktop commits
-// in (previous, tag], where previous comes from scripts/previous-core-tag.sh.
-// Without a previous tag (a fork's first release) it is an initial release.
-export function generateCoreChangelog({ tag, previous = "", cwd = process.cwd() }) {
-  for (const [label, value] of [["tag", tag], ["previous tag", previous]]) {
-    if ((label === "tag" || value) && !coreTagPattern.test(value)) {
-      throw new Error(`invalid core ${label} ${JSON.stringify(value)}; expected a v-prefixed SemVer tag`);
-    }
+// generateChangelog builds a release's changelog from every commit in
+// (previous, tag], where previous comes from scripts/previous-tag.sh. Without
+// a previous tag (a fork's first release) it is an initial release.
+export function generateChangelog({ tag, previous = "", cwd = process.cwd() }) {
+  if (!releaseTagPattern.test(tag)) {
+    throw new Error(`invalid release tag ${JSON.stringify(tag)}; expected vX.Y.Z or vX.Y.Z-(alpha|beta).N`);
+  }
+  // A base may predate the strict scheme (an old -rc tag), so it only needs to be SemVer.
+  if (previous && !tagPattern.test(previous)) {
+    throw new Error(`invalid previous tag ${JSON.stringify(previous)}; expected a v-prefixed SemVer tag`);
   }
   const highlights = tagHighlights(cwd, tag);
   if (!previous) return renderChangelog({ highlights, initial: true });
-  const commits = commitsInRange(cwd, `refs/tags/${previous}..refs/tags/${tag}`).filter(
-    (commit) => !isDesktopScope(commit),
-  );
-  return renderChangelog({ highlights, commits });
+  return renderChangelog({ highlights, commits: commitsInRange(cwd, `refs/tags/${previous}..refs/tags/${tag}`) });
 }
 
 function main(argv) {
-  const [command, ...args] = argv;
-  if (command === "core" && args.length === 3) {
-    const [tag, previous, outputPath] = args;
-    fs.writeFileSync(outputPath, fenceChangelog(generateCoreChangelog({ tag, previous })), "utf8");
+  if (argv.length === 3) {
+    const [tag, previous, outputPath] = argv;
+    fs.writeFileSync(outputPath, generateChangelog({ tag, previous }), "utf8");
     return;
   }
-  throw new Error("usage:\n  node scripts/release-notes.mjs core <core-tag> <previous-tag|\"\"> <notes-output>");
+  throw new Error('usage:\n  node scripts/release-notes.mjs <tag> <previous-tag|""> <changelog-output>');
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {

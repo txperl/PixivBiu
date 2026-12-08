@@ -149,10 +149,8 @@ export function SettingsAbout({
                     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
                         <div className="flex min-w-0 flex-col gap-0.5">
                             <p className="m-0 flex flex-wrap items-center gap-x-1.5 font-medium text-foreground text-sm">
-                                {/* Product name is brand copy, intentionally not i18n'd. The
-                                    desktop app names itself so its version reads apart from
-                                    the bundled core's (listed below). */}
-                                {twoPhaseUpdates ? "PixivBiu Desktop" : "PixivBiu"}
+                                {/* Product name is brand copy, intentionally not i18n'd. */}
+                                PixivBiu
                                 <span className="font-mono">{currentVersion}</span>
                                 {updateAvailable && latest && (
                                     <>
@@ -200,12 +198,6 @@ export function SettingsAbout({
                 <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-4 border-muted/40 border-t px-[18px] py-4 text-muted-foreground text-xs">
                     {systemVersion && (
                         <dl className="m-0 flex flex-wrap gap-x-10 gap-y-3">
-                            {twoPhaseUpdates && (
-                                <div className="flex flex-col gap-1">
-                                    <dt>{m.settings_about_core_version()}</dt>
-                                    <dd className="m-0 font-mono text-foreground/80">{systemVersion.version}</dd>
-                                </div>
-                            )}
                             <div className="flex flex-col gap-1">
                                 <dt>{m.settings_about_runtime_label()}</dt>
                                 <dd className="m-0 font-mono text-foreground/80">

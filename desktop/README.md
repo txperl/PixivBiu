@@ -5,9 +5,9 @@ A thin Electron shell around the single-binary PixivBiu core. The shell launches
 What the shell adds:
 
 - **Automated Pixiv login.** Instead of copying the OAuth callback URL out of DevTools, a Chromium window opens Pixiv's hosted login and intercepts the `…/auth/pixiv/callback?code=…` redirect automatically (captcha / 2FA render natively). The captured code goes straight into the existing `POST /auth/oauth/exchange`. See `src/oauth-window.ts`.
-- **Whole-app updates** via `electron-updater`, off the dedicated [PixivBiu-Desktop Releases](https://github.com/txperl/PixivBiu-Desktop/releases/latest) repo (`github` provider). The shell disables the core's automatic update checks, and the desktop UI uses the shell's updater. See `src/updater.ts` and the [desktop release guide](../docs/RELEASE.md#desktop-release-train).
+- **Whole-app updates** via `electron-updater` from the project's [Releases](https://github.com/txperl/PixivBiu/releases/latest) (`github` provider), where each version's desktop files sit beside its core archives. The shell disables the core's automatic update checks, and the desktop UI uses the shell's updater. See `src/updater.ts` and the [release guide](../docs/RELEASE.md).
 
-See [Development](../docs/DEVELOPMENT.md) for repository setup and [Release](../docs/RELEASE.md#desktop-release-train) for publishing. Dependency versions are pinned by `package.json` and `package-lock.json`.
+See [Development](../docs/DEVELOPMENT.md) for repository setup and [Release](../docs/RELEASE.md) for publishing. Dependency versions are pinned by `package.json` and `package-lock.json`.
 
 ## Protocol, security, and lifecycle
 
@@ -89,7 +89,7 @@ On macOS, the SPA retains the 44px invisible top drag band at negative z-index a
 
 The content viewport fills the space below the title bar; route roots use parent height. Windows dialog portals are centered and bounded within that viewport. Floating menus, popovers, selects and tooltips receive its measured rectangle as their collision boundary, updated on resize/fullscreen/zoom; item-aligned selects use anchored positioning while a top inset is present. Keep the actual page scroller at `[data-app-scroller]`. The [frontend guide](../frontend/README.md#desktop-integration) owns these component conventions.
 
-The SPA learns what the shell actually did via `platform.frameless` / `platform.frost` on the preload bridge (wired through `webPreferences.additionalArguments` as `--pixivbiu-frameless` / `--pixivbiu-frost`), and only then draws the matching chrome and translucent surfaces. Missing flags mean framed/opaque. A newer SPA can reserve space under an older WCO shell without the optional fullscreen bridge, but an older embedded SPA cannot acquire this layout fix from a shell update alone: release the updated core and advance `.core-version` before shipping Desktop.
+The SPA learns what the shell actually did via `platform.frameless` / `platform.frost` on the preload bridge (wired through `webPreferences.additionalArguments` as `--pixivbiu-frameless` / `--pixivbiu-frost`), and only then draws the matching chrome and translucent surfaces. Missing flags mean framed/opaque. The shell and the SPA it embeds always come from the same release, so a layout change ships to both at once.
 
 Window size/position persist in `userData/window-state.json` (`src/window-state.ts`; default 1440×900, validated against the current displays on restore). On macOS, closing the window keeps the app and the core sidecar alive in the Dock (downloads keep running); clicking the Dock icon reopens the window against the same core, and only Cmd+Q quits.
 
@@ -137,7 +137,7 @@ The same shutdown barrier runs before explicit updater installation: electron-up
 
 ## Desktop updates
 
-Updates have two explicit actions: **Download update**, then **Restart & update**. Both `autoDownload` and `autoInstallOnAppQuit` are false. Downloading and the downloaded state leave the core running, and progress does not block browsing: it fills the update button itself (a `progressbar`), in About and in the release-notes footer alike. Only preparing/installing shows the global waiting layer. About and release notes share the same operation state. Desktop version comes from `app.getVersion()`; the embedded core's version is displayed separately. Browser builds retain the core update API.
+Updates have two explicit actions: **Download update**, then **Restart & update**. Both `autoDownload` and `autoInstallOnAppQuit` are false. Downloading and the downloaded state leave the core running, and progress does not block browsing: it fills the update button itself (a `progressbar`), in About and in the release-notes footer alike. Only preparing/installing shows the global waiting layer. About and release notes share the same operation state. The version shown is `app.getVersion()`, which equals the embedded core's: both come from the same release tag. Browser builds retain the core update API.
 
 On packaged Windows, the shell sets NsisUpdater's public `installDirectory` to the directory containing the currently running executable. Real consecutive NSIS upgrades exposed a second-upgrade fallback to the default Programs directory while the custom directory retained the previous version. Passing the actual executable directory keeps successive upgrades in the user's existing location, including paths with spaces; first-install scope, directory selection and Windows elevation behavior remain owned by NSIS.
 
@@ -206,7 +206,7 @@ Before sharing logs, remove account/proxy details. Do not attach auth state file
 
 Desktop builds require **macOS 13 or later**, Windows 10 or later, or a current x64 Linux distribution. Electron’s cookie-encryption fuse remains enabled in packaged apps; application and OAuth sessions are in memory and do not use disk Cookie encryption. See Sessions and UI preferences above.
 
-The desktop app is its **own** release train (`desktop-v*` tag), decoupled from the core `v*` train. CI (`.github/workflows/desktop.yml`) does not rebuild the core — it downloads the core release pinned in [`.core-version`](.core-version) and bundles that exact binary. Bump `.core-version` (+ cut a new `desktop-v*` tag) to ship a newer core to desktop users. This shell requires lifecycle protocol v1: release a core containing `cmd/server/desktop.go` and update the pin before the next desktop release. Pins predating this protocol are rejected by the package audit; use a published compatible release. Full flow + secrets in [../docs/RELEASE.md](../docs/RELEASE.md#desktop-release-train).
+Desktop ships in every release (`v*` tag) at that release's version. The Release workflow's desktop jobs do not rebuild the core: they bundle the exact archives its core job built, so the bundled binary is byte-for-byte what CLI users download. The package audit refuses a core without lifecycle protocol v1 (`pixivbiu-desktop/1`). Full flow and secrets are in the [release guide](../docs/RELEASE.md).
 
 Published installers are explicitly platform-tagged and versioned:
 
@@ -219,7 +219,7 @@ PixivBiu-Desktop-<version>-linux-amd64.deb
 PixivBiu-Desktop-<version>-linux-x86_64.rpm
 ```
 
-`darwin` deliberately matches the core release's machine-facing OS identifier; the release page presents it to users as **macOS**. Every release description contains direct installer links, the source `desktop-v*` tag, and the bundled core Release. Auto-update `.zip` / `.blockmap` / `latest*.yml` files remain visible in GitHub Assets but are identified as updater internals. There are no mutable, version-less installer aliases; the releases repository links users to the standard [`/releases/latest`](https://github.com/txperl/PixivBiu-Desktop/releases/latest) page instead.
+`darwin` deliberately matches the core archives' machine-facing OS identifier; the release page's download table presents it to users as **macOS**, beside the core archives and the Docker image. Auto-update `.zip` / `.blockmap` / `latest*.yml` files appear only in the GitHub asset list. There are no mutable, version-less installer aliases; users go to the standard [`/releases/latest`](https://github.com/txperl/PixivBiu/releases/latest) page.
 
 Packaging is **per-arch** (`resources/<arch>/pixivbiu`): macOS ships separate arm64 + x64 builds (not a universal binary — see Signing below); Windows/Linux are x64. For fast local iteration, `make desktop-dist` builds the working-tree core and packages **the host arch only** (it stages that one core and passes `--<host-arch>` to electron-builder, which otherwise builds both macOS arches):
 
@@ -227,12 +227,13 @@ Packaging is **per-arch** (`resources/<arch>/pixivbiu`): macOS ships separate ar
 make desktop-dist                       # stage host-arch core -> electron-builder --<host-arch>
 ```
 
-The locally built core uses `dev-<commit>` regardless of tags; pass `VERSION=v3.1.0` to `make desktop-dist` only when intentionally rehearsing that core version. This does not change the shell version from `package.json`.
+The locally built core uses `dev-<commit>` regardless of tags; pass `VERSION=v3.1.0` to `make desktop-dist` only when intentionally rehearsing that core version. This does not change the shell's placeholder version from `package.json`.
 
-Alternatively, reproduce CI's pinned-core staging path (needs authenticated `gh`). This downloads/extracts the release archive; the staging script does not currently perform the core updater's checksum/minisign verification. On macOS `stage-core.sh` stages **both** arch slices, so a plain `npm run dist` packages both x64 and arm64:
+Alternatively, reproduce CI's staging path from GoReleaser archives (requires GoReleaser v2). On macOS `stage-core.sh` stages **both** arch slices, so a plain `npm run dist` packages both x64 and arm64:
 
 ```bash
-make desktop-fetch-core                 # -> resources/x64/ (+ resources/arm64/ on macOS)
+goreleaser release --snapshot --clean --skip=sign
+bash scripts/stage-core.sh dist desktop/resources   # -> resources/x64/ (+ resources/arm64/ on macOS)
 cd desktop && npm ci && npm run dist
 ```
 
@@ -246,7 +247,7 @@ The app ships Electron resources for English, Simplified Chinese, Traditional Ch
 
 Shell builds clear previous `dist` output first. ASAR contains compiled shell JavaScript, package metadata and automatically collected production dependencies, with source maps/TypeScript excluded and dependency license notices retained. The matching core is bundled once through `extraResources`. Keep Chromium binaries, GPU fallbacks, ICU, runtime licenses and normal compression. Most package bytes belong to Electron; ASAR is a container, not an additional compression layer.
 
-Packaging hooks check locales, application/preload entries, declared production dependency entries, runtime licenses and the core's platform/architecture and managed-protocol marker before signing. They also compare the bundled core with the staged bytes at that point; signing can legitimately change the executable afterwards. After artifacts finish, the hooks recheck the final app and write `<output>/size-reports/<platform>-<arch>.json` plus `summary.md`, including Desktop/Electron versions, core hashes, pin and artifact sizes. `coreReleaseVersion` is supplied by CI's `CORE_VERSION`; local builds without it are explicitly unverified, even when a pin exists. `--dir` builds report an empty artifact list. Reports stay in Actions artifacts and the job summary, not the release/update feed; an audit failure blocks publication of the draft.
+Packaging hooks check locales, application/preload entries, declared production dependency entries, runtime licenses and the core's platform/architecture and managed-protocol marker before signing. They also compare the bundled core with the staged bytes at that point; signing can legitimately change the executable afterwards. After artifacts finish, the hooks recheck the final app and write `<output>/size-reports/<platform>-<arch>.json` plus `summary.md`, including Desktop/Electron versions, the staged core hash and artifact sizes. `--dir` builds report an empty artifact list. Reports stay in Actions artifacts and the job summary, not the release/update feed; an audit failure blocks publication of the draft.
 
 The ASAR audit uses POSIX paths internally for payload rules and dependency resolution, converting to host-native separators when reading archived manifests. Release configuration checks accept both LF and CRLF checkouts so the same contracts run on Linux and Windows.
 
@@ -268,7 +269,7 @@ spctl --assess --type execute --verbose=2 "/path/to/PixivBiu.app"
 
 ### Signing (Windows)
 
-Windows uses the configured **Azure Trusted Signing** integration for cloud code signing, without a local hardware token. A signature identifies the publisher; it is not a guarantee that SmartScreen will never show a warning. See [Microsoft's reputation guidance](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation). It's kept out of `electron-builder.yml` so an unprovisioned build still succeeds unsigned; CI injects `-c.win.azureSignOptions.*` from the `WIN_AZURE_*` repo vars (auth via `AZURE_TENANT_ID`/`_CLIENT_ID`/`_CLIENT_SECRET` secrets) only when `WIN_AZURE_ENDPOINT` is set. See [../docs/RELEASE.md](../docs/RELEASE.md#secrets--variables-desktop). Linux ships unsigned.
+Windows uses the configured **Azure Trusted Signing** integration for cloud code signing, without a local hardware token. A signature identifies the publisher; it is not a guarantee that SmartScreen will never show a warning. See [Microsoft's reputation guidance](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation). It's kept out of `electron-builder.yml` so an unprovisioned build still succeeds unsigned; CI injects `-c.win.azureSignOptions.*` from the `WIN_AZURE_*` repo vars (auth via `AZURE_TENANT_ID`/`_CLIENT_ID`/`_CLIENT_SECRET` secrets) only when `WIN_AZURE_ENDPOINT` is set. See [../docs/RELEASE.md](../docs/RELEASE.md#desktop-signing). Linux ships unsigned.
 
 ### Icons
 

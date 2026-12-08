@@ -465,7 +465,6 @@
     "settings_about_get_installer": "インストーラーを入手",
     "settings_about_upgrade_instructions": "アップグレード手順",
     "settings_about_external_upgrade_help": "新しいパッケージをダウンロードして PixivBiu を完全に終了し、システムのインストールツールまたはパッケージマネージャーで更新してください。完了後に PixivBiu を開き直してください。アプリは PixivBiu の apt/yum リポジトリを設定していません。",
-    "settings_about_core_version": "Core バージョン",
     "settings_about_update_download_failed": "更新をダウンロードできませんでした。接続とディスクの空き容量を確認して再試行してください。",
     "settings_about_update_verification_failed": "更新ファイルを検証できませんでした。もう一度ダウンロードしてください。",
     "settings_about_update_stop_failed": "ローカルサービスを安全に停止できませんでした。更新をインストールする前に再試行してください。",

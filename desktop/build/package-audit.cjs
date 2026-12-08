@@ -40,7 +40,7 @@ function verifyBinary(file, platform, arch) {
     regularFile(file);
     const data = fs.readFileSync(file);
     assert.ok(data.includes(Buffer.from("pixivbiu-desktop/1")),
-        "Core lacks desktop lifecycle protocol v1: release the updated core and bump desktop/.core-version before packaging");
+        "Core lacks desktop lifecycle protocol v1: stage a core built from this source tree");
     if (platform === "darwin") {
         assert.equal(data.readUInt32LE(0), 0xfeedfacf, "Core must be a thin 64-bit Mach-O");
         assert.equal(data.readUInt32LE(4), arch === "arm64" ? 0x0100000c : 0x01000007, "Core CPU mismatch");
@@ -180,9 +180,6 @@ function recordPackage(context) {
     assert.equal(sha256(path.join(resources, coreName)), stagedCoreSha256, "Packaged core differs from staged core before signing");
     packages.set(`${platform}-${arch}`, {
         layout, version: manifest.version, electronVersion: packager.info.framework.version,
-        coreReleaseVersion: process.env.CORE_VERSION || null,
-        // A pin alone does not prove that a local working-tree core is that release.
-        corePin: fs.readFileSync(path.join(packager.projectDir, ".core-version"), "utf8").trim(),
         stagedCoreSha256,
     });
 }

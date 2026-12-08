@@ -4,8 +4,7 @@
 
 [![Go](https://img.shields.io/github/go-mod/go-version/txperl/PixivBiu)](go.mod)
 [![CI](https://img.shields.io/github/actions/workflow/status/txperl/PixivBiu/ci.yml?branch=master&label=CI)](https://github.com/txperl/PixivBiu/actions/workflows/ci.yml)
-[![Core](https://img.shields.io/github/v/release/txperl/PixivBiu?sort=semver&label=Core)](https://github.com/txperl/PixivBiu/releases)
-[![Desktop](https://img.shields.io/github/v/release/txperl/PixivBiu-Desktop?sort=semver&label=Desktop)](https://github.com/txperl/PixivBiu-Desktop/releases/latest)
+[![Release](https://img.shields.io/github/v/release/txperl/PixivBiu?sort=semver&label=Release)](https://github.com/txperl/PixivBiu/releases/latest)
 [![License](https://img.shields.io/github/license/txperl/PixivBiu)](LICENSE)
 
 PixivBiu、Pixiv のための便利な補助ツール。
@@ -31,7 +30,7 @@ Core はフロントエンドとバックエンドの全機能を備えていま
 
 Desktop 版は Core をデスクトップアプリとして利用できるようにしたもので、機能は Core と同じです。デスクトップ環境では、こちらのほうが手軽に利用できます。
 
-1. [Desktop-Releases](https://github.com/txperl/PixivBiu-Desktop/releases/latest) にアクセス
+1. [Releases](https://github.com/txperl/PixivBiu/releases/latest) にアクセス
 2. お使いのシステム向けのデスクトップパッケージをダウンロードし、開いて実行
 
 ## 設定

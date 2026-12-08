@@ -1,8 +1,10 @@
 # Release reference
 
-Use the [release checklist](RELEASE.md) for first-time configuration, publishing, and failure recovery. This page holds the less frequent details: [artifacts](#artifacts), [channels](#channels), [update verification](#update-verification), [key rotation](#key-rotation), [forks](#forking-and-rebranding), [changelogs](#changelogs), and [local rehearsals](#local-rehearsal).
+Use the [release checklist](RELEASE.md) for first-time configuration, publishing, and failure recovery. This page holds the less frequent details: [artifacts](#artifacts), [channels](#channels), [update verification](#update-verification), [key rotation](#key-rotation), [forks](#forking-and-rebranding), [changelogs](#changelogs), the [legacy desktop feed](#legacy-desktop-feed), and [local rehearsals](#local-rehearsal).
 
 ## Artifacts
+
+Every release holds the core archives and the desktop files of one version side by side. The release page's download table, rendered by [release.mjs](../scripts/release.mjs) from the verified asset names, is what people read; GitHub folds the full asset list, which mostly serves the updaters. The two name families never collide: the core updater only matches `PixivBiu_` archives, electron-updater only reads `latest*.yml`.
 
 ### Core artifacts
 
@@ -15,9 +17,9 @@ checksums.txt                     # SHA-256 of archives
 checksums.txt.minisig             # detached minisign signature of checksums.txt
 ```
 
-The core updater reads assets from the GitHub Releases API; there is no separate update feed. Archive extraction first matches the running executable's basename against executable archive members, then falls back to a lone executable. Multiple unmatched candidates are refused. Preserve that selection contract when changing archive contents. Desktop owns the polished Windows icon/version-resource packaging.
+The core updater reads assets from the GitHub Releases API; there is no separate update feed. Archive extraction first matches the running executable's basename against executable archive members, then falls back to a lone executable. Multiple unmatched candidates are refused. Preserve that selection contract when changing archive contents. The desktop app bundles these same archives (staged by [stage-core.sh](../scripts/stage-core.sh) from the core job's output) and owns the polished Windows icon/version-resource packaging.
 
-Docker publishing runs independently from the binary release. Its [workflow](../.github/workflows/docker.yml) publishes `linux/amd64` and `linux/arm64` to GHCR; inspect the metadata step for the tags emitted for a particular release. Operators [replace the image](DOCKER.md#updating); the core has no container-specific apply no-op.
+The Release workflow calls the [Docker workflow](../.github/workflows/docker.yml) after the release is public. It publishes `linux/amd64` and `linux/arm64` to GHCR; inspect the metadata step for the tags emitted for a particular release. Operators [replace the image](DOCKER.md#updating); the core has no container-specific apply no-op.
 
 ### Desktop artifacts
 
@@ -36,22 +38,23 @@ PixivBiu-Desktop-<ver>-linux-{x86_64.AppImage,amd64.deb,x86_64.rpm}
 latest-mac.yml | latest.yml | latest-linux.yml
 ```
 
-Standalone `.blockmap` sidecars accompany the macOS and Windows update artifacts. There are no versionless installer aliases. The generated release description links to installers, identifies the source `desktop-v*` tag and bundled core release, and distinguishes update-only files from user downloads. Stable titles are `PixivBiu Desktop vX.Y.Z`; prereleases append `(Alpha)` or `(Beta)`.
+Standalone `.blockmap` sidecars accompany the macOS and Windows update artifacts. There are no versionless installer aliases. Stable titles are `PixivBiu vX.Y.Z`; prereleases append `(Alpha)` or `(Beta)`.
 
-Package size JSON/Markdown reports are Actions artifacts, not release assets or updater inputs. Each platform must pass the [package content checks](../desktop/README.md#package-footprint-and-verification) before the draft can become public. The package audit also requires the core's `pixivbiu-desktop/1` lifecycle marker; publish a compatible core and update `desktop/.core-version` before packaging this shell. The marker is a compatibility check, not signature verification. Reports distinguish compressed artifact bytes from expanded app bytes and identify the Electron version and staged/packaged core hashes; a local core pin alone is not a verified core release version. Compare like-for-like targets and signing settings, and keep the macOS update ZIPs even when optimizing first-download DMGs.
+Package size JSON/Markdown reports are Actions artifacts, not release assets or updater inputs. Each platform must pass the [package content checks](../desktop/README.md#package-footprint-and-verification) before the draft can become public. The package audit also requires the core's `pixivbiu-desktop/1` lifecycle marker; the marker is a compatibility check, not signature verification. Reports distinguish compressed artifact bytes from expanded app bytes and identify the Electron version and the staged core hash. Compare like-for-like targets and signing settings, and keep the macOS update ZIPs even when optimizing first-download DMGs.
 
-The feed is the public, artifacts-only [PixivBiu-Desktop repository](https://github.com/txperl/PixivBiu-Desktop), using plain `vX.Y.Z` tags. Keep it separate from core releases: electron-updater's GitHub provider can select a core release lacking desktop update metadata if they share a repository. The `publish` block in [electron-builder.yml](../desktop/electron-builder.yml) sets both the publishing destination and the packaged `app-update.yml` feed.
+The feed is this repository's releases. Every release from v3.2.0 on carries `latest*.yml`, so electron-updater's GitHub provider never lands on a release without desktop metadata; earlier core-only releases are older than any installed desktop version. The `publish` block in [electron-builder.yml](../desktop/electron-builder.yml) sets both the upload destination and the packaged `app-update.yml` feed.
 
 ## Channels
 
-Both trains use strict semver, with dot-separated prerelease counters. The accepted suffixes differ:
+Release tags use strict semver with dot-separated prerelease counters, and the same three channels apply to the core and the desktop app:
 
-| Maturity | Core source tag | Desktop source tag | Audience |
-| --- | --- | --- | --- |
-| Stable | `v3.0.0` | `desktop-v1.0.0` | Stable, beta, alpha |
-| RC | `v3.1.0-rc.1` | Unsupported | Core beta and alpha |
-| Beta | `v3.1.0-beta.1` | `desktop-v1.1.0-beta.1` | Beta and alpha |
-| Alpha | `v3.1.0-alpha.1` | `desktop-v1.1.0-alpha.1` | Alpha |
+| Maturity | Tag | Audience |
+| --- | --- | --- |
+| Stable | `v3.2.0` | Stable, beta, alpha |
+| Beta | `v3.3.0-beta.1` | Beta and alpha |
+| Alpha | `v3.3.0-alpha.1` | Alpha |
+
+[previous-tag.sh](../scripts/previous-tag.sh) and [release.mjs](../scripts/release.mjs) refuse anything else before a draft exists. RC tags are refused because electron-updater's GitHub provider treats other prerelease identifiers as custom channels with different selection behavior.
 
 ### Core selection
 
@@ -59,13 +62,11 @@ Both trains use strict semver, with dot-separated prerelease counters. The accep
 
 For example, `3.0.0-beta.1` can receive `3.0.0-beta.2` on beta and then `3.0.0` on either beta or stable. An installed `3.0.0` on beta can receive `3.1.0-beta.1`, but cannot receive the lower `3.0.0-beta.2`. A stable release outranks prereleases of the same version.
 
-Only `alpha`, `beta`, and `rc` suffixes are recognized. Other suffixes, including `dev`, `snapshot`, and git-describe suffixes, are treated as development versions: they are never offered and apply refuses them. Legacy tags such as `v2.6.4a` are not strict semver. See [checker.go](../internal/update/checker.go) for `DefaultChannel`, `releaseRank`, and channel filtering.
+The checker recognizes `alpha`, `beta`, and `rc` suffixes (`rc` as beta, for compatibility; no new RC tags are published). Other suffixes, including `dev`, `snapshot`, and git-describe suffixes, are treated as development versions: they are never offered and apply refuses them. Legacy tags such as `v2.6.4a` are not strict semver. See [checker.go](../internal/update/checker.go) for `DefaultChannel`, `releaseRank`, and channel filtering.
 
 ### Desktop selection
 
 The channel follows the installed desktop version through electron-updater: stable installs follow stable; beta follows beta + stable; alpha follows all three. It does not use the core's `app.update.channel` setting. Newer stable versions remain eligible for prerelease users.
-
-Only stable, `alpha`, and `beta` tags are accepted by the desktop workflow. The GitHub provider treats other prerelease identifiers, including `rc`, as custom channels with different selection behavior; do not introduce them. The workflow validates tags before creating a draft.
 
 Metadata remains `latest*.yml` even for prereleases. The GitHub provider uses tags and prerelease flags for selection (and can fall back from a channel-specific metadata name to `latest.yml`). Stable publications are marked latest; prereleases leave GitHub's latest-release page on stable.
 
@@ -73,7 +74,7 @@ Metadata remains `latest*.yml` even for prereleases. The GitHub provider uses ta
 
 ### Core trust model
 
-Official core builds carry trusted minisign public keys in `main.updateTrustedKeysRaw`, stamped from `UPDATE_PUBLIC_KEYS` at build time. This trust anchor cannot be changed through runtime settings. The Release workflow validates key shape and secret/public pairing before publishing, then verifies the real checksum signature after publishing.
+Official core builds carry trusted minisign public keys in `main.updateTrustedKeysRaw`, stamped from `UPDATE_PUBLIC_KEYS` at build time. This trust anchor cannot be changed through runtime settings. The Release workflow validates key shape and secret/public pairing before building, then verifies the real checksum signature while the release is still a draft.
 
 | Stage | What is checked |
 | --- | --- |
@@ -88,7 +89,7 @@ An empty key stamp permits HTTPS + SHA-256 verification without signature enforc
 
 Desktop updates use electron-updater's metadata SHA-512 and platform code-signing checks, including the macOS signature; they do not use minisign. Windows signing depends on the optional Azure configuration. The shell disables the core's automatic check loop, and the desktop UI uses the shell updater.
 
-The current [core staging script](../scripts/stage-core.sh) downloads and extracts GitHub assets without checking minisign signatures or checksums. The installed core's self-update verification is a separate path; it does not provide a staging guarantee. The desktop final publish job verifies asset completeness and metadata references, not the core's minisign signature.
+The desktop jobs stage the core from the archives the core job built and signed in the same workflow run; the [staging script](../scripts/stage-core.sh) itself only extracts them. The publish job verifies asset completeness and metadata references.
 
 ### Verify a published archive
 
@@ -121,8 +122,7 @@ Clients that skip the bridge cannot install new-key-only releases through the up
 | --- | --- |
 | Core publishing vs update source | GoReleaser infers publishing from the git remote; edit `repoOwner` / `repoName` in [main.go](../cmd/server/main.go) so the binary also checks the fork |
 | Core archive branding | Change both `project_name` in [.goreleaser.yaml](../.goreleaser.yaml) and the asset prefix in [update.go](../internal/update/update.go) |
-| Desktop publishing vs update source | Set the dedicated public repo in both `publish` in [electron-builder.yml](../desktop/electron-builder.yml) and `DESKTOP_REPO` in [desktop.yml](../.github/workflows/desktop.yml) |
-| Pinned core staging | CI passes its source repository as `CORE_REPO`; local staging defaults to `txperl/PixivBiu`, so override `CORE_REPO` for a fork |
+| Desktop update source | Point `publish` in [electron-builder.yml](../desktop/electron-builder.yml) at the fork; uploads already go to the repository running the workflow |
 
 For signed core releases, create your own keypair and follow [setup](RELEASE.md#core-signing). Multiple keys in `UPDATE_PUBLIC_KEYS` are comma-separated; release preflight normalizes incidental whitespace before stamping.
 
@@ -130,27 +130,27 @@ For deliberately checksum-only releases, leaving keys unset is insufficient: the
 
 ## Changelogs
 
-Both trains generate their notes with [release-notes.mjs](../scripts/release-notes.mjs), so the app shows one format: an annotated tag's message as leading highlight paragraphs (`git tag -a v3.2.0 -m "…"`; lightweight tags add none), then `feat` → New, `perf` → Improved, and `fix` → Fixed, each item the commit description with its first letter capitalized. `deps`-scoped commits collapse into a single "Security and dependency updates" line; every other type (`refactor`, `docs`, `test`, `chore`, `ci`, `style`, `build`) and non-conventional subjects are left out. With nothing user-facing, the notes say it is a maintenance release. Core notes take every non-`desktop`-scoped commit since the base below; `desktop`-scoped commits ship in the desktop notes. The commit scope therefore decides which release train announces a change: use `(desktop)` only for shell changes. Write subjects as user-facing descriptions, because they are the item text.
+[release-notes.mjs](../scripts/release-notes.mjs) writes one changelog per release: an annotated tag's message as leading highlight paragraphs (`git tag -a v3.2.0 -m "…"`; lightweight tags add none), then `feat` → New, `perf` → Improved, and `fix` → Fixed, each item the commit description with its first letter capitalized. `deps`-scoped commits collapse into a single "Security and dependency updates" line; every other type (`refactor`, `docs`, `test`, `chore`, `ci`, `style`, `build`) and non-conventional subjects are left out. With nothing user-facing, the notes say it is a maintenance release. Scopes such as `(desktop)` only describe the change; every user-facing commit since the base appears. Write subjects as user-facing descriptions, because they are the item text.
 
-The Release workflow writes the core notes, fenced in `<!-- pixivbiu:changelog:start/end -->`, before GoReleaser runs, and passes them with `--release-notes` in place of GoReleaser's own changelog. Preview with `node scripts/release-notes.mjs core v3.2.0 v3.1.7 /dev/stdout` after creating the tag. The app shows the fenced section; for releases published before the markers it strips GoReleaser's SHA, author, and `type(scope):` prefix instead.
+The core job generates the notes once and shares them: GoReleaser receives them with `--release-notes`, each desktop job embeds them as `releaseNotes` in `latest*.yml` (`-c.releaseInfo.releaseNotesFile`, so electron-updater does not scrape the release page; publish verification rejects metadata without it), and the publish job fences them in `<!-- pixivbiu:changelog:start/end -->` above the download table. Both updaters read the fenced section from the Releases API: the core in Settings → About, the shell when stitching notes for skipped versions under per-version headings ([release-notes.ts](../desktop/src/release-notes.ts)). Releases without markers are skipped, and for core releases published before them the app strips GoReleaser's SHA, author, and `type(scope):` prefix instead. Preview with `node scripts/release-notes.mjs v3.2.0 v3.1.7 /dev/stdout`, and the page with `node scripts/release.mjs body v3.2.0 txperl/PixivBiu <changelog> /dev/stdout`, after creating the tag.
 
-The [Release workflow](../.github/workflows/release.yml) binds `GORELEASER_CURRENT_TAG` to the triggering `github.ref_name`, so stable, prerelease, and desktop tags can share a commit without changing the release destination or stamped version. Before building/signing, [previous-core-tag.sh](../scripts/previous-core-tag.sh) validates the core tag and checks that it points at HEAD. It sets `GORELEASER_PREVIOUS_TAG` to the highest strictly lower qualifying ancestor tag so stable notes include the entire prerelease cycle:
+The [Release workflow](../.github/workflows/release.yml) binds `GORELEASER_CURRENT_TAG` to the triggering `github.ref_name`, so several release tags can share a commit without changing the release destination or stamped version. Before building, [previous-tag.sh](../scripts/previous-tag.sh) validates the tag and checks that it points at HEAD. It selects the highest strictly lower qualifying ancestor tag as the changelog base, so stable notes include the entire prerelease cycle:
 
 | Releasing | Changelog base |
 | --- | --- |
 | Stable | Previous stable |
-| Beta / RC | Previous beta, RC, or stable |
-| Alpha | Previous recognized release |
+| Beta | Previous beta or stable |
+| Alpha | Previous release of any channel |
 
-Newer tags on the same commit are excluded, including when an older prerelease is rerun. Only strict core tags with stable or `alpha.N`/`beta.N`/`rc.N` versions participate; desktop and legacy tags are excluded. If no qualifying base exists, the notes describe an initial release. The temporary-repository tests in `node --test scripts/build-version.test.mjs` cover promotion, reruns, numeric prerelease ordering, unrelated branches, annotated tags, checkout validation, and local version overrides.
+Newer tags on the same commit are excluded, including when an older prerelease is rerun. Only strict stable or `alpha.N`/`beta.N` tags participate; retired `desktop-v*`, RC, and legacy tags are excluded. If no qualifying base exists, the notes describe an initial release. The temporary-repository tests in `node --test scripts/build-version.test.mjs` cover promotion, reruns, numeric prerelease ordering, unrelated branches, annotated tags, checkout validation, and local version overrides.
 
-Keep this selection aligned with the core updater's maturity rules. The app renders the notes in Settings → About when an update is available, localizing the group labels.
+Keep this selection aligned with the core updater's maturity rules.
 
-### Desktop changelog
+## Legacy desktop feed
 
-The Desktop workflow's draft job runs `node scripts/desktop-release.mjs notes` once per release and shares the result with every job. Its baseline is the highest lower desktop tag: stable compares with the previous stable (covering the whole prerelease cycle); alpha and beta compare with any lower desktop tag. It collects `desktop`-scoped commits since that baseline plus non-`desktop` commits between the previously and newly pinned core tags, rendered in the shared format [above](#changelogs); an annotated `desktop-v*` tag's message becomes the leading highlights. The pinned core appears under the release page's build information, not in the changelog. Preview locally with `node scripts/desktop-release.mjs notes desktop-v1.2.0 txperl/PixivBiu /dev/stdout` after creating the tag.
+Desktop releases before v3.2.0 (`desktop-v1.0.x`, shown in the app as 1.0.x) were published to the separate [PixivBiu-Desktop](https://github.com/txperl/PixivBiu-Desktop) repository, and those installs keep reading their update feed there. While the repository variable `LEGACY_DESKTOP_REPO` is set (to `txperl/PixivBiu-Desktop`, with the `DESKTOP_RELEASES_TOKEN` fine-grained PAT holding **Contents: Read & Write** on it), the Release workflow's bridge job mirrors each published release's desktop files, `latest*.yml`, title, and body into that repository under the same tag. The jump from 1.0.x to 3.x is a normal semver upgrade. The app it installs reads this repository's feed, so each install crosses over after one update.
 
-Every platform packages the same file with `-c.releaseInfo.releaseNotesFile`, so `latest*.yml` carries `releaseNotes` and electron-updater shows it instead of scraping the release page; publish verification rejects metadata without it. The release body wraps the changelog in `<!-- pixivbiu:changelog:start/end -->` markers above the generated download table and source/core references. When a user skips versions, the shell reads those marked sections from the releases API and stitches them under per-version headings, like the core's aggregated notes; releases without markers are skipped, and any failure keeps the newest release's notes. See [desktop-release.mjs](../scripts/desktop-release.mjs) and [release-notes.ts](../desktop/src/release-notes.ts).
+Keep the bridge on until the old versions have aged out, then unset the variable, delete the bridge job and the PAT, and archive PixivBiu-Desktop with a README pointing here. A bridge failure never affects the main release; rerun the job, which skips a tag already live in the legacy repository.
 
 ## Local rehearsal
 
@@ -170,6 +170,18 @@ MINISIGN_SECRET_KEY_FILE="$test_key_dir/test.key" goreleaser release --snapshot 
 minisign -Vm dist/checksums.txt -p "$test_key_dir/test.pub"
 ```
 
-A snapshot is a build rehearsal, not a feed/apply test. Test publication and installation in an isolated fork with its own keys and matching compiled update source, using a disposable older release-versioned binary and temporary runtime state. Authenticate it and use the update UI, which supplies the apply header. Do not publish throwaway test tags into the official consumer feed.
+A snapshot is a build rehearsal, not a feed/apply test. The release E2E below tests publication and every update path locally.
 
-For desktop, see [local packaging](../desktop/README.md#package). `make desktop-fetch-core` reproduces CI staging and needs `gh`; `make desktop-dev` / `make desktop-dist` build core from the working tree instead.
+### Release and update E2E
+
+On an Apple silicon Mac with Node, Bun, Go, GoReleaser v2, minisign, OpenSSL and the Xcode Command Line Tools, install the desktop dependencies (`npm ci` in `desktop`), fetch tags, then run from the repository root:
+
+```bash
+npm run test:release:mac --prefix desktop
+```
+
+It snapshots the working tree into a throwaway clone and cuts the next minor release after the newest stable tag, then its patch release, with the Release workflow's own step scripts, real GoReleaser and real electron-builder, publishing into a loopback GitHub that serves the main and legacy desktop feeds. Against those releases it installs and restarts for real: a CLI built from the newest stable tag self-updates twice and ignores a newer beta on the stable channel; a Desktop built from `desktop-v1.0.6` updates through the bridged legacy feed, then from this repository; About shows one version. Each step checks the published asset set and body, the bridge's byte-for-byte mirror, which feed every request went to, the installed binaries and bundles, and that settings and the session survive.
+
+The run takes a few minutes with warm caches and uses an isolated app name, bundle ID, data directory, temporary minisign key and self-signed signing identity, all removed afterwards. Reports, including the rendered release bodies and the request log, stay in `desktop/out/release-e2e/<run>/reports/`. It does not cover the github.com upload itself, Developer ID signing, notarization, or Windows and Linux installs, whose assets it fakes. For those, rehearse in an isolated fork with its own keys and matching compiled update source; do not publish throwaway test tags into the official consumer feed.
+
+For desktop, see [local packaging](../desktop/README.md#package). `make desktop-dev` / `make desktop-dist` build the core from the working tree; staging a snapshot's archives with `stage-core.sh` reproduces CI.

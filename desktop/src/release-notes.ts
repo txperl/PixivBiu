@@ -1,12 +1,12 @@
 // Pure helpers for stitching desktop release notes across skipped versions.
 // electron-updater only embeds the newest release's notes (latest*.yml), so a
-// user jumping 1.0.0 → 1.0.3 would miss 1.0.1/1.0.2. The main process fetches
+// user jumping 3.2.0 → 3.2.3 would miss 3.2.1/3.2.2. The main process fetches
 // the release list and stitches each version's changelog section, mirroring
 // the core's aggregateNotes (internal/update/checker.go). No Electron imports
 // here, so the logic stays unit-testable under plain node.
 
-// Must match scripts/desktop-release.mjs, which fences the user-facing
-// changelog in each GitHub release body with these markers.
+// Must match scripts/release-notes.mjs, whose markers scripts/release.mjs
+// fences the changelog with in each GitHub release body.
 export const CHANGELOG_START = "<!-- pixivbiu:changelog:start -->";
 export const CHANGELOG_END = "<!-- pixivbiu:changelog:end -->";
 
@@ -24,7 +24,7 @@ interface ParsedVersion {
 const versionPattern = /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(alpha|beta)\.(0|[1-9]\d*))?$/;
 const channelRank: Record<string, number> = { alpha: 0, beta: 1 };
 
-// Desktop versions are strictly X.Y.Z or X.Y.Z-(alpha|beta).N (enforced by
+// Release versions are strictly X.Y.Z or X.Y.Z-(alpha|beta).N (enforced by
 // the release workflow), so a tiny comparator covers them without semver.
 export function parseVersion(version: string): ParsedVersion | undefined {
     const m = versionPattern.exec(version.trim());

@@ -1,0 +1,255 @@
+#!/usr/bin/env node
+
+// The release page of one PixivBiu version (.github/workflows/release.yml):
+// one vX.Y.Z tag publishes the core archives, the desktop installers, and their
+// update metadata together. This script names the release, verifies the draft
+// holds exactly the expected assets, and renders its body: the fenced changelog
+// (scripts/release-notes.mjs) followed by a download table built from the same
+// asset names it verified.
+
+import fs from "node:fs";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import { fenceChangelog, releaseTagPattern } from "./release-notes.mjs";
+
+const repositoryPattern = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+const metadataNames = ["latest-mac.yml", "latest.yml", "latest-linux.yml"];
+
+export function parseReleaseTag(tag) {
+  const match = releaseTagPattern.exec(tag);
+  if (!match) {
+    throw new Error(
+      `invalid release tag ${JSON.stringify(tag)}; expected vX.Y.Z, vX.Y.Z-alpha.N, or vX.Y.Z-beta.N`,
+    );
+  }
+  const version = tag.slice(1);
+  const channel = match[4] ?? "stable";
+  const label = channel === "stable" ? "" : ` (${channel[0].toUpperCase()}${channel.slice(1)})`;
+  return { tag, version, channel, prerelease: channel !== "stable", title: `PixivBiu v${version}${label}` };
+}
+
+// artifactNames mirrors the artifact templates in desktop/electron-builder.yml
+// and the archive template in .goreleaser.yaml (whose PixivBiu_ prefix the core
+// updater matches, so the two families never collide in one release).
+export function artifactNames(version) {
+  const desktop = `PixivBiu-Desktop-${version}`;
+  const core = `PixivBiu_${version}`;
+  return {
+    macArmDmg: `${desktop}-darwin-arm64.dmg`,
+    macX64Dmg: `${desktop}-darwin-x64.dmg`,
+    macArmZip: `${desktop}-darwin-arm64.zip`,
+    macX64Zip: `${desktop}-darwin-x64.zip`,
+    windowsSetup: `${desktop}-windows-x64-setup.exe`,
+    linuxAppImage: `${desktop}-linux-x86_64.AppImage`,
+    linuxDeb: `${desktop}-linux-amd64.deb`,
+    linuxRpm: `${desktop}-linux-x86_64.rpm`,
+    coreMacArm: `${core}_darwin_arm64.tar.gz`,
+    coreMacX64: `${core}_darwin_amd64.tar.gz`,
+    coreWindowsX64: `${core}_windows_amd64.zip`,
+    coreWindowsArm: `${core}_windows_arm64.zip`,
+    coreLinuxX64: `${core}_linux_amd64.tar.gz`,
+    coreLinuxArm: `${core}_linux_arm64.tar.gz`,
+  };
+}
+
+// The download table: one row per platform, one badge per file. A badge reads
+// as format + architecture, so the table needs no captions.
+const downloadRows = [
+  {
+    platform: "macOS",
+    color: "000000",
+    logo: "apple",
+    files: [
+      ["DMG", "Apple Silicon", "macArmDmg"],
+      ["DMG", "Intel", "macX64Dmg"],
+      ["Core", "Apple Silicon", "coreMacArm"],
+      ["Core", "Intel", "coreMacX64"],
+    ],
+  },
+  {
+    platform: "Windows",
+    color: "0078d4",
+    files: [
+      ["Setup", "x64", "windowsSetup"],
+      ["Core", "x64", "coreWindowsX64"],
+      ["Core", "ARM64", "coreWindowsArm"],
+    ],
+  },
+  {
+    platform: "Linux",
+    color: "e95420",
+    logo: "linux",
+    files: [
+      ["AppImage", "x64", "linuxAppImage"],
+      ["Deb", "x64", "linuxDeb", "debian"],
+      ["Rpm", "x64", "linuxRpm", "redhat"],
+      ["Core", "x64", "coreLinuxX64"],
+      ["Core", "ARM64", "coreLinuxArm"],
+    ],
+  },
+];
+
+function assertRepository(repository) {
+  if (!repositoryPattern.test(repository)) {
+    throw new Error(`invalid repository ${JSON.stringify(repository)}; expected owner/name`);
+  }
+}
+
+// shields.io static badge: "-" and "_" are separators there, so they double.
+function badge(label, message, color, logo, href) {
+  const part = (text) => encodeURIComponent(text.replaceAll("-", "--").replaceAll("_", "__"));
+  const query = `${logo ? `logo=${logo}&logoColor=white&` : ""}labelColor=555555`;
+  const image = `https://img.shields.io/badge/${part(label)}-${part(message)}-${color}?${query}`;
+  return `[![${label} ${message}](${image})](${href})`;
+}
+
+export function renderReleaseBody(info, repository, changelog) {
+  assertRepository(repository);
+  if (typeof changelog !== "string" || changelog.trim() === "") {
+    throw new Error("release changelog must be non-empty Markdown");
+  }
+  const names = artifactNames(info.version);
+  const download = (name) =>
+    `https://github.com/${repository}/releases/download/${encodeURIComponent(info.tag)}/${encodeURIComponent(name)}`;
+  const rows = downloadRows.map(({ platform, color, logo, files }) => {
+    const badges = files.map(([label, message, key, fileLogo]) =>
+      badge(label, message, color, fileLogo ?? logo, download(names[key])),
+    );
+    return `| ${platform} | ${badges.join("<br>")} |`;
+  });
+  const image = `ghcr.io/${repository.split("/")[0].toLowerCase()}/pixivbiu:${info.version}`;
+
+  return [
+    fenceChangelog(changelog),
+    "## Download",
+    "",
+    "| Platform | Download |",
+    "| --- | --- |",
+    ...rows,
+    `| Docker | \`docker pull ${image}\` |`,
+    "",
+  ].join("\n");
+}
+
+function parseUpdateMetadata(contents, filename) {
+  let version = "";
+  const urls = [];
+  for (const line of contents.split(/\r?\n/)) {
+    const versionMatch = /^version:\s*['"]?([^'"\s]+)['"]?\s*$/.exec(line);
+    if (versionMatch) version = versionMatch[1];
+    const urlMatch = /^\s*-\s+url:\s*(?:"([^"]+)"|'([^']+)'|(\S+))\s*$/.exec(line);
+    if (urlMatch) urls.push(urlMatch[1] ?? urlMatch[2] ?? urlMatch[3]);
+  }
+  if (!version) throw new Error(`${filename} has no top-level version`);
+  return { version, urls };
+}
+
+function assertExactMembers(actual, expected, label) {
+  const actualSorted = [...actual].sort();
+  const expectedSorted = [...expected].sort();
+  if (
+    actualSorted.length !== expectedSorted.length ||
+    actualSorted.some((value, index) => value !== expectedSorted[index])
+  ) {
+    throw new Error(`${label} contains ${JSON.stringify(actualSorted)}; expected ${JSON.stringify(expectedSorted)}`);
+  }
+}
+
+// expectedAssets is the complete asset list of a release: what users download,
+// what the core updater verifies, and what electron-updater reads.
+export function expectedAssets(version) {
+  const names = artifactNames(version);
+  return [
+    ...Object.values(names),
+    "checksums.txt",
+    "checksums.txt.minisig",
+    ...metadataNames,
+    ...[names.macArmDmg, names.macX64Dmg, names.macArmZip, names.macX64Zip, names.windowsSetup].map(
+      (name) => `${name}.blockmap`,
+    ),
+  ];
+}
+
+export function verifyRelease({ tag, repository, assets, metadata, changelog }) {
+  const info = parseReleaseTag(tag);
+  if (!Array.isArray(assets) || assets.some((name) => typeof name !== "string" || name.length === 0)) {
+    throw new Error("release asset manifest must be an array of non-empty filenames");
+  }
+  const duplicates = assets.filter((name, index) => assets.indexOf(name) !== index);
+  if (duplicates.length > 0) {
+    throw new Error(`release asset manifest contains duplicate names: ${[...new Set(duplicates)].join(", ")}`);
+  }
+
+  const required = expectedAssets(info.version);
+  const assetSet = new Set(assets);
+  const missing = required.filter((name) => !assetSet.has(name));
+  if (missing.length > 0) throw new Error(`release is missing required assets: ${missing.join(", ")}`);
+  const requiredSet = new Set(required);
+  const unexpected = assets.filter((name) => !requiredSet.has(name));
+  if (unexpected.length > 0) throw new Error(`release contains unexpected assets: ${unexpected.join(", ")}`);
+
+  const names = artifactNames(info.version);
+  const expectedMetadata = {
+    "latest-mac.yml": [names.macX64Zip, names.macArmZip, names.macX64Dmg, names.macArmDmg],
+    "latest.yml": [names.windowsSetup],
+    "latest-linux.yml": [names.linuxAppImage, names.linuxDeb, names.linuxRpm],
+  };
+  for (const filename of metadataNames) {
+    if (typeof metadata[filename] !== "string") throw new Error(`missing downloaded update metadata ${filename}`);
+    const parsed = parseUpdateMetadata(metadata[filename], filename);
+    // Without embedded notes electron-updater falls back to scraping the whole
+    // release page (download table included) from the GitHub Atom feed.
+    if (!/^releaseNotes:/m.test(metadata[filename])) {
+      throw new Error(`${filename} has no releaseNotes; package with -c.releaseInfo.releaseNotesFile`);
+    }
+    if (parsed.version !== info.version) {
+      throw new Error(`${filename} version is ${JSON.stringify(parsed.version)}; expected ${JSON.stringify(info.version)}`);
+    }
+    assertExactMembers(parsed.urls, expectedMetadata[filename], `${filename} files`);
+  }
+
+  return { info, body: renderReleaseBody(info, repository, changelog) };
+}
+
+function usage() {
+  return [
+    "usage:",
+    "  node scripts/release.mjs title <tag>",
+    "  node scripts/release.mjs body <tag> <repo> <changelog> <body-output>",
+    "  node scripts/release.mjs verify <tag> <repo> <assets-json> <metadata-dir> <changelog> <body-output>",
+  ].join("\n");
+}
+
+function main(argv) {
+  const [command, ...args] = argv;
+  if (command === "title" && args.length === 1) {
+    process.stdout.write(`${parseReleaseTag(args[0]).title}\n`);
+    return;
+  }
+  if (command === "body" && args.length === 4) {
+    const [tag, repository, changelogPath, bodyPath] = args;
+    fs.writeFileSync(bodyPath, renderReleaseBody(parseReleaseTag(tag), repository, fs.readFileSync(changelogPath, "utf8")));
+    return;
+  }
+  if (command === "verify" && args.length === 6) {
+    const [tag, repository, assetsPath, metadataDir, changelogPath, bodyPath] = args;
+    const assets = JSON.parse(fs.readFileSync(assetsPath, "utf8"));
+    const metadata = Object.fromEntries(
+      metadataNames.map((filename) => [filename, fs.readFileSync(path.join(metadataDir, filename), "utf8")]),
+    );
+    const result = verifyRelease({ tag, repository, assets, metadata, changelog: fs.readFileSync(changelogPath, "utf8") });
+    fs.writeFileSync(bodyPath, result.body, "utf8");
+    process.stdout.write(`verified ${assets.length} assets for ${result.info.title}\n`);
+    return;
+  }
+  throw new Error(usage());
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
+  try {
+    main(process.argv.slice(2));
+  } catch (error) {
+    process.stderr.write(`release validation failed: ${error.message}\n`);
+    process.exitCode = 1;
+  }
+}

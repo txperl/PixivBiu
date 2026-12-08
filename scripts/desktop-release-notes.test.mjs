@@ -73,8 +73,8 @@ test("nothing to stitch keeps the caller's single-release notes", () => {
 });
 
 test("feed repository comes from the packaged app-update.yml", () => {
-    const yml = "owner: txperl\nrepo: PixivBiu-Desktop\nprovider: github\nreleaseType: draft\nupdaterCacheDirName: pixivbiu-updater\n";
-    assert.deepEqual(parseFeedRepository(yml), { owner: "txperl", repo: "PixivBiu-Desktop" });
+    const yml = "owner: txperl\nrepo: PixivBiu\nprovider: github\nreleaseType: draft\nupdaterCacheDirName: pixivbiu-updater\n";
+    assert.deepEqual(parseFeedRepository(yml), { owner: "txperl", repo: "PixivBiu" });
     assert.equal(parseFeedRepository(yml.replace("provider: github", "provider: generic")), undefined);
     assert.equal(parseFeedRepository("provider: github\nowner: x\n"), undefined);
 });

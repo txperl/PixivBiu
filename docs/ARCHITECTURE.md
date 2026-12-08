@@ -153,6 +153,6 @@ Cache files live at `<cacheRoot>/img`. A background sweep uses actual filesystem
 
 ## Updates and distribution
 
-The core release train embeds the SPA; the desktop train packages a core selected by `desktop/.core-version`. These versions and release repositories are independent. The core updater checks version/channel and required asset presence, then verifies the archive on apply. Trusted minisign keys are compiled into official builds. Apply is single-flight, replaces the executable, and requests restart only after the response; development versions are refused.
+One `v*` tag releases the core with its embedded SPA, the desktop app bundling that same core, and the Docker image, at one version in one GitHub Release. The core updater checks version/channel and the presence of its own archive and checksums, ignoring the desktop files beside them, then verifies the archive on apply. Trusted minisign keys are compiled into official builds. Apply is single-flight, replaces the executable, and requests restart only after the response; development versions are refused.
 
 The desktop UI routes updates through the preload bridge and electron-updater. The shell disables the core's automatic update loop. Docker operators replace the image; the core has no dedicated container-detection no-op for apply. See the [release reference](RELEASE_REFERENCE.md#update-verification) for the trust model and the [release checklist](RELEASE.md) for publishing procedures.

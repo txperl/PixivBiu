@@ -2,7 +2,7 @@
 
 ## Project and scope
 
-PixivBiu v3 is a Go backend + React SPA + Electron shell monorepo for browsing, searching, bookmarking, following, and downloading Pixiv artwork. The Go release embeds the SPA and runs as one portable executable. Docker packages that executable; desktop packages a pinned core with Electron.
+PixivBiu v3 is a Go backend + React SPA + Electron shell monorepo for browsing, searching, bookmarking, following, and downloading Pixiv artwork. The Go release embeds the SPA and runs as one portable executable. Docker packages that executable; desktop packages it with Electron. One `v*` tag releases all three at one version.
 
 Use this file for implementation constraints. Read the relevant linked guide before changing a subsystem; implementation explanations belong in those guides. Keep this root file concise (under 12 KiB). Write each prose paragraph on one source line; let the editor wrap it visually. Preserve Markdown block structure.
 
@@ -90,7 +90,7 @@ Run checks appropriate to the change. CI also runs Go race tests on Linux and Wi
 - Page scroll tools target `[data-app-scroller]`, not window or main. Reuse the existing list loading, filter, selection, and download state helpers.
 - Feature-detect `window.pixivbiu`; keep preload and frontend bridge types in sync. Renderer code never receives unrestricted Node/Electron capabilities.
 - Preserve the stable `pixivbiu://core` origin, streaming proxy cancellation, sandbox/context isolation, trusted-main-frame IPC checks, OAuth URL validation, and external navigation policy.
-- Desktop updates use electron-updater; the SPA ships inside the core. Preserve independent `v*` and `desktop-v*` trains and the pinned core bundle.
+- Desktop updates use electron-updater; the SPA ships inside the core. Preserve the single version: a `v*` tag publishes the core archives and the desktop app bundling them in one release.
 
 ## Boundaries and documentation maintenance
 
