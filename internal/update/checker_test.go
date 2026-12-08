@@ -310,8 +310,8 @@ func TestCheckSignedBuildRequiresSignatureAsset(t *testing.T) {
 
 // An update that skips intermediate versions should surface every skipped
 // version's changelog, newest-first, each under its own "## <tag>" heading — not
-// just the newest hop — with each body sanitized (commit SHA + "(@author)" + the
-// per-release "## Changelog" heading stripped).
+// just the newest hop — with each body normalized (commit SHA, "(@author)", the
+// conventional prefix, and the per-release "## Changelog" heading stripped).
 func TestCheckAggregatesNotesAcrossVersions(t *testing.T) {
 	s := newTestService(t, "3.0.0", "stable", []ghRelease{
 		{TagName: "v3.1.0", Body: "## Changelog\n### Features\n* 12d8eaacc0b65e76dede78bc67252c8f3be31827: feat: thing one (@txperl)"},
@@ -324,7 +324,7 @@ func TestCheckAggregatesNotesAcrossVersions(t *testing.T) {
 	}
 
 	notes := st.ReleaseNotes
-	for _, want := range []string{"## v3.3.0", "## v3.2.0", "## v3.1.0", "thing one", "thing two", "thing three"} {
+	for _, want := range []string{"## v3.3.0", "## v3.2.0", "## v3.1.0", "Thing one", "Thing two", "Thing three"} {
 		if !strings.Contains(notes, want) {
 			t.Errorf("aggregated notes missing %q\n%s", want, notes)
 		}
@@ -338,7 +338,7 @@ func TestCheckAggregatesNotesAcrossVersions(t *testing.T) {
 }
 
 // A single-version jump carries no synthetic "## <tag>" heading, but the body is
-// still sanitized for display (SHA + "(@author)" + "## Changelog" stripped).
+// still normalized for display (see displayNotes).
 func TestCheckSingleVersionNotesCleaned(t *testing.T) {
 	s := newTestService(t, "3.0.0", "stable", []ghRelease{
 		{TagName: "v3.0.0"},
@@ -349,7 +349,7 @@ func TestCheckSingleVersionNotesCleaned(t *testing.T) {
 		t.Fatalf("Check: %v", err)
 	}
 	notes := st.ReleaseNotes
-	if !strings.Contains(notes, "only hop") {
+	if !strings.Contains(notes, "Only hop") {
 		t.Errorf("single-version notes lost the changelog text\n%s", notes)
 	}
 	if strings.Contains(notes, "## v3.1.0") {
@@ -358,8 +358,39 @@ func TestCheckSingleVersionNotesCleaned(t *testing.T) {
 	assertCleanedNotes(t, notes)
 }
 
+// Bodies from the shared notes generator yield only their fenced changelog; a
+// legacy GoReleaser body is normalized into the same item wording, so a stitched
+// range spanning the switch reads consistently.
+func TestDisplayNotes(t *testing.T) {
+	cases := []struct{ name, body, want string }{
+		{
+			name: "fenced",
+			body: "Intro\n\n" + changelogStart + "\n\nHighlights.\n\n### New\n\n- Add a\n\n" + changelogEnd + "\n\n## Downloads",
+			want: "Highlights.\n\n### New\n\n- Add a",
+		},
+		{
+			name: "legacy",
+			body: "## Changelog\n### Features\n* 12d8eaacc0b65e76dede78bc67252c8f3be31827: feat(viewer): add fullscreen preview (@txperl)\n" +
+				"* 0a1b2c3: feat!: drop old flag (@txperl)\n### Bug fixes\n* a6f4c52: fix: repair search (@txperl)\n\n",
+			want: "### Features\n* Add fullscreen preview\n* **Breaking:** Drop old flag\n### Bug fixes\n* Repair search",
+		},
+		{
+			name: "unterminated marker falls back to legacy cleanup",
+			body: changelogStart + "\n* feat: thing",
+			want: changelogStart + "\n* Thing",
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := displayNotes(c.body); got != c.want {
+				t.Errorf("displayNotes =\n%q\nwant\n%q", got, c.want)
+			}
+		})
+	}
+}
+
 // assertCleanedNotes fails if display-ready notes still carry a commit SHA, an
-// "(@author)" suffix, or a "## Changelog" heading.
+// "(@author)" suffix, a conventional-commit prefix, or a "## Changelog" heading.
 func assertCleanedNotes(t *testing.T, notes string) {
 	t.Helper()
 	if strings.Contains(notes, "## Changelog") {
@@ -370,6 +401,9 @@ func assertCleanedNotes(t *testing.T, notes string) {
 	}
 	if regexp.MustCompile(`[0-9a-f]{40}`).MatchString(notes) {
 		t.Errorf("notes still contain a commit SHA\n%s", notes)
+	}
+	if regexp.MustCompile(`(?m)^\s*[-*]\s+\w+(\(.*\))?!?:`).MatchString(notes) {
+		t.Errorf("notes still contain a conventional-commit prefix\n%s", notes)
 	}
 }
 

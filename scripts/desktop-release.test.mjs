@@ -12,10 +12,8 @@ import {
   changelogEndMarker,
   changelogStartMarker,
   generateChangelog,
-  parseCommitSubject,
   parseDesktopTag,
   previousDesktopTag,
-  renderChangelog,
   renderReleaseNotes,
   verifyRelease,
 } from "./desktop-release.mjs";
@@ -231,45 +229,6 @@ test("changelog baselines: stable compares to stable, prereleases to any lower t
   assert.equal(previousDesktopTag("desktop-v1.0.0-alpha.1", tags), undefined);
 });
 
-test("conventional subjects parse type, scope, and breaking marker", () => {
-  assert.deepEqual(parseCommitSubject("feat(desktop)!: drop legacy flag"), {
-    type: "feat",
-    scope: "desktop",
-    breaking: true,
-    description: "drop legacy flag",
-  });
-  assert.equal(parseCommitSubject("fix: plain").scope, "");
-  assert.equal(parseCommitSubject("Update README"), undefined);
-});
-
-test("changelog groups user-facing changes and never renders empty", () => {
-  const commit = (subject) => parseCommitSubject(subject);
-  const notes = renderChangelog({
-    highlights: "A big one.",
-    commits: [
-      commit("fix: repair b"),
-      commit("feat(desktop): add a"),
-      commit("chore(desktop): pin core"),
-      commit("perf: faster c"),
-      commit("feat!: remove d"),
-      commit("feat(desktop): add a"),
-    ],
-    coreChange: { from: "v3.1.2", to: "v3.1.3", repository: "txperl/PixivBiu" },
-  });
-  assert.equal(
-    notes,
-    [
-      "### Highlights\n\nA big one.",
-      "### Features\n\n- Add a\n- **Breaking:** Remove d",
-      "### Bug fixes\n\n- Repair b",
-      "### Performance\n\n- Faster c",
-      "Bundled core updated from `v3.1.2` to [`v3.1.3`](https://github.com/txperl/PixivBiu/releases/tag/v3.1.3).\n",
-    ].join("\n\n"),
-  );
-  assert.equal(renderChangelog({}), "Maintenance release with internal improvements.\n");
-  assert.equal(renderChangelog({ initial: true }), "Initial release.\n");
-});
-
 test("changelog generation reads desktop and pinned-core history from git", (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pixivbiu-changelog-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -303,18 +262,16 @@ test("changelog generation reads desktop and pinned-core history from git", (t) 
   git("tag", "desktop-v1.0.2");
 
   const first = generateChangelog({ tag: "desktop-v1.0.0", sourceRepository: "txperl/PixivBiu", cwd: dir });
-  assert.match(first, /^Initial release\./);
-  assert.match(first, /Bundles core \[`v3\.1\.0`\]/);
+  assert.equal(first, "Initial release.\n");
 
   const second = generateChangelog({ tag: "desktop-v1.0.1", sourceRepository: "txperl/PixivBiu", cwd: dir });
-  assert.match(second, /^### Highlights\n\nBig release\.\n\nDetails here\./);
-  assert.match(second, /### Features\n\n- Shell feature\n- Core-side desktop commit\n/);
-  assert.match(second, /### Bug fixes\n\n- Core fix\n/);
-  assert.doesNotMatch(second, /Core docs|Pin core/);
-  assert.match(second, /Bundled core updated from `v3\.1\.0` to \[`v3\.1\.1`\]/);
+  assert.equal(
+    second,
+    "Big release.\n\nDetails here.\n\n### New\n\n- Shell feature\n- Core-side desktop commit\n\n### Fixed\n\n- Core fix\n",
+  );
 
   const third = generateChangelog({ tag: "desktop-v1.0.2", sourceRepository: "txperl/PixivBiu", cwd: dir });
-  assert.equal(third, "### Bug fixes\n\n- Only shell\n");
+  assert.equal(third, "### Fixed\n\n- Only shell\n");
 });
 
 test("release-notes markers match the desktop updater's stitching contract", () => {

@@ -7,6 +7,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"golang.org/x/mod/semver"
 )
@@ -234,9 +236,17 @@ func applicableVersion(r *ghRelease, floor int) (string, bool) {
 	return v, true
 }
 
-// Patterns that turn a GoReleaser release body into display-ready markdown. The
-// app is the single authority for this normalization (see sanitizeReleaseBody);
-// the frontend only renders.
+// Release bodies published since the shared notes generator fence their
+// display-ready changelog with these markers. Mirrored in
+// scripts/release-notes.mjs (which writes them) and desktop/src/release-notes.ts.
+const (
+	changelogStart = "<!-- pixivbiu:changelog:start -->"
+	changelogEnd   = "<!-- pixivbiu:changelog:end -->"
+)
+
+// Patterns that turn a legacy GoReleaser release body (published before the
+// markers) into the same display format. The app is the single authority for
+// this normalization (see displayNotes); the frontend only renders.
 var (
 	// changelogHeadingRe matches GoReleaser's top-of-body "## Changelog" line.
 	changelogHeadingRe = regexp.MustCompile(`(?im)^[ \t]*##[ \t]+Changelog[ \t]*$`)
@@ -246,13 +256,23 @@ var (
 	commitShaRe = regexp.MustCompile(`(?i)^[0-9a-f]{7,40}:\s*`)
 	// authorSuffixRe matches the trailing " (@handle)" GoReleaser appends.
 	authorSuffixRe = regexp.MustCompile(`\s*\(@[\w-]+\)\s*$`)
+	// conventionalRe matches a Conventional Commit "type(scope)!: " prefix.
+	conventionalRe = regexp.MustCompile(`^\w+(?:\([^)]*\))?(!)?:\s*(.+)$`)
 )
 
-// sanitizeReleaseBody turns a GoReleaser release body into display-ready markdown:
-// it drops the leading "## Changelog" heading and, from each changelog bullet, the
-// leading commit SHA and trailing "(@author)" — leaving the conventional
-// "feat(scope): …" prose. The "View on GitHub" link still points at the raw body.
-func sanitizeReleaseBody(body string) string {
+// displayNotes turns a release body into display-ready markdown. A body with
+// the changelog markers yields just the fenced section. A legacy GoReleaser
+// body loses its leading "## Changelog" heading and, from each bullet, the
+// commit SHA, the trailing "(@author)", and the "feat(scope): " prefix, so its
+// items read like the generated notes ("Add fullscreen artwork preview"). The
+// "View on GitHub" link still points at the raw body.
+func displayNotes(body string) string {
+	if start := strings.Index(body, changelogStart); start >= 0 {
+		rest := body[start+len(changelogStart):]
+		if end := strings.Index(rest, changelogEnd); end >= 0 {
+			return strings.TrimSpace(rest[:end])
+		}
+	}
 	body = strings.TrimLeft(body, "\n")
 	if loc := changelogHeadingRe.FindStringIndex(body); loc != nil && loc[0] == 0 {
 		body = body[loc[1]:]
@@ -265,14 +285,28 @@ func sanitizeReleaseBody(body string) string {
 		}
 		rest := commitShaRe.ReplaceAllString(m[2], "")
 		rest = authorSuffixRe.ReplaceAllString(rest, "")
+		if c := conventionalRe.FindStringSubmatch(rest); c != nil {
+			rest = capitalize(c[2])
+			if c[1] != "" {
+				rest = "**Breaking:** " + rest
+			}
+		}
 		lines[i] = m[1] + rest
 	}
-	return strings.TrimLeft(strings.Join(lines, "\n"), "\n")
+	return strings.TrimSpace(strings.Join(lines, "\n"))
+}
+
+func capitalize(s string) string {
+	r, size := utf8.DecodeRuneInString(s)
+	if r == utf8.RuneError {
+		return s
+	}
+	return string(unicode.ToUpper(r)) + s[size:]
 }
 
 // aggregateNotes builds the display-ready release-notes markdown for an update
 // that may span several versions. It gathers every applicable release strictly
-// newer than current, newest-first, sanitizes each body (sanitizeReleaseBody),
+// newer than current, newest-first, normalizes each body (displayNotes),
 // and — when more than one version is in range — stitches them under per-version
 // "## <tag>" headings, so a user who skipped intermediate versions sees all of
 // their changelogs, not just the newest hop.
@@ -303,9 +337,9 @@ func aggregateNotes(releases []ghRelease, floor int, current string) string {
 	})
 
 	// Nothing to stitch — one release, or a dev build with no usable lower bound:
-	// just the newest body, sanitized, with no per-version heading.
+	// just the newest body, normalized, with no per-version heading.
 	if len(inRange) == 1 || !semver.IsValid(cur) {
-		return sanitizeReleaseBody(inRange[0].Body)
+		return displayNotes(inRange[0].Body)
 	}
 
 	var b strings.Builder
@@ -313,13 +347,13 @@ func aggregateNotes(releases []ghRelease, floor int, current string) string {
 		if i > 0 {
 			b.WriteString("\n\n")
 		}
-		// "##" nests above GoReleaser's "### <group>" titles (Features / Bug fixes,
-		// configured in .goreleaser.yaml); the frontend maps h2 -> version heading,
-		// h3 -> group heading. Keep these three in sync.
+		// "##" nests above the notes' "### <group>" titles (New / Improved /
+		// Fixed from scripts/release-notes.mjs, or a legacy body's Features / Bug
+		// fixes); the frontend maps h2 -> version heading, h3 -> group label.
 		b.WriteString("## ")
 		b.WriteString(normalizeVersion(r.TagName))
 		b.WriteString("\n\n")
-		b.WriteString(sanitizeReleaseBody(r.Body))
+		b.WriteString(displayNotes(r.Body))
 	}
 	return b.String()
 }

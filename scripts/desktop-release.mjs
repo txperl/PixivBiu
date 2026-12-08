@@ -1,32 +1,25 @@
 #!/usr/bin/env node
 
-import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import {
+  changelogEndMarker,
+  changelogStartMarker,
+  commitsInRange,
+  git,
+  isDesktopScope,
+  renderChangelog,
+  tagHighlights,
+} from "./release-notes.mjs";
+
+export { changelogEndMarker, changelogStartMarker };
 
 const desktopTagPattern =
   /^desktop-v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(alpha|beta)\.(0|[1-9]\d*))?$/;
 const coreTagPattern =
   /^v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
 const repositoryPattern = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
-const conventionalSubjectPattern = /^(\w+)(?:\(([^)]*)\))?(!)?:\s*(.+)$/;
-
-// Markers fence the user-facing changelog inside the GitHub release body so the
-// desktop main process can stitch skipped versions from the Releases API
-// without the downloads table. Mirrored in desktop/src/release-notes.ts.
-export const changelogStartMarker = "<!-- pixivbiu:changelog:start -->";
-export const changelogEndMarker = "<!-- pixivbiu:changelog:end -->";
-
-// Only user-visible change types reach the changelog. Everything else
-// (chore/ci/build/docs/test/style/refactor) is maintenance noise for users.
-// Group headings are h3 so the SPA's release-notes dialog renders them as group
-// labels beneath stitched "## vX" version headings.
-const changelogGroups = [
-  { type: "feat", title: "Features" },
-  { type: "fix", title: "Bug fixes" },
-  { type: "perf", title: "Performance" },
-];
 
 const channelRank = { alpha: 0, beta: 1, stable: 2 };
 
@@ -78,73 +71,6 @@ export function previousDesktopTag(tag, tags) {
   return best?.tag;
 }
 
-// parseCommitSubject reads a Conventional Commit subject. Non-conforming
-// subjects return undefined and are left out of user-facing notes.
-export function parseCommitSubject(subject) {
-  const match = conventionalSubjectPattern.exec(subject.trim());
-  if (!match) return undefined;
-  return { type: match[1].toLowerCase(), scope: match[2] ?? "", breaking: Boolean(match[3]), description: match[4].trim() };
-}
-
-function isDesktopScope(commit) {
-  return commit.scope === "desktop";
-}
-
-function commitLine(commit) {
-  const text = commit.description[0].toUpperCase() + commit.description.slice(1);
-  return commit.breaking ? `- **Breaking:** ${text}` : `- ${text}`;
-}
-
-// renderChangelog turns the selected commits into the user-facing changelog
-// Markdown shared by the in-app updater (via latest*.yml) and the release page.
-export function renderChangelog({ highlights = "", commits = [], coreChange, initial = false }) {
-  const sections = [];
-  const trimmedHighlights = highlights.trim();
-  if (trimmedHighlights) {
-    sections.push(`### Highlights\n\n${trimmedHighlights}`);
-  }
-
-  const seen = new Set();
-  for (const group of changelogGroups) {
-    const lines = [];
-    for (const commit of commits) {
-      if (commit.type !== group.type) continue;
-      const line = commitLine(commit);
-      if (seen.has(line)) continue;
-      seen.add(line);
-      lines.push(line);
-    }
-    if (lines.length > 0) {
-      sections.push(`### ${group.title}\n\n${lines.join("\n")}`);
-    }
-  }
-
-  if (sections.length === 0) {
-    sections.push(initial ? "Initial release." : "Maintenance release with internal improvements.");
-  }
-  if (coreChange) {
-    const link = `[\`${coreChange.to}\`](https://github.com/${coreChange.repository}/releases/tag/${encodeURIComponent(coreChange.to)})`;
-    sections.push(
-      coreChange.from
-        ? `Bundled core updated from \`${coreChange.from}\` to ${link}.`
-        : `Bundles core ${link}.`,
-    );
-  }
-  return `${sections.join("\n\n")}\n`;
-}
-
-function git(cwd, args) {
-  return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
-}
-
-function commitsInRange(cwd, range) {
-  const output = git(cwd, ["log", "--reverse", "--no-merges", "--format=%s%x1e", range]);
-  return output
-    .split("\x1e")
-    .map((subject) => parseCommitSubject(subject))
-    .filter(Boolean);
-}
-
 function coreVersionAt(cwd, ref) {
   try {
     return git(cwd, ["show", `${ref}:desktop/.core-version`]).trim();
@@ -153,20 +79,12 @@ function coreVersionAt(cwd, ref) {
   }
 }
 
-// Annotated tag messages become hand-written highlights; lightweight tags
-// (and the tag's signature block) contribute nothing.
-function tagHighlights(cwd, tag) {
-  const ref = `refs/tags/${tag}`;
-  if (git(cwd, ["for-each-ref", "--format=%(objecttype)", ref]).trim() !== "tag") return "";
-  const contents = git(cwd, ["for-each-ref", "--format=%(contents)", ref]);
-  return contents.split(/^-----BEGIN [A-Z ]*SIGNATURE-----$/m)[0].trim();
-}
-
-// generateChangelog builds a desktop release's changelog from local git
-// history. Shell changes are desktop-scoped commits since the previous desktop
-// tag; core changes are the non-desktop commits between the previously and
-// newly pinned core tags — the same scope rule that keeps desktop commits out
-// of the core's own GoReleaser changelog.
+// generateChangelog builds a desktop release's changelog (format and grouping
+// in scripts/release-notes.mjs) from local git history. Shell changes are
+// desktop-scoped commits since the previous desktop tag; core changes are the
+// non-desktop commits between the previously and newly pinned core tags — the
+// same scope rule that keeps desktop commits out of the core's own notes. The
+// pinned core itself is listed under the release page's build information.
 export function generateChangelog({ tag, sourceRepository, cwd = process.cwd() }) {
   parseDesktopTag(tag);
   assertRepository(sourceRepository, "source");
@@ -179,23 +97,15 @@ export function generateChangelog({ tag, sourceRepository, cwd = process.cwd() }
     throw new Error(`invalid bundled core version ${JSON.stringify(newCore)} at ${tag}`);
   }
 
-  if (!previous) {
-    return renderChangelog({
-      highlights,
-      initial: true,
-      coreChange: { to: newCore, repository: sourceRepository },
-    });
-  }
+  if (!previous) return renderChangelog({ highlights, initial: true });
 
   const commits = commitsInRange(cwd, `refs/tags/${previous}..${ref}`).filter(isDesktopScope);
   const oldCore = coreVersionAt(cwd, `refs/tags/${previous}`);
-  let coreChange;
   if (oldCore !== newCore) {
-    coreChange = { from: oldCore, to: newCore, repository: sourceRepository };
     const range = oldCore ? `refs/tags/${oldCore}..refs/tags/${newCore}` : `refs/tags/${newCore}`;
     commits.push(...commitsInRange(cwd, range).filter((commit) => !isDesktopScope(commit)));
   }
-  return renderChangelog({ highlights, commits, coreChange });
+  return renderChangelog({ highlights, commits });
 }
 
 export function artifactNames(version) {

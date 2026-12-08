@@ -3,8 +3,7 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useMessages } from "@/i18n";
-import { setColorModePreference, useColorMode } from "@/lib/theme/color-mode";
-import { withThemeReveal } from "@/lib/theme/theme-transition";
+import { toggleColorMode, useColorModeTarget } from "@/lib/theme/theme-transition";
 import { cn } from "@/lib/utils";
 
 // Overshooting ease gives the glyph swap a little bounce; static under
@@ -18,7 +17,7 @@ const ICON_MOTION =
 // opposite of the current mode explicitly.
 export function ColorModeToggle() {
     const m = useMessages();
-    const dark = useColorMode().mode === "dark";
+    const dark = useColorModeTarget() === "dark";
     const label = m.theme_dark_mode();
     return (
         <Tooltip>
@@ -31,17 +30,13 @@ export function ColorModeToggle() {
                         aria-label={label}
                         aria-pressed={dark}
                         className="rounded-full text-muted-foreground transition-colors duration-300 hover:text-foreground aria-pressed:bg-secondary aria-pressed:text-secondary-foreground"
-                        onClick={(event) => {
-                            const box = event.currentTarget.getBoundingClientRect();
-                            withThemeReveal(() => setColorModePreference(dark ? "light" : "dark"), {
-                                x: box.left + box.width / 2,
-                                y: box.top + box.height / 2,
-                            });
-                        }}
+                        onClick={(event) => toggleColorMode(event.currentTarget)}
                     >
                         {/* Both glyphs stay mounted and swap with a springy
-                            spin + scale, so the icon morphs instead of cutting. */}
-                        <span className="relative size-5">
+                            spin + scale, so the icon morphs instead of cutting.
+                            data-theme-motion keeps this transition alive while
+                            the theme switch turns all others off. */}
+                        <span data-theme-motion className="relative size-5">
                             <HugeiconsIcon
                                 icon={Sun03Icon}
                                 strokeWidth={1.8}

@@ -88,6 +88,8 @@ test("GoReleaser receives the triggering tag explicitly", () => {
   const workflow = readFileSync(new URL("../.github/workflows/release.yml", import.meta.url), "utf8");
   const publishingStep = workflow.split("      - uses: goreleaser/goreleaser-action@")[1].split("\n      - name:")[0];
   assert.match(publishingStep, /GORELEASER_CURRENT_TAG: \$\{\{ github\.ref_name \}\}/);
+  assert.match(publishingStep, /args: release --clean --release-notes .+\/release-notes\.md/);
+  assert.match(workflow, /node scripts\/release-notes\.mjs core "\$RELEASE_TAG" "\$\{GORELEASER_PREVIOUS_TAG:-\}"/);
   assert.match(workflow, /bash scripts\/previous-core-tag\.sh "\$RELEASE_TAG"/);
 });
 

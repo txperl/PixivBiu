@@ -25,16 +25,19 @@ export async function restoreDesktopPreferences(): Promise<void> {
     }
 }
 
-export function writePreference(key: string, value: string): void {
+// writePreference stores a UI preference. The returned promise settles once
+// the desktop shell has it (immediately in browsers) and never rejects, so
+// callers may ignore it; the theme reveal waits on it because the shell moves
+// the native window material when the theme preference lands (theme.ts).
+export function writePreference(key: string, value: string): Promise<void> {
     try {
         window.localStorage.setItem(key, value);
     } catch {
         // Browser privacy policy or quota can make localStorage unavailable.
     }
     const bridge = window.pixivbiu;
-    if (bridge) {
-        void bridge.preferences.write(key, value).catch(() => {
-            console.warn("Could not save desktop UI preference");
-        });
-    }
+    if (!bridge) return Promise.resolve();
+    return bridge.preferences.write(key, value).catch(() => {
+        console.warn("Could not save desktop UI preference");
+    });
 }

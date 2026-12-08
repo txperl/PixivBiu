@@ -1,30 +1,46 @@
-import type { ReactNode } from "react";
+import { Children, type ReactNode } from "react";
 import Markdown, { type Components } from "react-markdown";
 import rehypeRaw from "rehype-raw";
 import rehypeSanitize from "rehype-sanitize";
 import remarkGfm from "remark-gfm";
+import { useMessages } from "@/i18n";
+import { noteGroup } from "./release-notes";
 
-// Core and desktop notes are Markdown (desktop embeds its changelog in
-// latest*.yml); desktop releases published before that fell back to the GitHub
+// Core and desktop notes are Markdown in the format of scripts/release-notes.mjs;
+// desktop releases published before embedded notes fell back to the GitHub
 // feed's HTML. Parse raw HTML before sanitizing it, then render through the
-// same components.
-// The project ships no @tailwindcss/typography plugin, so each element is mapped
-// here to a compact, muted scale.
+// same components. The project ships no @tailwindcss/typography plugin, so each
+// element is mapped here.
 //
-// Two heading tiers: when an update spans several versions the backend stitches
-// each release under a "## <tag>" version heading (h1/h2), with the changelog's
-// own "### Features"/"### Bug fixes" group labels nested below (h3/h4). The
-// version heading is bolder and divider-separated so each version reads as its
-// own block; a single-version update has no version heading, only group labels.
+// Two heading tiers: "## vX" (h1/h2) starts a version section — every section,
+// a single-version update included (see withVersionHeading) — and "### New /
+// Improved / Fixed" (h3/h4) labels a group, localized here. The content itself
+// reads at full contrast; only structure is muted.
 const VersionHeading = ({ children }: { children?: ReactNode }) => (
-    <p className="mt-5 mb-2 border-border/60 border-t pt-4 font-semibold text-foreground text-sm first:mt-0 first:border-t-0 first:pt-0">
+    <p className="mt-6 mb-2 border-border/60 border-t pt-5 font-medium font-mono text-foreground text-sm first:mt-0 first:border-t-0 first:pt-0">
         {children}
     </p>
 );
 
-const GroupHeading = ({ children }: { children?: ReactNode }) => (
-    <p className="mt-3 mb-1.5 font-semibold text-foreground text-xs uppercase tracking-wide first:mt-0">{children}</p>
-);
+function GroupHeading({ children }: { children?: ReactNode }) {
+    const m = useMessages();
+    const text = Children.toArray(children)
+        .filter((child) => typeof child === "string")
+        .join("");
+    const group = noteGroup(text);
+    // A legacy "Highlights" title is redundant: the lead paragraph says so by position.
+    if (group === "highlights") return null;
+    const labels = {
+        new: m.settings_about_notes_new(),
+        improved: m.settings_about_notes_improved(),
+        fixed: m.settings_about_notes_fixed(),
+    };
+    return (
+        <p className="mt-4 mb-1 font-medium text-muted-foreground text-xs first:mt-0">
+            {group ? labels[group] : children}
+        </p>
+    );
+}
 
 // Hoisted so the plugin list keeps a stable identity across renders.
 const releaseNotesPlugins = [remarkGfm];
@@ -35,10 +51,12 @@ const releaseNotesComponents: Components = {
     h2: VersionHeading,
     h3: GroupHeading,
     h4: GroupHeading,
-    p: ({ children }) => <p className="my-1 leading-relaxed">{children}</p>,
-    ul: ({ children }) => <ul className="my-1 list-disc space-y-1 pl-4">{children}</ul>,
-    ol: ({ children }) => <ol className="my-1 list-decimal space-y-1 pl-4">{children}</ol>,
-    li: ({ children }) => <li className="leading-relaxed">{children}</li>,
+    p: ({ children }) => <p className="my-2 leading-6">{children}</p>,
+    ul: ({ children }) => <ul className="my-1 list-disc space-y-1 pl-4 marker:text-muted-foreground/50">{children}</ul>,
+    ol: ({ children }) => (
+        <ol className="my-1 list-decimal space-y-1 pl-4 marker:text-muted-foreground/50">{children}</ol>
+    ),
+    li: ({ children }) => <li className="pl-0.5 leading-6">{children}</li>,
     a: ({ href, children }) => (
         <a href={href} target="_blank" rel="noreferrer" className="text-primary underline underline-offset-2">
             {children}
@@ -61,12 +79,14 @@ const releaseNotesComponents: Components = {
 // large share of the bundle and only this dialog uses it.
 export default function ReleaseNotesMarkdown({ notes }: { notes: string }) {
     return (
-        <Markdown
-            remarkPlugins={releaseNotesPlugins}
-            rehypePlugins={releaseNotesHtmlPlugins}
-            components={releaseNotesComponents}
-        >
-            {notes}
-        </Markdown>
+        <div className="text-foreground/90">
+            <Markdown
+                remarkPlugins={releaseNotesPlugins}
+                rehypePlugins={releaseNotesHtmlPlugins}
+                components={releaseNotesComponents}
+            >
+                {notes}
+            </Markdown>
+        </div>
     );
 }
