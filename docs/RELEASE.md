@@ -51,7 +51,7 @@ Windows stays unsigned when `WIN_AZURE_ENDPOINT` is unset; setting it enables si
 
 ## Cut a release
 
-1. **Prepare:** commit the intended changes and confirm [development verification](DEVELOPMENT.md#verification) and CI pass for that commit. Check the working tree with `git status --short`. For packaging changes, also run a [local rehearsal](RELEASE_REFERENCE.md#local-rehearsal); for update changes, the [two-stage renderer and real-install matrix](../desktop/README.md#desktop-updates) across two successive releases.
+1. **Prepare:** commit the intended changes and confirm [development verification](DEVELOPMENT.md#verification) and CI pass for that commit. Check the working tree with `git status --short`. For packaging changes, also run a [local rehearsal](RELEASE_REFERENCE.md#local-rehearsal); for release-workflow or update changes, the [release and update E2E](RELEASE_REFERENCE.md#release-and-update-e2e) and the [two-stage renderer and real-install matrix](../desktop/README.md#desktop-updates).
 2. **Choose a tag:** stable `v3.2.0`, beta `v3.3.0-beta.1`, or alpha `v3.3.0-alpha.1`. Use strict semver with dot-separated counters; `-rc.N`, `-beta1`, `-dev`, and legacy `v2.6.4a` suffixes are refused because the desktop updater cannot select them. See [channels](RELEASE_REFERENCE.md#channels).
 3. **Write the highlights (optional):** the changelog is generated from Conventional Commit subjects since the previous release (see [changelogs](RELEASE_REFERENCE.md#changelogs)). To lead it with hand-written paragraphs, use an annotated tag: `git tag -a v3.2.0 -m "…"`.
 4. **Publish from the tested commit:**

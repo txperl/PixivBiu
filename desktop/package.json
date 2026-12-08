@@ -35,6 +35,7 @@
         "test:native-core": "npm run build && electron ../scripts/desktop-core-smoke.cjs",
         "test:native-chrome": "npm run build && electron ../scripts/desktop-chrome-smoke.cjs",
         "test:install:mac": "node ../scripts/desktop-mac-install-e2e.cjs",
+        "test:release:mac": "node ../scripts/release-update-e2e.mjs",
         "test:native-updates": "npm run build && electron ../scripts/desktop-update-smoke.cjs",
         "test:native": "npm run build && electron ../scripts/desktop-session-smoke.cjs",
         "typecheck": "tsc -p tsconfig.json --noEmit"

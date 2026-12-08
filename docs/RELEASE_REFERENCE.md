@@ -170,6 +170,18 @@ MINISIGN_SECRET_KEY_FILE="$test_key_dir/test.key" goreleaser release --snapshot 
 minisign -Vm dist/checksums.txt -p "$test_key_dir/test.pub"
 ```
 
-A snapshot is a build rehearsal, not a feed/apply test. Test publication and installation in an isolated fork with its own keys and matching compiled update source, using a disposable older release-versioned binary and temporary runtime state. Authenticate it and use the update UI, which supplies the apply header. Do not publish throwaway test tags into the official consumer feed.
+A snapshot is a build rehearsal, not a feed/apply test. The release E2E below tests publication and every update path locally.
+
+### Release and update E2E
+
+On an Apple silicon Mac with Node, Bun, Go, GoReleaser v2, minisign, OpenSSL and the Xcode Command Line Tools, install the desktop dependencies (`npm ci` in `desktop`), fetch tags, then run from the repository root:
+
+```bash
+npm run test:release:mac --prefix desktop
+```
+
+It snapshots the working tree into a throwaway clone and cuts the next minor release after the newest stable tag, then its patch release, with the Release workflow's own step scripts, real GoReleaser and real electron-builder, publishing into a loopback GitHub that serves the main and legacy desktop feeds. Against those releases it installs and restarts for real: a CLI built from the newest stable tag self-updates twice and ignores a newer beta on the stable channel; a Desktop built from `desktop-v1.0.6` updates through the bridged legacy feed, then from this repository; About shows one version. Each step checks the published asset set and body, the bridge's byte-for-byte mirror, which feed every request went to, the installed binaries and bundles, and that settings and the session survive.
+
+The run takes a few minutes with warm caches and uses an isolated app name, bundle ID, data directory, temporary minisign key and self-signed signing identity, all removed afterwards. Reports, including the rendered release bodies and the request log, stay in `desktop/out/release-e2e/<run>/reports/`. It does not cover the github.com upload itself, Developer ID signing, notarization, or Windows and Linux installs, whose assets it fakes. For those, rehearse in an isolated fork with its own keys and matching compiled update source; do not publish throwaway test tags into the official consumer feed.
 
 For desktop, see [local packaging](../desktop/README.md#package). `make desktop-dev` / `make desktop-dist` build the core from the working tree; staging a snapshot's archives with `stage-core.sh` reproduces CI.
