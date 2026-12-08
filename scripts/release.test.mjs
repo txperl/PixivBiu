@@ -24,12 +24,10 @@ function fixture(tag = "v3.2.0") {
   return { tag, repository: "txperl/PixivBiu", assets: expectedAssets(version), metadata, changelog };
 }
 
-test("release titles cover stable, alpha, and beta channels", () => {
-  assert.equal(parseReleaseTag("v3.2.0").title, "PixivBiu v3.2.0");
-  assert.equal(parseReleaseTag("v3.2.0-alpha.3").title, "PixivBiu v3.2.0-alpha.3 (Alpha)");
-  assert.equal(parseReleaseTag("v3.2.0-beta.2").title, "PixivBiu v3.2.0-beta.2 (Beta)");
-  assert.equal(parseReleaseTag("v3.2.0-beta.2").prerelease, true);
-  assert.equal(parseReleaseTag("v3.2.0").prerelease, false);
+test("release tags map to a version and channel", () => {
+  assert.deepEqual(parseReleaseTag("v3.2.0"), { tag: "v3.2.0", version: "3.2.0", channel: "stable", prerelease: false });
+  assert.deepEqual(parseReleaseTag("v3.2.0-alpha.3"), { tag: "v3.2.0-alpha.3", version: "3.2.0-alpha.3", channel: "alpha", prerelease: true });
+  assert.deepEqual(parseReleaseTag("v3.2.0-beta.2"), { tag: "v3.2.0-beta.2", version: "3.2.0-beta.2", channel: "beta", prerelease: true });
 });
 
 test("release tags reject retired and malformed shapes", () => {
@@ -112,17 +110,23 @@ test("shipped icons are the packaged Figma exports", () => {
   assert.deepEqual(largest, read(`${source}/ico-256.png`));
 });
 
-test("the release body leads with the changelog, then one download row per platform", () => {
+test("the release body leads with the changelog, then a platform by product download table", () => {
   const body = renderReleaseBody(parseReleaseTag("v3.2.0-beta.1"), "txperl/PixivBiu", changelog);
   assert.ok(body.startsWith(`${changelogStartMarker}\n\n### New\n\n- Add a thing\n\n${changelogEndMarker}\n`));
   assert.ok(body.indexOf(changelogEndMarker) < body.indexOf("## Download"));
 
+  assert.ok(body.includes("| Platform | Desktop | Core |\n| --- | --- | --- |\n"));
   const rows = body.split("\n").filter((line) => line.startsWith("| ") && !line.startsWith("| Platform") && !line.startsWith("| ---"));
-  assert.deepEqual(rows.map((row) => row.split(" | ")[0].slice(2)), ["macOS", "Windows", "Linux", "Docker"]);
-  assert.equal(rows[0].split("<br>").length, 4);
-  assert.equal(rows[1].split("<br>").length, 3);
-  assert.equal(rows[2].split("<br>").length, 5);
-  assert.ok(rows[3].includes("`docker pull ghcr.io/txperl/pixivbiu:3.2.0-beta.1`"));
+  const cells = rows.map((row) => row.split("|").slice(1, -1).map((cell) => cell.trim()));
+  assert.deepEqual(cells.map(([platform]) => platform), ["macOS", "Windows", "Linux", "Docker"]);
+  const count = (cell) => (cell === "" ? 0 : cell.split("<br>").length);
+  assert.deepEqual(cells.map(([, desktop, core]) => [count(desktop), count(core)]), [[2, 2], [1, 2], [3, 2], [0, 1]]);
+  for (const [, desktop, core] of cells.slice(0, 3)) {
+    assert.ok(desktop.includes("PixivBiu-Desktop-") && !desktop.includes("PixivBiu_"), "desktop column holds desktop files only");
+    assert.ok(core.includes("PixivBiu_") && !core.includes("PixivBiu-Desktop-"), "core column holds core archives only");
+  }
+  assert.equal(cells[3][2], "`docker pull ghcr.io/txperl/pixivbiu:3.2.0-beta.1`");
+  assert.ok(body.trimEnd().endsWith("in a browser."), "one line under the table says what each product is");
 
   // Every badge links to an exact asset of this tag, in the source repository.
   const links = [...body.matchAll(/\]\((https:\/\/github\.com\/[^)]+)\)/g)].map((match) => match[1]);

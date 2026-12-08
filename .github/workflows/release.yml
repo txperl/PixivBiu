@@ -347,16 +347,15 @@ jobs:
 
           node scripts/release.mjs verify "$tag" "$repo" \
             "$work/assets.json" "$work/metadata" "$RUNNER_TEMP/changelog/changelog.md" "$work/body.md"
-          title="$(node scripts/release.mjs title "$tag")"
 
           # A prerelease (v3.2.0-beta.1) must not become the repo's "latest":
           # /releases/latest and stable-channel updaters stay on the last stable,
           # while beta/alpha updaters still see the prerelease.
           if [[ "$tag" == *-* ]]; then
-            gh release edit "$tag" --repo "$repo" --title "$title" --notes-file "$work/body.md" \
+            gh release edit "$tag" --repo "$repo" --title "$tag" --notes-file "$work/body.md" \
               --draft=false --prerelease
           else
-            gh release edit "$tag" --repo "$repo" --title "$title" --notes-file "$work/body.md" \
+            gh release edit "$tag" --repo "$repo" --title "$tag" --notes-file "$work/body.md" \
               --draft=false --prerelease=false --latest
           fi
 
@@ -406,8 +405,6 @@ jobs:
           fi
 
           GH_TOKEN="$SOURCE_TOKEN" gh release view "$tag" --repo "$GITHUB_REPOSITORY" \
-            --json name --jq '.name' > "$work/title"
-          GH_TOKEN="$SOURCE_TOKEN" gh release view "$tag" --repo "$GITHUB_REPOSITORY" \
             --json body --jq '.body' > "$work/body.md"
           GH_TOKEN="$SOURCE_TOKEN" gh release download "$tag" --repo "$GITHUB_REPOSITORY" \
             --pattern 'PixivBiu-Desktop-*' --pattern 'latest*.yml' --dir "$work/assets"
@@ -416,4 +413,4 @@ jobs:
           flags=(--draft=false --prerelease=false --latest)
           [[ "$tag" != *-* ]] || flags=(--draft=false --prerelease)
           GH_TOKEN="$LEGACY_TOKEN" gh release edit "$tag" --repo "$LEGACY_REPO" \
-            --title "$(cat "$work/title")" --notes-file "$work/body.md" "${flags[@]}"
+            --title "$tag" --notes-file "$work/body.md" "${flags[@]}"

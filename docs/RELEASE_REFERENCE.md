@@ -4,7 +4,7 @@ Use the [release checklist](RELEASE.md) for first-time configuration, publishing
 
 ## Artifacts
 
-Every release holds the core archives and the desktop files of one version side by side. The release page's download table, rendered by [release.mjs](../scripts/release.mjs) from the verified asset names, is what people read; GitHub folds the full asset list, which mostly serves the updaters. The two name families never collide: the core updater only matches `PixivBiu_` archives, electron-updater only reads `latest*.yml`.
+Every release holds the core archives and the desktop files of one version side by side. The release page's download table, rendered by [release.mjs](../scripts/release.mjs) from the verified asset names with one column per product and a line saying what each is, is what people read; GitHub folds the full asset list, which mostly serves the updaters. The two name families never collide: the core updater only matches `PixivBiu_` archives, electron-updater only reads `latest*.yml`.
 
 ### Core artifacts
 
@@ -38,7 +38,7 @@ PixivBiu-Desktop-<ver>-linux-{x86_64.AppImage,amd64.deb,x86_64.rpm}
 latest-mac.yml | latest.yml | latest-linux.yml
 ```
 
-Standalone `.blockmap` sidecars accompany the macOS and Windows update artifacts. There are no versionless installer aliases. Stable titles are `PixivBiu vX.Y.Z`; prereleases append `(Alpha)` or `(Beta)`.
+Standalone `.blockmap` sidecars accompany the macOS and Windows update artifacts. There are no versionless installer aliases. Each release is titled by its tag; GitHub marks prereleases.
 
 Package size JSON/Markdown reports are Actions artifacts, not release assets or updater inputs. Each platform must pass the [package content checks](../desktop/README.md#package-footprint-and-verification) before the draft can become public. The package audit also requires the core's `pixivbiu-desktop/1` lifecycle marker; the marker is a compatibility check, not signature verification. Reports distinguish compressed artifact bytes from expanded app bytes and identify the Electron version and the staged core hash. Compare like-for-like targets and signing settings, and keep the macOS update ZIPs even when optimizing first-download DMGs.
 
@@ -148,7 +148,7 @@ Keep this selection aligned with the core updater's maturity rules.
 
 ## Legacy desktop feed
 
-Desktop releases before v3.2.0 (`desktop-v1.0.x`, shown in the app as 1.0.x) were published to the separate [PixivBiu-Desktop](https://github.com/txperl/PixivBiu-Desktop) repository, and those installs keep reading their update feed there. While the repository variable `LEGACY_DESKTOP_REPO` is set (to `txperl/PixivBiu-Desktop`, with the `DESKTOP_RELEASES_TOKEN` fine-grained PAT holding **Contents: Read & Write** on it), the Release workflow's bridge job mirrors each published release's desktop files, `latest*.yml`, title, and body into that repository under the same tag. The jump from 1.0.x to 3.x is a normal semver upgrade. The app it installs reads this repository's feed, so each install crosses over after one update.
+Desktop releases before v3.2.0 (`desktop-v1.0.x`, shown in the app as 1.0.x) were published to the separate [PixivBiu-Desktop](https://github.com/txperl/PixivBiu-Desktop) repository, and those installs keep reading their update feed there. While the repository variable `LEGACY_DESKTOP_REPO` is set (to `txperl/PixivBiu-Desktop`, with the `DESKTOP_RELEASES_TOKEN` fine-grained PAT holding **Contents: Read & Write** on it), the Release workflow's bridge job mirrors each published release's desktop files, `latest*.yml`, and body into that repository under the same tag. The jump from 1.0.x to 3.x is a normal semver upgrade. The app it installs reads this repository's feed, so each install crosses over after one update.
 
 Keep the bridge on until the old versions have aged out, then unset the variable, delete the bridge job and the PAT, and archive PixivBiu-Desktop with a README pointing here. A bridge failure never affects the main release; rerun the job, which skips a tag already live in the legacy repository.
 

@@ -2,8 +2,8 @@
 
 // The release page of one PixivBiu version (.github/workflows/release.yml):
 // one vX.Y.Z tag publishes the core archives, the desktop installers, and their
-// update metadata together. This script names the release, verifies the draft
-// holds exactly the expected assets, and renders its body: the fenced changelog
+// update metadata together, titled by the tag alone. This script verifies the
+// draft holds exactly the expected assets and renders its body: the fenced changelog
 // (scripts/release-notes.mjs) followed by a download table built from the same
 // asset names it verified.
 
@@ -22,10 +22,8 @@ export function parseReleaseTag(tag) {
       `invalid release tag ${JSON.stringify(tag)}; expected vX.Y.Z, vX.Y.Z-alpha.N, or vX.Y.Z-beta.N`,
     );
   }
-  const version = tag.slice(1);
   const channel = match[4] ?? "stable";
-  const label = channel === "stable" ? "" : ` (${channel[0].toUpperCase()}${channel.slice(1)})`;
-  return { tag, version, channel, prerelease: channel !== "stable", title: `PixivBiu v${version}${label}` };
+  return { tag, version: tag.slice(1), channel, prerelease: channel !== "stable" };
 }
 
 // artifactNames mirrors the artifact templates in desktop/electron-builder.yml
@@ -52,42 +50,50 @@ export function artifactNames(version) {
   };
 }
 
-// The download table: one row per platform, one badge per file. A badge reads
-// as format + architecture, so the table needs no captions.
+// The download table: one row per platform, one column per product, one badge
+// per file. A badge reads as format + architecture; the columns say which
+// product a file belongs to, and one line under the table says what each is.
 const downloadRows = [
   {
     platform: "macOS",
     color: "000000",
     logo: "apple",
-    files: [
+    desktop: [
       ["DMG", "Apple Silicon", "macArmDmg"],
       ["DMG", "Intel", "macX64Dmg"],
-      ["Core", "Apple Silicon", "coreMacArm"],
-      ["Core", "Intel", "coreMacX64"],
+    ],
+    core: [
+      ["tar.gz", "Apple Silicon", "coreMacArm"],
+      ["tar.gz", "Intel", "coreMacX64"],
     ],
   },
   {
     platform: "Windows",
     color: "0078d4",
-    files: [
-      ["Setup", "x64", "windowsSetup"],
-      ["Core", "x64", "coreWindowsX64"],
-      ["Core", "ARM64", "coreWindowsArm"],
+    desktop: [["Setup", "x64", "windowsSetup"]],
+    core: [
+      ["zip", "x64", "coreWindowsX64"],
+      ["zip", "ARM64", "coreWindowsArm"],
     ],
   },
   {
     platform: "Linux",
     color: "e95420",
     logo: "linux",
-    files: [
+    desktop: [
       ["AppImage", "x64", "linuxAppImage"],
       ["Deb", "x64", "linuxDeb", "debian"],
       ["Rpm", "x64", "linuxRpm", "redhat"],
-      ["Core", "x64", "coreLinuxX64"],
-      ["Core", "ARM64", "coreLinuxArm"],
+    ],
+    core: [
+      ["tar.gz", "x64", "coreLinuxX64"],
+      ["tar.gz", "ARM64", "coreLinuxArm"],
     ],
   },
 ];
+
+const productNote =
+  "**Desktop** installs and opens like any app. **Core** is one portable program for servers or lightweight setups: run it, then open `http://127.0.0.1:4001` in a browser.";
 
 function assertRepository(repository) {
   if (!repositoryPattern.test(repository)) {
@@ -111,11 +117,10 @@ export function renderReleaseBody(info, repository, changelog) {
   const names = artifactNames(info.version);
   const download = (name) =>
     `https://github.com/${repository}/releases/download/${encodeURIComponent(info.tag)}/${encodeURIComponent(name)}`;
-  const rows = downloadRows.map(({ platform, color, logo, files }) => {
-    const badges = files.map(([label, message, key, fileLogo]) =>
-      badge(label, message, color, fileLogo ?? logo, download(names[key])),
-    );
-    return `| ${platform} | ${badges.join("<br>")} |`;
+  const rows = downloadRows.map(({ platform, color, logo, desktop, core }) => {
+    const cell = (files) =>
+      files.map(([label, message, key, fileLogo]) => badge(label, message, color, fileLogo ?? logo, download(names[key]))).join("<br>");
+    return `| ${platform} | ${cell(desktop)} | ${cell(core)} |`;
   });
   const image = `ghcr.io/${repository.split("/")[0].toLowerCase()}/pixivbiu:${info.version}`;
 
@@ -123,10 +128,12 @@ export function renderReleaseBody(info, repository, changelog) {
     fenceChangelog(changelog),
     "## Download",
     "",
-    "| Platform | Download |",
-    "| --- | --- |",
+    "| Platform | Desktop | Core |",
+    "| --- | --- | --- |",
     ...rows,
-    `| Docker | \`docker pull ${image}\` |`,
+    `| Docker | | \`docker pull ${image}\` |`,
+    "",
+    productNote,
     "",
   ].join("\n");
 }
@@ -214,7 +221,6 @@ export function verifyRelease({ tag, repository, assets, metadata, changelog }) 
 function usage() {
   return [
     "usage:",
-    "  node scripts/release.mjs title <tag>",
     "  node scripts/release.mjs body <tag> <repo> <changelog> <body-output>",
     "  node scripts/release.mjs verify <tag> <repo> <assets-json> <metadata-dir> <changelog> <body-output>",
   ].join("\n");
@@ -222,10 +228,6 @@ function usage() {
 
 function main(argv) {
   const [command, ...args] = argv;
-  if (command === "title" && args.length === 1) {
-    process.stdout.write(`${parseReleaseTag(args[0]).title}\n`);
-    return;
-  }
   if (command === "body" && args.length === 4) {
     const [tag, repository, changelogPath, bodyPath] = args;
     fs.writeFileSync(bodyPath, renderReleaseBody(parseReleaseTag(tag), repository, fs.readFileSync(changelogPath, "utf8")));
@@ -239,7 +241,7 @@ function main(argv) {
     );
     const result = verifyRelease({ tag, repository, assets, metadata, changelog: fs.readFileSync(changelogPath, "utf8") });
     fs.writeFileSync(bodyPath, result.body, "utf8");
-    process.stdout.write(`verified ${assets.length} assets for ${result.info.title}\n`);
+    process.stdout.write(`verified ${assets.length} assets for ${tag}\n`);
     return;
   }
   throw new Error(usage());
