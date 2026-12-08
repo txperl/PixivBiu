@@ -15,7 +15,6 @@ import {
     isTrustedCoreURL,
     isTrustedIPCEvent,
 } from "./security";
-import { initUpdater } from "./updater";
 import { THEME_PREFERENCE_KEY, themeSourceFromPreference } from "./theme";
 import { applyWindowTheme, chromeArgs, chromeOptions, trackWindowChrome, type WindowChromeState } from "./window-chrome";
 import { PreferenceStore } from "./preferences";
@@ -204,6 +203,15 @@ function createMainWindow(): void {
     else loadMainURL(core?.port != null ? CORE_BASE_URL : startingPage());
 }
 
+// Spawn the core now instead of after app.whenReady(): it needs only child
+// processes, sockets and app paths, all usable before Electron is ready, so
+// its startup overlaps Electron's. Before a window exists, showCoreState
+// ignores transitions; createMainWindow reads the current state.
+if (gotInstanceLock) {
+    core = createCore(showCoreState);
+    void core.start();
+}
+
 if (gotInstanceLock) {
     app.on("second-instance", () => {
         if (quitting) return;
@@ -218,7 +226,6 @@ if (gotInstanceLock) {
     app.whenReady().then(async () => {
         if (quitting) return;
         installMenu();
-        core = createCore(showCoreState);
         installCoreProtocol(mainSession(), () => core?.port ?? null);
         const preferences = new PreferenceStore(path.join(app.getPath("userData"), "ui-preferences.json"));
         // Follow the SPA's appearance preference natively (theme.ts), before
@@ -273,11 +280,15 @@ if (gotInstanceLock) {
             return captureOAuthCode(loginUrl, mainWindow ?? undefined);
         });
 
+        createMainWindow();
+        // Loaded here rather than imported at the top: electron-updater and its
+        // dependencies take ~100 ms to load, which used to delay spawning the core
+        // and showing the window. Still synchronous with window creation, so its
+        // IPC handlers exist before the renderer can send anything.
+        const { initUpdater } = require("./updater") as typeof import("./updater");
         const updateLifecycle = initUpdater(() => mainWindow, prepareQuit, resumeAfterFailedUpdate);
         cancelUpdateQuit = updateLifecycle?.cancelQuit;
         beginUpdateQuit = updateLifecycle?.beginQuit;
-        createMainWindow();
-        void core.start();
 
         app.on("activate", () => {
             if (BrowserWindow.getAllWindows().length === 0) {

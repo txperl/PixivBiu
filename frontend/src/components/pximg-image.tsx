@@ -14,6 +14,10 @@ type PximgImageProps = {
     // className sizes the wrapper; fit controls the image inside it.
     fit?: "cover" | "contain";
     loading?: "lazy" | "eager";
+    // Network priority hint. Grid thumbnails pass "low" so that, while a page of them
+    // queues for the browser's few connections to the core, the viewer image and API
+    // calls go first.
+    fetchPriority?: "high" | "low" | "auto";
     reveal?: "fade" | "instant";
     onLoad?: (img: HTMLImageElement) => void;
     onReady?: (img: HTMLImageElement) => void;
@@ -27,6 +31,7 @@ function ImageContent({
     className,
     fit = "cover",
     loading = "lazy",
+    fetchPriority = "auto",
     reveal = "fade",
     onLoad,
     onReady,
@@ -83,6 +88,7 @@ function ImageContent({
                     src={src}
                     alt={alt}
                     loading={loading}
+                    fetchPriority={fetchPriority}
                     decoding="async"
                     referrerPolicy="no-referrer"
                     className={cn(

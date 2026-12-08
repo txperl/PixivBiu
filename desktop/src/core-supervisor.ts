@@ -1,7 +1,6 @@
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import net from "node:net";
 import path from "node:path";
-import { setTimeout as delay } from "node:timers/promises";
 import { CoreDiagnostics } from "./core-diagnostics";
 
 // Mirrored by cmd/server/desktop.go. Only a managed child may request respawn.
@@ -18,6 +17,8 @@ type Attempt = {
     listening: boolean;
     result?: Exit;
     exited: Promise<Exit>;
+    // Ends ready()'s current poll wait early once the ready line arrives.
+    wake?: () => void;
 };
 type Options = {
     binary: string;
@@ -125,6 +126,7 @@ export class CoreSupervisor {
                         firstLine = false;
                     } else if (attempt.handshake && line === `${DESKTOP_PROTOCOL_MARKER} ready`) {
                         attempt.listening = true;
+                        attempt.wake?.();
                     }
                     line = "";
                 }
@@ -151,9 +153,28 @@ export class CoreSupervisor {
                     if (ok && !attempt.result && !this.quitting) return;
                 } catch { /* Not ready yet. */ }
             }
-            await delay(100, undefined, { signal: this.cancel.signal }).catch(() => {});
+            await this.pollWait(attempt);
         }
         throw new Error("core not ready");
+    }
+
+    // Waits up to 100 ms between readiness checks. The core prints its ready
+    // line after binding the socket, so that line ends the wait at once
+    // instead of leaving up to a full tick idle before the health check.
+    private pollWait(attempt: Attempt): Promise<void> {
+        const signal = this.cancel.signal;
+        if (signal.aborted) return Promise.resolve();
+        return new Promise(resolve => {
+            const done = () => {
+                clearTimeout(timer);
+                signal.removeEventListener("abort", done);
+                if (attempt.wake === done) attempt.wake = undefined;
+                resolve();
+            };
+            const timer = setTimeout(done, 100);
+            signal.addEventListener("abort", done, { once: true });
+            attempt.wake = done;
+        });
     }
 
     private async launch(): Promise<void> {

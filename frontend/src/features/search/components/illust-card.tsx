@@ -112,6 +112,7 @@ function IllustCard({
                 <PximgImage
                     src={illust.image_urls.square_medium}
                     alt={illust.title}
+                    fetchPriority="low"
                     fallback={<IllustPlaceholderArt hue={hue} ratio="1/1" rounded={12} />}
                     className="aspect-square w-full rounded-xl object-cover"
                 />

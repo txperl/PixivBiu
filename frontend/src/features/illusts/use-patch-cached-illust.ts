@@ -9,16 +9,16 @@ function isIllust(v: Record<string, unknown>): boolean {
     return "id" in v && "is_bookmarked" in v && "total_bookmarks" in v;
 }
 
-// Walk an arbitrary cached value and return a copy with every Illust whose id
-// matches `id` run through `apply`. Structural sharing: a container is cloned only
+// Walk an arbitrary cached value and return a copy with every Illust that `match`
+// accepts run through `apply`. Structural sharing: a container is cloned only
 // once one of its descendants actually changes — unchanged subtrees keep their
 // identity (so unrelated cards don't re-render) and cost no allocation. Recursion
 // stops at Illust boundaries (illusts don't nest illusts), bounding the walk.
-function patchIllusts(value: unknown, id: number, apply: (illust: Illust) => Illust): unknown {
+function patchIllusts(value: unknown, match: (illust: Illust) => boolean, apply: (illust: Illust) => Illust): unknown {
     if (Array.isArray(value)) {
         let next: unknown[] | null = null;
         for (let i = 0; i < value.length; i++) {
-            const updated = patchIllusts(value[i], id, apply);
+            const updated = patchIllusts(value[i], match, apply);
             if (updated === value[i]) continue;
             if (!next) next = value.slice();
             next[i] = updated;
@@ -28,11 +28,12 @@ function patchIllusts(value: unknown, id: number, apply: (illust: Illust) => Ill
     if (value !== null && typeof value === "object") {
         const obj = value as Record<string, unknown>;
         if (isIllust(obj)) {
-            return obj.id === id ? apply(obj as unknown as Illust) : value;
+            const illust = obj as unknown as Illust;
+            return match(illust) ? apply(illust) : value;
         }
         let next: Record<string, unknown> | null = null;
         for (const key of Object.keys(obj)) {
-            const updated = patchIllusts(obj[key], id, apply);
+            const updated = patchIllusts(obj[key], match, apply);
             if (updated === obj[key]) continue;
             if (!next) next = { ...obj };
             next[key] = updated;
@@ -53,8 +54,29 @@ export function usePatchCachedIllust() {
     return useCallback(
         (illustId: number, patch: Partial<Illust> | ((illust: Illust) => Illust)) => {
             queryClient.setQueriesData({}, (data: unknown) =>
-                patchIllusts(data, illustId, (illust) =>
-                    typeof patch === "function" ? patch(illust) : { ...illust, ...patch },
+                patchIllusts(
+                    data,
+                    (illust) => illust.id === illustId,
+                    (illust) => (typeof patch === "function" ? patch(illust) : { ...illust, ...patch }),
+                ),
+            );
+        },
+        [queryClient],
+    );
+}
+
+// Write-through patch of an author's follow state on every cached illust by them,
+// so feeds that skip list invalidation (the home infinite feeds) don't reopen the
+// viewer with a stale Follow button.
+export function usePatchCachedAuthorFollow() {
+    const queryClient = useQueryClient();
+    return useCallback(
+        (userId: number, isFollowed: boolean) => {
+            queryClient.setQueriesData({}, (data: unknown) =>
+                patchIllusts(
+                    data,
+                    (illust) => illust.user.id === userId && illust.user.is_followed !== isFollowed,
+                    (illust) => ({ ...illust, user: { ...illust.user, is_followed: isFollowed } }),
                 ),
             );
         },

@@ -21,6 +21,8 @@ app.on("window-all-closed", () => {});
 const timeout = setTimeout(() => { console.error("Native session smoke timed out"); app.exit(1); }, 30000);
 let server;
 let win;
+const held = [];
+let onImage;
 
 app.whenReady().then(async () => {
     const ses = session.fromPartition("pixivbiu-main");
@@ -31,7 +33,18 @@ app.whenReady().then(async () => {
         compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
     }).outputText;
     server = http.createServer((req, res) => {
-        if (req.url === "/adapter.js") {
+        if (req.url.startsWith("/api/v1/proxy/img")) {
+            res.writeHead(200, { "Content-Type": "image/jpeg" });
+            res.write("partial");
+            if (req.url.includes("abort")) setTimeout(() => res.destroy(), 100); // core aborting mid-stream
+            else {
+                held.push(res);
+                onImage?.(res);
+            }
+        } else if (req.url === "/api/v1/health") {
+            res.setHeader("Content-Type", "application/json");
+            res.end('{"status":"ok"}');
+        } else if (req.url === "/adapter.js") {
             res.setHeader("Content-Type", "application/javascript");
             res.end(`const exports = {};\n${adapter}\nwindow.preferences = exports;`);
         } else {
@@ -70,13 +83,38 @@ app.whenReady().then(async () => {
     await open();
     assert.equal(await win.webContents.executeJavaScript(`preferences.restoreDesktopPreferences().then(() => localStorage.getItem("PARAGLIDE_LOCALE"))`), "zh-CN");
     assert.equal(sessions.every(s => !s.isPersistent()), true);
-    console.log("Native smoke passed: memory-only sessions, protocol proxy, sandboxed preload, preference commit and window recreation");
+
+    // Images use their own pool: more than Chromium's 6 per-host connections
+    // stay open at once, and an API call still completes while they are held.
+    await win.webContents.executeJavaScript(`window.heldImages = Array.from({ length: 10 }, (_, i) =>
+        fetch("/api/v1/proxy/img?url=x&i=" + i).then(r => r.text())); true`);
+    for (const start = Date.now(); held.length < 10; await new Promise(r => setTimeout(r, 20))) {
+        assert.ok(Date.now() - start < 5000, `only ${held.length} image requests reached the core`);
+    }
+    assert.equal(await win.webContents.executeJavaScript(`Promise.race([
+        fetch("/api/v1/health").then(r => r.json()).then(j => j.status),
+        new Promise(r => setTimeout(() => r("queued behind images"), 3000)),
+    ])`), "ok");
+    // A renderer that drops an image mid-download must close the core request,
+    // or the core keeps fetching images the user scrolled past.
+    const dropped = new Promise(resolve => { onImage = res => res.once("close", resolve); });
+    await win.webContents.executeJavaScript(`(() => { const c = new AbortController();
+        fetch("/api/v1/proxy/img?url=x&drop=1", { signal: c.signal }).then(r => r.body.getReader().read()).then(() => c.abort()).catch(() => {});
+        return true; })()`);
+    assert.equal(await Promise.race([dropped.then(() => "closed"), new Promise(r => setTimeout(() => r("still open"), 3000))]), "closed");
+    for (const res of held) res.end("-rest");
+    assert.deepEqual(await win.webContents.executeJavaScript(`Promise.all(window.heldImages)`), Array(10).fill("partial-rest"));
+    // A stream the core aborts must fail in the renderer, not end as a short image.
+    assert.equal(await win.webContents.executeJavaScript(`fetch("/api/v1/proxy/img?url=x&abort=1").then(r =>
+        r.status === 200 ? r.text().then(() => "ended cleanly", () => "failed") : "status " + r.status)`), "failed");
+    console.log("Native smoke passed: memory-only sessions, protocol proxy, image pool, sandboxed preload, preference commit and window recreation");
 }).catch(error => {
     console.error(error);
     process.exitCode = 1;
 }).finally(async () => {
     clearTimeout(timeout);
     if (win && !win.isDestroyed()) win.destroy();
+    for (const res of held) res.destroy();
     if (server) await new Promise(resolve => server.close(resolve));
     fs.rmSync(dir, { recursive: true, force: true });
     app.exit(process.exitCode || 0);

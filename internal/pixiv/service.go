@@ -15,6 +15,7 @@ import (
 	"github.com/txperl/pixivgo/bypass"
 
 	"github.com/txperl/PixivBiu/internal/config"
+	"github.com/txperl/PixivBiu/internal/httpclient"
 	"github.com/txperl/PixivBiu/internal/state"
 )
 
@@ -459,11 +460,17 @@ func (s *Service) ProbeReachable(ctx context.Context, proxy *string) (bool, time
 	return true, elapsed, nil
 }
 
+// pixivRequestTimeout caps one Pixiv API request end to end. The transport
+// already bounds dialing and the wait for headers; this also stops a body that
+// stalls mid-read from holding a handler until the browser gives up.
+const pixivRequestTimeout = 30 * time.Second
+
 // buildClient constructs a pixivgo client with proxy / bypass settings
 // applied. It does NOT authenticate. The second return is the raw
-// *http.Client backing the pixivgo client (or http.DefaultClient when neither
-// proxy nor SNI-bypass is configured) so callers can reuse the same network
-// path for OAuth flows pixivgo doesn't cover.
+// *http.Client backing the pixivgo client so callers can reuse the same
+// network path for OAuth flows pixivgo doesn't cover. Without an explicit
+// proxy or SNI bypass the client still honors HTTP(S)_PROXY, as the
+// http.DefaultClient it replaces did.
 func buildClient(cfg config.PixivConfig) (*pixivgo.Client, *http.Client, error) {
 	opts := []pixivgo.Option{}
 
@@ -472,18 +479,31 @@ func buildClient(cfg config.PixivConfig) (*pixivgo.Client, *http.Client, error) 
 		if err != nil {
 			return nil, nil, fmt.Errorf("init sni bypass: %w", err)
 		}
+		// The bypass transport keeps Go's default of 2 idle connections per
+		// host, so parallel fan-outs (ranked search, the home feeds) paid a
+		// fresh TCP+TLS handshake for every request past the second.
+		if tr, ok := hc.Transport.(*http.Transport); ok {
+			httpclient.Tune(tr, 16)
+		}
+		if hc.Timeout == 0 {
+			hc.Timeout = pixivRequestTimeout
+		}
 		opts = append(opts, pixivgo.WithHTTPClient(hc), pixivgo.WithBaseURL(base))
 		return pixivgo.NewClient(opts...), hc, nil
 	}
 
+	var proxy *url.URL
 	if cfg.Proxy != "" {
 		u, err := url.Parse(cfg.Proxy)
 		if err != nil {
 			return nil, nil, fmt.Errorf("parse pixiv proxy %q: %w", cfg.Proxy, err)
 		}
-		hc := &http.Client{Transport: &http.Transport{Proxy: http.ProxyURL(u)}}
-		opts = append(opts, pixivgo.WithHTTPClient(hc))
-		return pixivgo.NewClient(opts...), hc, nil
+		proxy = u
 	}
-	return pixivgo.NewClient(opts...), http.DefaultClient, nil
+	hc := &http.Client{
+		Timeout:   pixivRequestTimeout,
+		Transport: httpclient.NewTransport(proxy, httpclient.EnvProxy, 16),
+	}
+	opts = append(opts, pixivgo.WithHTTPClient(hc))
+	return pixivgo.NewClient(opts...), hc, nil
 }

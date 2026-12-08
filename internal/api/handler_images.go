@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"net/http"
 	"net/url"
 	"time"
@@ -30,9 +31,15 @@ func (h *APIHandler) ProxyImage(w http.ResponseWriter, r *http.Request, params P
 	// it to cover the fetch plus streaming, mirroring the update handlers and the
 	// SSE opt-out (internal/inbox/sse.go).
 	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(h.img.FetchTimeout() + imageStreamGrace))
-	// Serve only returns an error before writing the 200 body, so the error
-	// envelope can't land mid-stream.
+	// Serve returns an ordinary error only before writing the 200 body, so the
+	// error envelope can't land mid-stream. A failure after streaming began
+	// must abort the connection: ending the response cleanly would let the
+	// browser cache a truncated image as immutable. httplog re-panics
+	// http.ErrAbortHandler, and net/http then drops the connection quietly.
 	if err := h.img.Serve(w, r, params.Url); err != nil {
+		if errors.Is(err, imgcache.ErrStreamAborted) {
+			panic(http.ErrAbortHandler)
+		}
 		WriteError(w, r, err)
 	}
 }

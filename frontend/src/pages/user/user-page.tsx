@@ -380,24 +380,29 @@ function UserPage() {
     });
     const { selected, toggle } = selection;
 
+    // Through a ref: react-router recreates setSearchParams on every navigation, and a
+    // fresh identity here would re-register the filter panel (re-rendering every kept
+    // page root) each time the viewer's ?illust= changes.
+    const setParamsRef = useRef(setSearchParams);
+    setParamsRef.current = setSearchParams;
     const specialFilters = useMemo(() => {
         if (tab === "bookmarks" || tab === "bookmarks_private") {
             return (
                 <UserBookmarksSpecialFilters
                     tag={bookmarkTag}
-                    onTagChange={(v) => setSearchParams((sp) => patchParams(sp, { tag: v || undefined }, true))}
+                    onTagChange={(v) => setParamsRef.current((sp) => patchParams(sp, { tag: v || undefined }, true))}
                 />
             );
         }
         return null;
-    }, [tab, bookmarkTag, setSearchParams]);
+    }, [tab, bookmarkTag]);
 
     const specialFiltersActiveCount =
         (tab === "bookmarks" || tab === "bookmarks_private") && bookmarkTag !== "" ? 1 : 0;
 
     const resetSpecialFilters = useCallback(() => {
-        setSearchParams((sp) => patchParams(sp, { tag: undefined }, true));
-    }, [setSearchParams]);
+        setParamsRef.current((sp) => patchParams(sp, { tag: undefined }, true));
+    }, []);
 
     useFilterPanel(
         tab === "following"

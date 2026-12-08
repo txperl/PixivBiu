@@ -246,3 +246,33 @@ func TestReloadSwitchesMirror(t *testing.T) {
 		t.Fatalf("after clearing mirror: body=%q mirror hits=%d", rec.Body.String(), mirror.hits.Load())
 	}
 }
+
+// TestMirrorFailureAfterFirstByteDoesNotFallBack: once a mirror's bytes have
+// been streamed to the client the response is committed to them, so a mirror
+// that dies mid-body aborts the stream instead of splicing in the official
+// CDN's bytes, and nothing is cached.
+func TestMirrorFailureAfterFirstByteDoesNotFallBack(t *testing.T) {
+	mirror := newServer(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "image/jpeg")
+		w.Header().Set("Content-Length", "100")
+		_, _ = w.Write([]byte("MIRROR-PART"))
+		w.(http.Flusher).Flush()
+		panic(http.ErrAbortHandler)
+	})
+	origin := newServer(t, imageHandler("ORIGIN"))
+	p, dir := newMirrorProxy(t, mirror, origin, "", 5*time.Second)
+
+	rec, err := serve(p)
+	if !errors.Is(err, ErrStreamAborted) {
+		t.Fatalf("Serve = %v, want ErrStreamAborted", err)
+	}
+	if got := rec.Body.String(); got != "MIRROR-PART" {
+		t.Errorf("body = %q, want only the mirror's bytes", got)
+	}
+	if n := origin.hits.Load(); n != 0 {
+		t.Errorf("origin hits = %d, want 0 after bytes were streamed", n)
+	}
+	if files, _ := os.ReadDir(dir); len(files) != 0 {
+		t.Errorf("cached %d files, want 0", len(files))
+	}
+}
