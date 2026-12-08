@@ -149,17 +149,46 @@
 
 /*
  * Theme reveal (lib/theme/theme-transition.ts): replace the default root
- * crossfade with a JS-driven circular clip on the new snapshot, kept above the
- * old one. Scoped to the marker attribute so other view transitions keep the
- * browser defaults.
+ * crossfade with a circle of dark theme around the toggle. The dark snapshot
+ * (named by the marker attribute: the new one when switching to dark, the
+ * old one when switching to light) sits on top, clipped to the circle, which
+ * grows to switch to dark and shrinks to switch to light. Scoped to the
+ * marker so other view transitions keep the browser defaults.
+ *
+ * The script animates the radius (a registered custom property), not
+ * clip-path itself: Chromium composites clip-path animations, and on a HiDPI
+ * display the composited circle lands at half its coordinates (the reveal
+ * started mid-screen instead of at the toggle). Custom properties animate on
+ * the main thread, where the geometry is right. The center comes from the
+ * script via --theme-reveal-x / -y on <html>.
  */
+@property --theme-reveal-r {
+    syntax: "<length>";
+    inherits: false;
+    initial-value: 0px;
+}
 :root[data-theme-transition]::view-transition-old(root),
 :root[data-theme-transition]::view-transition-new(root) {
     animation: none;
     mix-blend-mode: normal;
 }
-:root[data-theme-transition]::view-transition-new(root) {
+:root[data-theme-transition="new"]::view-transition-new(root),
+:root[data-theme-transition="old"]::view-transition-old(root) {
     z-index: 1;
+    clip-path: circle(var(--theme-reveal-r) at var(--theme-reveal-x) var(--theme-reveal-y));
+}
+
+/*
+ * For the one style pass in which the theme flips, colors change at once
+ * instead of each element fading at its own pace (and the reveal shows the
+ * final palette). [data-theme-motion] opts a subtree out, e.g. the toggle's
+ * icon swap.
+ */
+:root[data-theme-switching] :not([data-theme-motion], [data-theme-motion] *),
+:root[data-theme-switching] :not([data-theme-motion], [data-theme-motion] *)::before,
+:root[data-theme-switching] :not([data-theme-motion], [data-theme-motion] *)::after {
+    /* biome-ignore lint/complexity/noImportantStyles: must beat every utility's own transition for the one frame the theme flips */
+    transition: none !important;
 }
 
 @layer base {

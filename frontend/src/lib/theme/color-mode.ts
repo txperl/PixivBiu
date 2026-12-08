@@ -31,19 +31,19 @@ function systemMode(): ColorMode {
     return window.matchMedia?.(DARK_QUERY).matches ? "dark" : "light";
 }
 
-interface Snapshot {
+export interface ColorModeState {
     preference: ColorModePreference;
     mode: ColorMode;
 }
 
-let snapshot: Snapshot | null = null;
+let snapshot: ColorModeState | null = null;
 const listeners = new Set<() => void>();
 
-function compute(preference: ColorModePreference): Snapshot {
+function compute(preference: ColorModePreference): ColorModeState {
     return { preference, mode: preference === "system" ? systemMode() : preference };
 }
 
-function apply(next: Snapshot): void {
+function apply(next: ColorModeState): void {
     const root = document.documentElement;
     root.classList.toggle("dark", next.mode === "dark");
     // Native scrollbars, form controls and the canvas follow the page.
@@ -70,13 +70,26 @@ export function initColorMode(): void {
 }
 
 export function setColorModePreference(preference: ColorModePreference): void {
-    writePreference(COLOR_MODE_KEY, preference);
+    void persistColorModePreference(preference);
+    applyColorModePreference(preference);
+}
+
+// The two halves of setColorModePreference, for the theme reveal: apply
+// re-colors the page; persist stores the choice, and on desktop that is what
+// switches the native window material (desktop/src/theme.ts), so the reveal
+// persists only after it has played.
+export function applyColorModePreference(preference: ColorModePreference): void {
     apply(compute(preference));
 }
 
-function getSnapshot(): Snapshot {
+export function persistColorModePreference(preference: ColorModePreference): Promise<void> {
+    return writePreference(COLOR_MODE_KEY, preference);
+}
+
+// getColorMode is the current preference and the mode it resolves to.
+export function getColorMode(): ColorModeState {
     if (!snapshot) initColorMode();
-    return snapshot as Snapshot;
+    return snapshot as ColorModeState;
 }
 
 function subscribe(listener: () => void): () => void {
@@ -87,7 +100,7 @@ function subscribe(listener: () => void): () => void {
 }
 
 // useColorMode exposes the stored preference and the resolved mode.
-export function useColorMode(): Snapshot & { setPreference: (preference: ColorModePreference) => void } {
-    const current = useSyncExternalStore(subscribe, getSnapshot);
+export function useColorMode(): ColorModeState & { setPreference: (preference: ColorModePreference) => void } {
+    const current = useSyncExternalStore(subscribe, getColorMode);
     return { ...current, setPreference: setColorModePreference };
 }

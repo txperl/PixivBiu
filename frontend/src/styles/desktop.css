@@ -150,11 +150,25 @@
     app-region: no-drag;
 }
 
+/* 0 = the frost tint below; 1 = the same surface fully opaque. The theme
+   reveal (lib/theme/theme-transition.ts) covers the frost while it plays: the
+   native material can't take part in a view transition, so the sidebars would
+   otherwise flip with it at once instead of with the reveal. */
+@property --frost-cover {
+    syntax: "<number>";
+    inherits: false;
+    initial-value: 0;
+}
+
 :root[data-frost] {
     /* Sidebar (and the right activity rail — both consume bg-sidebar) become
        a frost tint the window material (macOS vibrancy / Win11 mica) shows
        through. */
-    --sidebar: color-mix(in srgb, var(--md-sys-color-surface-container) 55%, transparent);
+    --sidebar: color-mix(
+        in srgb,
+        var(--md-sys-color-surface-container) calc(55% + 45% * var(--frost-cover)),
+        transparent
+    );
     background: transparent;
 }
 
@@ -169,5 +183,9 @@
     /* Dark frost needs a stronger tint or text contrast collapses over bright
        wallpapers. The shell keeps the native material's appearance in step
        with the SPA via nativeTheme.themeSource (desktop/src/theme.ts). */
-    --sidebar: color-mix(in srgb, var(--md-sys-color-surface-container) 65%, transparent);
+    --sidebar: color-mix(
+        in srgb,
+        var(--md-sys-color-surface-container) calc(65% + 35% * var(--frost-cover)),
+        transparent
+    );
 }
