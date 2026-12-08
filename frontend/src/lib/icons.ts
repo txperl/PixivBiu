@@ -7,6 +7,7 @@ export {
     ArrowDown01Icon as ChevronDownIcon,
     ArrowLeft01Icon as ChevronLeftIcon,
     ArrowRight01Icon as ChevronRightIcon,
+    ArrowRight02Icon as ArrowRightIcon,
     ArrowUpRight01Icon as ExternalLinkIcon,
     Bookmark02Icon as BookmarkIcon,
     BookOpen01Icon as MangaIcon,

@@ -137,7 +137,7 @@ The same shutdown barrier runs before explicit updater installation: electron-up
 
 ## Desktop updates
 
-Updates have two explicit actions: **Download update**, then **Restart & update**. Both `autoDownload` and `autoInstallOnAppQuit` are false. Downloading and the downloaded state leave the core running, and progress does not block browsing. Only preparing/installing shows the global waiting layer. About and release notes share the same operation state. Desktop version comes from `app.getVersion()`; the embedded core's version is displayed separately. Browser builds retain the core update API.
+Updates have two explicit actions: **Download update**, then **Restart & update**. Both `autoDownload` and `autoInstallOnAppQuit` are false. Downloading and the downloaded state leave the core running, and progress does not block browsing: it fills the update button itself (a `progressbar`), in About and in the release-notes footer alike. Only preparing/installing shows the global waiting layer. About and release notes share the same operation state. Desktop version comes from `app.getVersion()`; the embedded core's version is displayed separately. Browser builds retain the core update API.
 
 On packaged Windows, the shell sets NsisUpdater's public `installDirectory` to the directory containing the currently running executable. Real consecutive NSIS upgrades exposed a second-upgrade fallback to the default Programs directory while the custom directory retained the previous version. Passing the actual executable directory keeps successive upgrades in the user's existing location, including paths with spaces; first-install scope, directory selection and Windows elevation behavior remain owned by NSIS.
 

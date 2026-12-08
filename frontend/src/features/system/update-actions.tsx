@@ -1,3 +1,4 @@
+import { Progress } from "@base-ui/react/progress";
 import { Button } from "@/components/ui/button";
 import {
     Dialog,
@@ -7,8 +8,8 @@ import {
     DialogTitle,
     DialogTrigger,
 } from "@/components/ui/dialog";
-import { Progress } from "@/components/ui/progress";
 import { useMessages } from "@/i18n";
+import { cn } from "@/lib/utils";
 import { useUpdate } from "./use-update";
 
 // Both About and release notes use the same action/capability decision.
@@ -48,35 +49,75 @@ export function UpdateActions({ onApply, disabled = false }: { onApply: () => vo
             </>
         );
     }
-    let label = m.settings_about_apply();
-    if (twoPhaseUpdates) {
-        label =
-            desktopUpdate?.state === "downloading"
-                ? m.settings_about_downloading()
-                : desktopUpdate?.readyToInstall
-                  ? m.settings_about_restart_update()
-                  : m.settings_about_download_update();
-    }
+    const downloading = twoPhaseUpdates && desktopUpdate?.state === "downloading";
+    const ready = twoPhaseUpdates && !!desktopUpdate?.readyToInstall;
+    const percent = downloading ? (desktopUpdate.percent ?? 0) : 0;
+    // Every label shares one grid cell so the button keeps the widest label's
+    // width through download → progress → restart, in any locale; inactive
+    // labels fade out and leave the accessibility tree (visibility: hidden).
+    const labels = [
+        {
+            key: "idle",
+            text: twoPhaseUpdates ? m.settings_about_download_update() : m.settings_about_apply(),
+            active: !downloading && !ready,
+        },
+        ...(twoPhaseUpdates
+            ? [
+                  { key: "progress", text: `${percent}%`, active: downloading },
+                  { key: "ready", text: m.settings_about_restart_update(), active: ready },
+              ]
+            : []),
+    ];
     return (
         <Button
             onClick={onApply}
             size="sm"
+            className={cn("relative overflow-hidden", downloading && "bg-primary/15 text-primary disabled:opacity-100")}
             disabled={
                 disabled ||
                 applying ||
                 actionPending ||
                 checking ||
-                desktopUpdate?.state === "downloading" ||
+                downloading ||
                 desktopUpdate?.error === "check_failed" ||
                 (twoPhaseUpdates && desktopUpdate?.installMode !== "in-app")
             }
         >
-            {label}
+            <span className="grid justify-items-center tabular-nums *:col-start-1 *:row-start-1">
+                {labels.map((label) => (
+                    <span
+                        key={label.key}
+                        className={cn(
+                            "transition-[opacity,visibility] duration-200 motion-reduce:transition-none",
+                            !label.active && "invisible opacity-0",
+                        )}
+                    >
+                        {label.text}
+                    </span>
+                ))}
+            </span>
+            {/* The progress is the button itself: a solid fill sweeps across, and
+                the same label redrawn inside it is clipped with the fill, so the
+                text inverts exactly at the fill's edge. At 100% the fill matches
+                the default variant, so "Restart & update" takes over seamlessly. */}
+            {downloading && (
+                <Progress.Root
+                    value={percent}
+                    aria-label={m.settings_about_downloading()}
+                    render={<span />}
+                    className="absolute inset-0 grid place-items-center bg-primary text-primary-foreground tabular-nums transition-[clip-path] duration-300 ease-out motion-reduce:transition-none"
+                    style={{ clipPath: `inset(0 ${100 - percent}% 0 0)` }}
+                >
+                    {percent}%
+                </Progress.Root>
+            )}
         </Button>
     );
 }
 
-export function DesktopUpdateFeedback() {
+// className lets the caller space it only when it has something to say
+// (`not-empty:`): the live region itself stays mounted so it can announce.
+export function DesktopUpdateFeedback({ className }: { className?: string }) {
     const m = useMessages();
     const { desktopUpdate, desktopError, twoPhaseUpdates } = useUpdate();
     if (!twoPhaseUpdates) return null;
@@ -89,18 +130,7 @@ export function DesktopUpdateFeedback() {
         not_supported: m.settings_about_external_upgrade_help(),
     };
     return (
-        <div className="space-y-2 text-xs" aria-live="polite">
-            {desktopUpdate?.state === "downloading" && (
-                <>
-                    <p className="m-0 text-muted-foreground">
-                        {m.settings_about_download_progress({ percent: desktopUpdate.percent ?? 0 })}
-                    </p>
-                    <Progress value={desktopUpdate.percent ?? 0} aria-label={m.settings_about_downloading()} />
-                </>
-            )}
-            {desktopUpdate?.readyToInstall && (
-                <p className="m-0 text-muted-foreground">{m.settings_about_download_ready()}</p>
-            )}
+        <div className={cn("space-y-2 text-xs", className)} aria-live="polite">
             {desktopError && <p className="m-0 text-destructive">{errors[desktopError]}</p>}
             {desktopError === "install_failed" && desktopUpdate?.releaseUrl && (
                 <a className="underline" href={desktopUpdate.releaseUrl} target="_blank" rel="noreferrer">

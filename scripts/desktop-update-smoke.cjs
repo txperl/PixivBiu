@@ -41,7 +41,11 @@ async function waitFor(expression) {
     }
     throw new Error("Timed out: " + expression + "\n" + await win.webContents.executeJavaScript("document.body.innerText"));
 }
-const textSelector = (text, root) => `Array.from(document.querySelectorAll(${JSON.stringify(root + " button")})).find(b => b.textContent.trim() === ${JSON.stringify(text)})`;
+// innerText, not textContent: the update button stacks all of its labels in one
+// cell for a stable width, and only the visible one is its text.
+const textSelector = (text, root) => `Array.from(document.querySelectorAll(${JSON.stringify(root + " button")})).find(b => b.innerText.trim() === ${JSON.stringify(text)})`;
+// Download progress lives in the update button itself, as a progressbar.
+const progressAt = (percent, root = '[data-section-id="about"]') => `document.querySelector(${JSON.stringify(root + ' button [role="progressbar"]')})?.getAttribute("aria-valuenow") === ${JSON.stringify(String(percent))}`;
 async function clickText(text, root = '[data-section-id="about"]') {
     const selector = textSelector(text, root);
     await waitFor(`!!(${selector}) && !(${selector}).disabled`);
@@ -84,8 +88,11 @@ app.whenReady().then(async () => {
             res.statusCode = 503;
             return json({ code: "unavailable", kind: "app", message: "Synthetic offline fixture" });
         }
-        const file = pathname.startsWith("/assets/") ? path.join(assets, "assets", path.basename(pathname)) : path.join(assets, "index.html");
-        const types = { ".js": "application/javascript", ".css": "text/css", ".woff2": "font/woff2", ".html": "text/html" };
+        // Built files (assets/* and top-level ones such as theme-init.js) are
+        // served as-is; any other path is an SPA route and gets index.html.
+        const built = path.join(assets, pathname.startsWith("/assets/") ? "assets" : "", path.basename(pathname));
+        const file = path.basename(pathname) && fs.existsSync(built) && fs.statSync(built).isFile() ? built : path.join(assets, "index.html");
+        const types = { ".js": "application/javascript", ".css": "text/css", ".woff2": "font/woff2", ".html": "text/html", ".png": "image/png" };
         res.setHeader("Content-Type", types[path.extname(file)] || "application/octet-stream");
         res.end(fs.readFileSync(file));
     });
@@ -119,14 +126,18 @@ app.whenReady().then(async () => {
         await waitFor(`document.body.innerText.includes("1.0.0") && document.body.innerText.includes("3.9.0-core")`);
         const before = downloads;
         await clickText(m.settings_about_download_update);
-        await waitFor(`document.body.innerText.includes(${JSON.stringify(m.settings_about_downloading)})`);
+        await waitFor(progressAt(35));
         assert.equal(downloads, before + 1);
         assert.equal(await win.webContents.executeJavaScript(`!!document.querySelector('[role="status"].fixed')`), false, "download must not block browsing");
         // Navigate through the real sidebar, then return through browser history.
         await win.webContents.executeJavaScript(`document.querySelector('a[href="/downloads"]').click()`);
         await waitFor(`location.pathname === '/downloads'`);
         win.webContents.navigationHistory.goBack();
-        await waitFor(`location.pathname === '/settings' && document.body.innerText.includes(${JSON.stringify(m.settings_about_downloading)})`);
+        await waitFor(`location.pathname === '/settings' && ${progressAt(35)}`);
+        // The release notes footer shows the same in-button progress.
+        await clickText(m.settings_about_whats_new);
+        await waitFor(progressAt(35, '[data-slot="dialog-content"]'));
+        await key("Escape"); await waitFor(`!document.querySelector('[data-slot="dialog-content"]')`);
         publish({ state: "downloaded", readyToInstall: true, percent: undefined });
         win.webContents.reload();
         await waitFor(`!!(${textSelector(m.settings_about_restart_update, '[data-section-id="about"]')})`);
@@ -160,7 +171,7 @@ app.whenReady().then(async () => {
         await clickText(m.settings_about_download_update);
         await waitFor(`document.body.innerText.includes(${JSON.stringify(m.settings_about_update_download_failed)})`);
         failDownload = false; await clickText(m.settings_about_download_update);
-        await waitFor(`document.body.innerText.includes(${JSON.stringify(m.settings_about_downloading)})`);
+        await waitFor(progressAt(35));
         console.log("Update renderer smoke passed: " + locale + " (navigation, reload, confirmation, keyboard, failure/retry)");
     }
     locale = "en";
