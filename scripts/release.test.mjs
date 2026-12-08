@@ -97,6 +97,21 @@ test("desktop packaging has a real cross-platform application icon", () => {
   assert.ok(windowsIcon.readUInt16LE(4) >= 1, "Windows ICO must contain at least one image");
 });
 
+test("shipped icons are the packaged Figma exports", () => {
+  const read = (file) => fs.readFileSync(path.join(repositoryRoot, file));
+  const source = "desktop/build/icon-src";
+  // Stale outputs mean scripts/build-icons.mjs was not re-run after an export.
+  assert.deepEqual(read("desktop/build/icon.png"), read(`${source}/icon-512.png`));
+  assert.deepEqual(read("frontend/public/favicon.png"), read(`${source}/web-favicon-64.png`));
+  assert.deepEqual(read("frontend/src/assets/logo.png"), read(`${source}/web-logo-120.png`));
+
+  const ico = read("desktop/build/icon.ico");
+  const sizes = Array.from({ length: ico.readUInt16LE(4) }, (_, index) => ico[6 + index * 16] || 256);
+  assert.deepEqual(sizes, [256, 96, 72, 64, 48, 40, 36, 32, 30, 24, 20, 16]);
+  const largest = ico.subarray(ico.readUInt32LE(18), ico.readUInt32LE(18) + ico.readUInt32LE(14));
+  assert.deepEqual(largest, read(`${source}/ico-256.png`));
+});
+
 test("the release body leads with the changelog, then one download row per platform", () => {
   const body = renderReleaseBody(parseReleaseTag("v3.2.0-beta.1"), "txperl/PixivBiu", changelog);
   assert.ok(body.startsWith(`${changelogStartMarker}\n\n### New\n\n- Add a thing\n\n${changelogEndMarker}\n`));
