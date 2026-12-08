@@ -1,9 +1,7 @@
+import logo from "@/assets/logo.png";
+
 function Logo() {
-    return (
-        <div className="flex size-10 items-center justify-center rounded-xl bg-primary font-semibold text-base text-primary-foreground shadow-sm">
-            P
-        </div>
-    );
+    return <img src={logo} alt="PixivBiu" className="size-10" />;
 }
 
 export default Logo;

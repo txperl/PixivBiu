@@ -273,10 +273,18 @@ Windows uses the configured **Azure Trusted Signing** integration for cloud code
 
 ### Icons
 
-Both platform treatments use the same white serif "P" on a pink vertical gradient (`#F7A2C1` → `#F28AB0` → `#E5689A`). The vector masters are in `build/icon-src/`, and every raster below is rendered from them:
+The icon is designed in Figma, which is the source of truth: a pale serif "P" on a light pink diagonal gradient (`#FFC3D7` → `#FF9CC0` → `#FF7BAB`), with a yellow star shooting out of the bowl on a short trail, in a glass style. The Figma file holds five components and one export frame per shipped file:
 
-- `build/icon.icns` is the macOS bundle icon, rendered from `icon-src/macos.svg`. It follows the macOS app icon grid: an 824×824 continuous-corner squircle (corner radius ≈187 px) inset 100 px on a 1024×1024 canvas, with the standard drop shadow and a faint top rim light. The system does not add a backing plate, so the artwork must keep that shape and inset. Representations of 32 px and below use a larger, heavier glyph fitted to the pixel grid so the letter stays readable in Finder lists and menus.
-- `build/icon.ico` is the Windows executable, NSIS installer, shortcut, and runtime icon, rendered from `icon-src/default.svg`. It is a rounded square that nearly fills the canvas. It contains 16, 20, 24, 30, 32, 36, 40, 48, 64, 72, and 96 px frames as 32-bit BMP, covering 100–200% display scaling, plus a 256 px PNG frame. Padding is a whole number of pixels in every frame so edges stay sharp. Frames of 48 px and below use a thicker glyph fitted to the pixel grid so it stays legible in the taskbar and Explorer.
-- `build/icon.png` is a 512×512 render of `icon-src/default.svg`, used for Linux packages and the Linux runtime window.
+- `PixivBiu Icon` is the full artwork on a rounded square, and `PixivBiu Icon / Small` is the small-size variant, which drops the trail, thickens the letter, and enlarges the star.
+- `PixivBiu Icon / macOS` and `PixivBiu Icon / macOS Small` place those on the macOS app icon grid: an 824×824 continuous-corner squircle inset 100 px on a 1024×1024 canvas, with the standard drop shadow and a rim light. The system does not add a backing plate, so the artwork must keep that shape and inset.
+- `PixivBiu Icon / Background` is the gradient and lighting shared by the full and small artwork, so the tile is edited in one place.
+- The `Icon exports` frame contains one frame per file in `build/icon-src/`, named after it (`icns-512`, `ico-32`, `icon-512`, `web-logo-120`), each set to export as PNG at 1x.
+
+`build/icon-src/` holds those exports unmodified. To change the icon, edit the components in Figma, export the frames in `Icon exports` over the files in `build/icon-src/`, and run `node scripts/build-icons.mjs` from the repository root. The script only packages the exports; it does not redraw or resize them, and `scripts/release.test.mjs` fails when its outputs are stale:
+
+- `build/icon.icns` is the macOS bundle icon, built with `iconutil` from the `icns-*` exports (16 to 1024 px), so the script must run on macOS to refresh it. Representations of 32 px and below use the small variant so the letter stays readable in Finder lists and menus.
+- `build/icon.ico` is the Windows executable, NSIS installer, shortcut, and runtime icon, built from the `ico-*` exports. It is a rounded square that nearly fills the canvas. It contains 16, 20, 24, 30, 32, 36, 40, 48, 64, 72, and 96 px frames as 32-bit BMP, covering 100–200% display scaling, plus a 256 px PNG frame. Padding is a whole number of pixels in every frame so edges stay sharp. Frames of 48 px and below use the small variant so the letter stays legible in the taskbar and Explorer.
+- `build/icon.png` is `icon-512.png`, used for Linux packages and the Linux runtime window.
+- The web app takes two exports without padding: `frontend/public/favicon.png` is `web-favicon-64.png` (the small variant, since browser tabs show it at 16–32 px), and `frontend/src/assets/logo.png` is `web-logo-120.png` (the full artwork, shown at 40 px in the sidebar).
 
 The runtime PNG/ICO files are copied into app resources so `BrowserWindow` can select the platform-appropriate icon explicitly. The core no longer ships a Windows `.exe` icon, so the desktop app owns all icon assets.
