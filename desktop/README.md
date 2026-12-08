@@ -11,7 +11,7 @@ See [Development](../docs/DEVELOPMENT.md) for repository setup and [Release](../
 
 ## Protocol, security, and lifecycle
 
-The main window loads `pixivbiu://core/`. The main window uses the in-memory `pixivbiu-main` session. Its stable origin keeps renderer storage and security checks consistent when the core restarts. `core-protocol.ts` forwards trusted core-origin requests to the current sidecar port, preserving method, body, and application headers. It removes transport/origin headers that would break the upstream request and adds the application's CSP and related response headers.
+The main window loads `pixivbiu://core/`. The main window uses the in-memory `pixivbiu-main` session. Its stable origin keeps renderer storage and security checks consistent when the core restarts. `core-protocol.ts` forwards trusted core-origin requests to the current sidecar port, preserving method, body, and application headers. It removes transport/origin headers that would break the upstream request and adds the application's CSP and related response headers. Image requests (`/api/v1/proxy/img`) go through a separate Node HTTP connection pool in the main process instead of `ses.fetch`. Chromium allows about 6 connections per host, SSE keeps one of them, and a grid of uncached thumbnails used to queue every API call behind it.
 
 The scheme enables fetch and streaming. The response body is wrapped so consumer cancellation aborts upstream work; returning an uncancellable SSE stream would leak subscriptions and exhaust the connection pool. Preserve streaming rather than buffering a whole response. The scheme is registered before app readiness, and the protocol handler is installed afterwards.
 
@@ -48,7 +48,7 @@ This internal-test transition does not import or delete old Chromium profiles or
 | `src/core-process.ts` | OS paths, first-run defaults and managed-core environment |
 | `src/core-supervisor.ts` | Single-flight startup, protocol handshake, readiness, settings restart and bounded shutdown |
 | `src/core-diagnostics.ts` | Bounded startup/stderr snapshots, independent of the core business log |
-| `src/core-protocol.ts` | Stable renderer origin, HTTP forwarding, streamed response cancellation |
+| `src/core-protocol.ts` | Stable renderer origin, HTTP forwarding, separate image connection pool, streamed response cancellation |
 | `src/security.ts` | Shared URL, CSP, OAuth, and IPC sender policies |
 | `src/window-chrome.ts` | Platform title bars/backdrops, fullscreen notifications and startup-page chrome |
 | `src/startup-screen.ts` | Self-contained, accessible pre-core loading presentation |

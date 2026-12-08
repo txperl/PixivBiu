@@ -1,3 +1,5 @@
+import http from "node:http";
+import { Readable } from "node:stream";
 import { protocol, type Session } from "electron";
 import {
     APP_CONTENT_SECURITY_POLICY,
@@ -7,9 +9,49 @@ import {
 
 // The renderer keeps a stable security/storage origin in its in-memory session.
 // The sidecar's changing loopback port stays private to the main process; API
-// calls, images and SSE all flow through the same session's protocol and fetch.
-// UI preferences are persisted separately by preferences.ts.
+// calls and SSE flow through the session's protocol and fetch, images through
+// their own connection pool (see IMAGE_PATH). UI preferences are persisted
+// separately by preferences.ts.
 export { CORE_BASE_URL, CORE_ORIGIN } from "./security";
+
+// ses.fetch shares Chromium's 6-connections-per-host pool, and SSE holds one
+// of them for good. A grid of uncached thumbnails filled the rest, and every
+// API call queued behind the whole batch: measured on a 30-50 image ranking
+// page, a local /health call went from ~3 ms to a median of 0.6-0.8 s (up to
+// 2.2 s) while the grid loaded. Image requests therefore bypass Chromium and
+// use Node's HTTP client with a pool of their own, leaving the session's
+// connections to API calls and SSE.
+const IMAGE_PATH = "/api/v1/proxy/img";
+// More than Chromium's 6 so a screenful of thumbnails streams in parallel;
+// the core fetches them over one multiplexed HTTP/2 connection to Pixiv.
+const IMAGE_SOCKETS = 16;
+const imageAgent = new http.Agent({ keepAlive: true, maxSockets: IMAGE_SOCKETS });
+const HOP_BY_HOP = new Set(["connection", "keep-alive", "transfer-encoding"]);
+
+// Like ses.fetch for an image GET/HEAD, over imageAgent. Aborting signal
+// destroys the socket, so the core sees the client leave and cancels the fill.
+function fetchImage(target: string, method: string, headers: Headers, signal: AbortSignal): Promise<Response> {
+    return new Promise((resolve, reject) => {
+        const req = http.request(target, { method, headers: Object.fromEntries(headers), agent: imageAgent, signal });
+        req.once("error", reject);
+        req.once("response", (res) => {
+            const out = new Headers();
+            for (const [name, value] of Object.entries(res.headers)) {
+                if (value === undefined || HOP_BY_HOP.has(name)) continue;
+                for (const v of Array.isArray(value) ? value : [value]) out.append(name, v);
+            }
+            const status = res.statusCode ?? 502;
+            const empty = method === "HEAD" || status === 204 || status === 304;
+            if (empty) res.resume();
+            // An upstream that dies mid-body (the core aborts a failed image
+            // stream) errors this stream, so the renderer never sees a
+            // truncated image end cleanly.
+            const body = empty ? null : (Readable.toWeb(res) as ReadableStream<Uint8Array>);
+            resolve(new Response(body, { status, statusText: res.statusMessage, headers: out }));
+        });
+        req.end();
+    });
+}
 
 function secureHeaders(source?: HeadersInit): Headers {
     const headers = new Headers(source);
@@ -74,14 +116,18 @@ export function installCoreProtocol(ses: Session, getPort: () => number | null):
             // request.signal is wired too for Electron versions that fix it.
             const upstreamCtrl = new AbortController();
             request.signal.addEventListener("abort", () => upstreamCtrl.abort());
-            const upstream = await ses.fetch(`http://127.0.0.1:${port}${url.pathname}${url.search}`, {
-                method: request.method,
-                headers,
-                body: request.body,
-                duplex: "half", // required when body is a ReadableStream
-                signal: upstreamCtrl.signal,
-                bypassCustomProtocolHandlers: true,
-            } as RequestInit); // duplex isn't in lib.dom's RequestInit yet
+            const target = `http://127.0.0.1:${port}${url.pathname}${url.search}`;
+            const isImage = url.pathname === IMAGE_PATH && (request.method === "GET" || request.method === "HEAD");
+            const upstream = isImage
+                ? await fetchImage(target, request.method, headers, upstreamCtrl.signal)
+                : await ses.fetch(target, {
+                      method: request.method,
+                      headers,
+                      body: request.body,
+                      duplex: "half", // required when body is a ReadableStream
+                      signal: upstreamCtrl.signal,
+                      bypassCustomProtocolHandlers: true,
+                  } as RequestInit); // duplex isn't in lib.dom's RequestInit yet
             const responseHeaders = secureHeaders(upstream.headers);
             if (!upstream.body) {
                 return new Response(null, {

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
@@ -73,6 +74,56 @@ test("core protocol uses the supplied session and cancels upstream streams", asy
     await response.body.cancel();
     assert.equal(signal.aborted, true);
     assert.equal((await handler(new Request("pixivbiu://evil/"))).status, 404);
+});
+
+test("core protocol sends images through its own pool and cancels them upstream", async () => {
+    let handler;
+    const electron = { protocol: { handle: () => assert.fail("default protocol used") } };
+    const { installCoreProtocol } = loadWithElectron("core-protocol.js", electron);
+    let closed;
+    const upstreamClosed = new Promise((resolve) => { closed = resolve; });
+    const seen = [];
+    const server = http.createServer((req, res) => {
+        seen.push(`${req.method} ${req.url} origin=${req.headers.origin ?? "-"}`);
+        res.writeHead(200, { "Content-Type": "image/jpeg", "Cache-Control": "public, max-age=31536000, immutable" });
+        if (req.url.includes("hold")) {
+            res.write("partial");
+            res.on("close", closed);
+            return;
+        }
+        res.end(req.method === "HEAD" ? undefined : "jpeg-bytes");
+    });
+    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+    try {
+        const ses = {
+            protocol: { handle: (_scheme, fn) => { handler = fn; } },
+            fetch: async (url) => assert.fail(`image went through ses.fetch: ${url}`),
+        };
+        installCoreProtocol(ses, () => server.address().port);
+        const image = "pixivbiu://core/api/v1/proxy/img?url=https%3A%2F%2Fi.pximg.net%2Fa.jpg";
+
+        const response = await handler(new Request(image, { headers: { Origin: "pixivbiu://core" } }));
+        assert.equal(response.status, 200);
+        assert.equal(await response.text(), "jpeg-bytes");
+        assert.equal(response.headers.get("content-type"), "image/jpeg");
+        assert.match(response.headers.get("cache-control"), /immutable/);
+        assert.ok(response.headers.get("content-security-policy"));
+        assert.equal(response.headers.get("transfer-encoding"), null);
+        assert.equal((await handler(new Request(image, { method: "HEAD" }))).body, null);
+
+        const held = await handler(new Request(`${image}&hold=1`));
+        const reader = held.body.getReader();
+        assert.equal(new TextDecoder().decode((await reader.read()).value), "partial");
+        await reader.cancel();
+        // The core must see the client leave to cancel its fill.
+        const timeout = new Promise((resolve) => setTimeout(() => resolve("still open"), 3000).unref());
+        assert.equal(await Promise.race([upstreamClosed.then(() => "closed"), timeout]), "closed");
+        assert.deepEqual(seen.map((s) => s.split("?")[0]), ["GET /api/v1/proxy/img", "HEAD /api/v1/proxy/img", "GET /api/v1/proxy/img"]);
+        assert.ok(seen.every((s) => s.endsWith("origin=-")), "renderer Origin is stripped");
+    } finally {
+        server.closeAllConnections();
+        await new Promise((resolve) => server.close(resolve));
+    }
 });
 
 test("OAuth attempts isolate memory sessions and clean success, dismissal, load failure and timeout", async () => {
