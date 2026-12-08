@@ -47,5 +47,9 @@
         "electron": "^44.11.6",
         "electron-builder": "^26.16.1",
         "typescript": "^7.0.2"
+    },
+    "overrides": {
+        "tar": "^8.1.5",
+        "minimatch@>=9.0.0 <11.0.8": "^11.0.11"
     }
 }
