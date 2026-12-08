@@ -4,8 +4,7 @@
 
 [![Go](https://img.shields.io/github/go-mod/go-version/txperl/PixivBiu)](go.mod)
 [![CI](https://img.shields.io/github/actions/workflow/status/txperl/PixivBiu/ci.yml?branch=master&label=CI)](https://github.com/txperl/PixivBiu/actions/workflows/ci.yml)
-[![Core](https://img.shields.io/github/v/release/txperl/PixivBiu?sort=semver&label=Core)](https://github.com/txperl/PixivBiu/releases)
-[![Desktop](https://img.shields.io/github/v/release/txperl/PixivBiu-Desktop?sort=semver&label=Desktop)](https://github.com/txperl/PixivBiu-Desktop/releases/latest)
+[![Release](https://img.shields.io/github/v/release/txperl/PixivBiu?sort=semver&label=Release)](https://github.com/txperl/PixivBiu/releases/latest)
 [![License](https://img.shields.io/github/license/txperl/PixivBiu)](LICENSE)
 
 PixivBiu, a handy companion tool for Pixiv.
@@ -31,7 +30,7 @@ Core includes the full frontend and backend. Choose Core if you need a lightweig
 
 Desktop wraps Core in a desktop app with the same functionality. It is easier to use on desktop systems.
 
-1. Head to [Desktop-Releases](https://github.com/txperl/PixivBiu-Desktop/releases/latest)
+1. Head to [Releases](https://github.com/txperl/PixivBiu/releases/latest)
 2. Download the desktop package for your system, then open and run it
 
 ## Configuration

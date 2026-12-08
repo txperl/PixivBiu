@@ -98,7 +98,7 @@ test("locale audit covers platform names, variants, missing fallback and empty p
 });
 
 test("ASAR audit rejects leaked inputs and missing entries or transitive dependencies", async t => {
-  for (const file of [".core-version", "resources/pixivbiu", "build/script.js", "out/previous.zip", "dist/main.js.map", "node_modules/helper/index.d.ts"]) {
+  for (const file of [".env", "resources/pixivbiu", "build/script.js", "out/previous.zip", "dist/main.js.map", "node_modules/helper/index.d.ts"]) {
     const f = fixture(t);
     f.write(path.join(f.source, file));
     await f.pack();
@@ -129,12 +129,12 @@ test("reports count logical bytes without symlink duplication and never publish 
   }
   const artifact = path.join(f.root, "PixivBiu-Desktop-1.2.3-linux-amd64.deb");
   f.write(artifact);
-  packages.set("linux-x64", { layout: f.layout, version: "1.2.3", electronVersion: "44.1.1", corePin: "v3.1.1", coreReleaseVersion: null });
+  packages.set("linux-x64", { layout: f.layout, version: "1.2.3", electronVersion: "44.1.1", stagedCoreSha256: "abc123" });
   t.after(() => packages.clear());
   assert.deepEqual(reportPackages({ outDir: f.root, artifactPaths: [artifact] }), []);
   const report = JSON.parse(fs.readFileSync(path.join(f.root, "size-reports/linux-x64.json")));
   assert.equal(report.expandedBytes, initial.expandedBytes);
-  assert.equal(report.coreReleaseVersion, null);
+  assert.equal(report.stagedCoreSha256, "abc123");
   assert.deepEqual(report.artifacts, [{ name: path.basename(artifact), bytes: 7 }]);
   assert.match(fs.readFileSync(process.env.GITHUB_STEP_SUMMARY, "utf8"), /Logical bytes/);
 });
@@ -142,7 +142,6 @@ test("reports count logical bytes without symlink duplication and never publish 
 test("afterPack checks the staged core before signing and report failures propagate", async t => {
   const f = fixture(t);
   await f.pack();
-  f.write(path.join(f.root, ".core-version"), "v3.1.1");
   const staged = path.join(f.root, "resources/x64/pixivbiu");
   f.write(staged, fs.readFileSync(f.corePath));
   const context = { electronPlatformName: "linux", arch: require("builder-util").Arch.x64, appOutDir: f.layout.appRoot, packager: {

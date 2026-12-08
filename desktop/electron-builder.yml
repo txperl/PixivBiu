@@ -67,20 +67,19 @@ extraResources:
   - from: build/icon.ico
     to: icon.ico
 
-# electron-updater reads its feed from a DEDICATED artifacts-only GitHub repo
-# with plain vX.Y.Z tags. It cannot share this repo: the GitHub provider watches
-# the newest release in the target repo, and the core's own `v*` releases (no
-# latest*.yml) would shadow the desktop ones. This block is what app-update.yml —
-# the updater's baked-in feed — is generated from, and where electron-builder
-# publishes in CI (`--publish always`; releaseType keeps it a draft until the
-# publish job in .github/workflows/desktop.yml verifies all platforms and flips
-# it live). A fork points owner/repo at its own releases repo (and updates
-# DESKTOP_REPO in the workflow to match). CI also passes
-# -c.releaseInfo.releaseNotesFile so latest*.yml embeds the generated changelog.
+# electron-updater's feed and electron-builder's upload target: this repository's
+# releases, which hold the core archives and the desktop files of one version
+# side by side, so every release carries the latest*.yml the GitHub provider
+# needs. This block is what app-update.yml — the updater's baked-in feed — is
+# generated from. In CI (`--publish always`) electron-builder uploads into the
+# draft the Release workflow's core job created; releaseType keeps it a draft
+# until the publish job verifies every asset and flips it live. A fork points
+# owner/repo at itself. CI also passes -c.releaseInfo.releaseNotesFile so
+# latest*.yml embeds the generated changelog.
 publish:
   provider: github
   owner: txperl
-  repo: PixivBiu-Desktop
+  repo: PixivBiu
   releaseType: draft
 
 mac:
@@ -114,7 +113,7 @@ win:
   # Signing: Azure Trusted Signing (cloud, EV-grade SmartScreen reputation, no
   # hardware token). Left OUT of this file so an unprovisioned build still
   # succeeds unsigned; CI injects it via `-c.win.azureSignOptions.*` from repo
-  # vars only when WIN_AZURE_ENDPOINT is set (see .github/workflows/desktop.yml).
+  # vars only when WIN_AZURE_ENDPOINT is set (see .github/workflows/release.yml).
   # To sign locally instead, add here + set AZURE_TENANT_ID/CLIENT_ID/CLIENT_SECRET.
   # publisherName is a top-level win option; azureSignOptions takes ONLY endpoint /
   # codeSigningAccountName / certificateProfileName (extra keys are forwarded

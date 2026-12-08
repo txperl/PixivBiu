@@ -10,7 +10,7 @@ import {
   changelogEndMarker,
   changelogStartMarker,
   fenceChangelog,
-  generateCoreChangelog,
+  generateChangelog,
   parseCommitSubject,
   renderChangelog,
 } from "./release-notes.mjs";
@@ -67,8 +67,8 @@ test("fenced changelog uses the updaters' markers", () => {
   assert.equal(fenceChangelog("- A\n"), `${changelogStartMarker}\n\n- A\n\n${changelogEndMarker}\n`);
 });
 
-test("core changelog reads non-desktop history between core tags", (t) => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pixivbiu-core-notes-"));
+test("the changelog reads every user-facing commit between release tags", (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pixivbiu-notes-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const git = (...args) => execFileSync("git", args, { cwd: dir, encoding: "utf8" });
   git("init", "-q");
@@ -81,22 +81,21 @@ test("core changelog reads non-desktop history between core tags", (t) => {
   commit("feat: first");
   git("tag", "v3.1.0");
   commit("feat(viewer): add fullscreen artwork preview");
-  commit("feat(desktop): shell only");
+  commit("feat(desktop): start faster");
   commit("fix(search): page every sort");
   commit("docs: readme");
-  git("tag", "-a", "v3.1.1", "-m", "Fullscreen preview is here.");
+  git("tag", "-a", "v3.2.0", "-m", "Fullscreen preview is here.");
 
   assert.equal(
-    generateCoreChangelog({ tag: "v3.1.1", previous: "v3.1.0", cwd: dir }),
-    "Fullscreen preview is here.\n\n### New\n\n- Add fullscreen artwork preview\n\n### Fixed\n\n- Page every sort\n",
+    generateChangelog({ tag: "v3.2.0", previous: "v3.1.0", cwd: dir }),
+    "Fullscreen preview is here.\n\n### New\n\n- Add fullscreen artwork preview\n- Start faster\n\n### Fixed\n\n- Page every sort\n",
   );
-  assert.equal(generateCoreChangelog({ tag: "v3.1.0", cwd: dir }), "Initial release.\n");
-  assert.throws(() => generateCoreChangelog({ tag: "desktop-v1.0.0", cwd: dir }), /invalid core tag/);
-  assert.throws(() => generateCoreChangelog({ tag: "v3.1.1", previous: "nope", cwd: dir }), /invalid core previous tag/);
+  assert.equal(generateChangelog({ tag: "v3.1.0", cwd: dir }), "Initial release.\n");
+  assert.throws(() => generateChangelog({ tag: "desktop-v1.0.0", cwd: dir }), /invalid release tag/);
+  assert.throws(() => generateChangelog({ tag: "v3.2.0-rc.1", cwd: dir }), /invalid release tag/);
+  assert.throws(() => generateChangelog({ tag: "v3.2.0", previous: "nope", cwd: dir }), /invalid previous tag/);
 
   const out = path.join(dir, "notes.md");
-  execFileSync(process.execPath, [script, "core", "v3.1.1", "v3.1.0", out], { cwd: dir });
-  const body = fs.readFileSync(out, "utf8");
-  assert.ok(body.startsWith(`${changelogStartMarker}\n\nFullscreen preview is here.`));
-  assert.ok(body.endsWith(`${changelogEndMarker}\n`));
+  execFileSync(process.execPath, [script, "v3.2.0", "v3.1.0", out], { cwd: dir });
+  assert.equal(fs.readFileSync(out, "utf8"), generateChangelog({ tag: "v3.2.0", previous: "v3.1.0", cwd: dir }));
 });

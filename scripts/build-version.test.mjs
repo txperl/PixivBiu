@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
 
-const helper = fileURLToPath(new URL("./previous-core-tag.sh", import.meta.url));
+const helper = fileURLToPath(new URL("./previous-tag.sh", import.meta.url));
 const makefile = fileURLToPath(new URL("../Makefile", import.meta.url));
 
 function repository(t) {
@@ -31,11 +31,11 @@ test("same-commit promotion and reruns use lower channel-compatible bases", (t) 
   commit();
   tag("v3.1.0-alpha.2");
   commit();
-  for (const name of ["v3.1.0-alpha.3", "v3.1.0-beta.1", "v3.1.0-rc.1", "v3.1.0", "v3.2.0", "desktop-v9.0.0", "v3.1.0-dev", "v3.1.0-alpha.03"]) tag(name);
+  for (const name of ["v3.1.0-alpha.3", "v3.1.0-beta.1", "v3.1.0-beta.2", "v3.1.0", "v3.2.0", "desktop-v9.0.0", "v3.1.0-rc.1", "v3.1.0-dev", "v3.1.0-alpha.03"]) tag(name);
   assert.equal(previous("v3.1.0"), "v3.0.1");
   assert.equal(previous("v3.1.0-alpha.3"), "v3.1.0-alpha.2");
   assert.equal(previous("v3.1.0-beta.1"), "v3.0.1");
-  assert.equal(previous("v3.1.0-rc.1"), "v3.1.0-beta.1");
+  assert.equal(previous("v3.1.0-beta.2"), "v3.1.0-beta.1");
   // Annotated tags must behave exactly like lightweight tags.
   git("tag", "-a", "v3.3.0", "-m", "annotated release");
   assert.equal(previous("v3.3.0"), "v3.2.0");
@@ -60,7 +60,7 @@ test("first release, malformed tags, and checkout mismatch", (t) => {
   const { tag, commit, previous, cwd, env } = repository(t);
   tag("v1.0.0");
   assert.equal(previous("v1.0.0"), "");
-  for (const name of ["desktop-v1.0.0", "v01.0.0", "v1.0.0-dev", "v1.0.0-beta1", "v1.0.0-alpha.01", "v9.0.0"]) {
+  for (const name of ["desktop-v1.0.0", "v1.0.0-rc.1", "v01.0.0", "v1.0.0-dev", "v1.0.0-beta1", "v1.0.0-alpha.01", "v9.0.0"]) {
     assert.notEqual(spawnSync("bash", [helper, name], { cwd, env }).status, 0);
   }
   commit();
@@ -88,9 +88,9 @@ test("GoReleaser receives the triggering tag explicitly", () => {
   const workflow = readFileSync(new URL("../.github/workflows/release.yml", import.meta.url), "utf8");
   const publishingStep = workflow.split("      - uses: goreleaser/goreleaser-action@")[1].split("\n      - name:")[0];
   assert.match(publishingStep, /GORELEASER_CURRENT_TAG: \$\{\{ github\.ref_name \}\}/);
-  assert.match(publishingStep, /args: release --clean --release-notes .+\/release-notes\.md/);
-  assert.match(workflow, /node scripts\/release-notes\.mjs core "\$RELEASE_TAG" "\$\{GORELEASER_PREVIOUS_TAG:-\}"/);
-  assert.match(workflow, /bash scripts\/previous-core-tag\.sh "\$RELEASE_TAG"/);
+  assert.match(publishingStep, /args: release --clean --release-notes \$\{\{ runner\.temp \}\}\/changelog\.md/);
+  assert.match(workflow, /node scripts\/release-notes\.mjs "\$RELEASE_TAG" "\$PREVIOUS_TAG" "\$RUNNER_TEMP\/changelog\.md"/);
+  assert.match(workflow, /bash scripts\/previous-tag\.sh "\$RELEASE_TAG"/);
 });
 
 test("source archives without Git metadata use dev-unknown", (t) => {

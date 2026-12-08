@@ -1,11 +1,10 @@
 # Build and publish multi-arch container images to GitHub Container Registry.
-# Additive to release.yml (GoReleaser binaries) — both fire on a pushed v* tag.
+# Called by release.yml once the release is public, with the release tag as
+# github.ref; run it by hand on a tag to retry an image alone.
 name: Docker
 
 on:
-  push:
-    tags:
-      - "v*"
+  workflow_call: {}
   workflow_dispatch: {}
 
 env:

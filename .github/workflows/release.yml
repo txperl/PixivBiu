@@ -1,27 +1,36 @@
 name: Release
 
-# Cross-compiles the self-contained binaries (frontend embedded) and publishes
-# them as a GitHub Release — the source the app's self-updater reads. GoReleaser
-# uploads the archives, checksums.txt, and its minisign signature
-# (checksums.txt.minisig); official binaries carry the matching public key(s)
-# and refuse a release whose checksums don't verify. Triggered by pushing a
-# semver tag:
-#   git tag v3.0.0 && git push origin v3.0.0
+# One tag releases PixivBiu at one version:
+#   git tag v3.2.0 && git push origin v3.2.0
+#
+#   core ──► desktop (macOS / Linux / Windows) ──► publish ──► docker
+#                                                         └──► bridge (temporary)
+#
+# Everything lands in ONE draft GitHub Release in this repository: GoReleaser's
+# signed core archives (what the core self-updater and CLI users download) and
+# electron-builder's installers + latest*.yml (what electron-updater reads). The
+# desktop jobs bundle the exact core archives the core job built. The draft goes
+# public only after every asset is present and the update metadata checks out,
+# so neither updater nor /releases/latest ever sees a half-built release, and
+# the Docker image is pushed only once the release is live.
 on:
   push:
     tags:
       - "v*"
 
 permissions:
-  contents: write # create the release and upload the archives + checksums
+  contents: write # create the draft release, upload assets, publish it
 
 jobs:
-  goreleaser:
-    name: GoReleaser
+  core:
+    name: Core
     environment: Public-Release
     runs-on: ubuntu-latest
+    env:
+      RELEASE_TAG: ${{ github.ref_name }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # full history so the changelog can diff against the prior tag
 
@@ -38,42 +47,55 @@ jobs:
           node-version: 24
           package-manager-cache: false
 
-      # Use the event tag even when stable/prerelease/desktop tags share HEAD.
-      # The helper validates it and only selects lower, channel-compatible bases.
+      # Use the event tag even when several release tags share HEAD. The helper
+      # validates its shape (stable/alpha/beta) and selects a lower,
+      # channel-compatible base.
       - name: Validate release tag and compute changelog base
-        env:
-          RELEASE_TAG: ${{ github.ref_name }}
         shell: bash
         run: |
           set -euo pipefail
-          prev="$(bash scripts/previous-core-tag.sh "$RELEASE_TAG")"
-          if [ -n "$prev" ]; then
-            echo "GORELEASER_PREVIOUS_TAG=$prev" >> "$GITHUB_ENV"
-            echo "changelog base: $prev -> $RELEASE_TAG"
-          else
-            echo "no qualifying previous tag; notes describe an initial release"
+          prev="$(bash scripts/previous-tag.sh "$RELEASE_TAG")"
+          echo "PREVIOUS_TAG=$prev" >> "$GITHUB_ENV"
+          echo "changelog base: ${prev:-none (initial release)} -> $RELEASE_TAG"
+
+      # A published version is never modified; reruns may only reuse a draft.
+      - name: Refuse an already-published release
+        shell: bash
+        run: |
+          set -euo pipefail
+          if is_draft="$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft' 2>/dev/null)"; then
+            if [ "$is_draft" != "true" ]; then
+              echo "::error::release $RELEASE_TAG is already published; refusing to modify it" >&2
+              exit 1
+            fi
+            echo "reusing draft release $RELEASE_TAG"
           fi
 
-      # User-facing notes from Conventional Commits since the base tag (scripts/
-      # release-notes.mjs, shared with the desktop train); an annotated tag's
-      # message leads as hand-written highlights. checkout rewrites the
-      # triggering tag as a lightweight ref, so refetch tags to restore it.
-      - name: Generate release notes
-        env:
-          RELEASE_TAG: ${{ github.ref_name }}
+      # User-facing notes from Conventional Commits since the base tag; an
+      # annotated tag's message leads as hand-written highlights. checkout
+      # rewrites the triggering tag as a lightweight ref, so refetch tags to
+      # restore it. Generated once and shared: the desktop jobs embed it in
+      # latest*.yml and the publish job fences it into the release page.
+      - name: Generate changelog
         shell: bash
         run: |
           set -euo pipefail
           git fetch --force --tags origin
-          node scripts/release-notes.mjs core "$RELEASE_TAG" "${GORELEASER_PREVIOUS_TAG:-}" "$RUNNER_TEMP/release-notes.md"
-          cat "$RUNNER_TEMP/release-notes.md" >> "$GITHUB_STEP_SUMMARY"
+          # Outside the checkout: GoReleaser refuses a dirty working tree.
+          node scripts/release-notes.mjs "$RELEASE_TAG" "$PREVIOUS_TAG" "$RUNNER_TEMP/changelog.md"
+          cat "$RUNNER_TEMP/changelog.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: changelog
+          path: ${{ runner.temp }}/changelog.md
+          if-no-files-found: error
 
       # Validate and normalize the self-updater trust anchor BEFORE GoReleaser
-      # publishes anything — its own guards would run too late. Two hazards:
-      #  - GoReleaser creates a public, non-draft GitHub Release and stamps the
-      #    binaries. A broken anchor here means shipping binaries that reject every
-      #    future release and only failing afterwards, where a corrected rerun
-      #    collides with the already-published release.
+      # uploads anything. Two hazards:
+      #  - A broken anchor means stamping binaries that reject every future
+      #    release. The draft keeps it private, but catching it here saves a
+      #    full build.
       #  - minisign public keys are base64 with no internal whitespace, but a fork
       #    might write "KEY1, KEY2". A space inside a `-X` ldflag value makes the Go
       #    linker treat the tail as a separate argument and the build fails, so we
@@ -109,8 +131,7 @@ jobs:
 
           # Pairing: sign a probe with the secret and confirm it verifies under one of
           # the trusted keys. Catches a MINISIGN_SECRET_KEY that doesn't correspond to
-          # UPDATE_PUBLIC_KEYS BEFORE GoReleaser publishes — otherwise we'd ship a
-          # release whose signed checksums every official client rejects.
+          # UPDATE_PUBLIC_KEYS before anything is built or uploaded.
           key_file="${RUNNER_TEMP}/minisign.key"
           printf '%s\n' "$MINISIGN_SECRET_KEY" > "$key_file"
           echo probe > probe.txt
@@ -130,10 +151,11 @@ jobs:
           echo "MINISIGN_SECRET_KEY_FILE=${key_file}" >> "$GITHUB_ENV"
           echo "public_keys=${keys}" >> "$GITHUB_OUTPUT"
 
+      # Builds, signs, and uploads into the draft (release.draft in .goreleaser.yaml).
       - uses: goreleaser/goreleaser-action@v6
         with:
           version: "~> v2"
-          args: release --clean --release-notes ${{ runner.temp }}/release-notes.md
+          args: release --clean --release-notes ${{ runner.temp }}/changelog.md
         env:
           GORELEASER_CURRENT_TAG: ${{ github.ref_name }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -144,9 +166,9 @@ jobs:
           # anchor step) feeds the `signs` block that produces checksums.txt.minisig.
           UPDATE_PUBLIC_KEYS: ${{ steps.anchor.outputs.public_keys }}
 
-      # Belt & braces: confirm the published signature actually verifies under a
-      # trusted key before declaring the release good. The pairing probe above
-      # makes a failure here nearly impossible, but this checks the real artifact.
+      # Belt & braces: confirm the signature actually verifies under a trusted
+      # key. The pairing probe above makes a failure here nearly impossible, but
+      # this checks the real artifact.
       - name: Verify checksums signature
         env:
           UPDATE_PUBLIC_KEYS: ${{ steps.anchor.outputs.public_keys }}
@@ -161,3 +183,237 @@ jobs:
           done
           echo "checksums.txt.minisig does not verify under any trusted key" >&2
           exit 1
+
+      # The desktop jobs bundle these exact archives: the binary inside each
+      # desktop app is byte-for-byte the one CLI users download.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: core-archives
+          path: |
+            dist/PixivBiu_*.tar.gz
+            dist/PixivBiu_*.zip
+          if-no-files-found: error
+
+  desktop:
+    name: Desktop (${{ matrix.os }})
+    needs: core
+    environment: Public-Release
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+
+      # node + npm drive the Electron build / electron-builder. No Go or Bun:
+      # the core job already built the core and the embedded SPA.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: core-archives
+          path: core-archives
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: changelog
+          path: ${{ runner.temp }}/changelog
+
+      # Stage the host platform's binary per-arch into desktop/resources/<arch>
+      # (electron-builder embeds the matching slice via extraResources). On
+      # macOS this stages both the x64 and arm64 slices for the per-arch split.
+      - name: Stage the core binary
+        shell: bash
+        run: bash scripts/stage-core.sh core-archives desktop/resources
+
+      # electron-updater compares the app's package.json version against the
+      # feed, and the desktop app shares the release's version.
+      - name: Set the desktop version from the tag
+        shell: bash
+        run: cd desktop && npm version --no-git-tag-version --allow-same-version "${GITHUB_REF_NAME#v}"
+
+      - name: Install desktop deps
+        # npm ci (not install): clean, lockfile-exact, faster in CI. The version
+        # bump above updates package-lock.json too, so the two stay in sync.
+        run: cd desktop && npm ci
+
+      # Compile main/preload, then package for the host platform (macOS builds
+      # both arches: dmg+zip for x64 and arm64) and upload the artifacts +
+      # update metadata (latest*.yml) into the draft the core job created
+      # (publish block in electron-builder.yml). Each runner uploads only its
+      # own platform's files, so the parallel matrix never collides. macOS
+      # signs + notarizes; Windows signs via Azure Trusted Signing when
+      # provisioned (falls back to unsigned otherwise); Linux is unsigned.
+      - name: Build & upload into the draft release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # macOS Developer ID cert (.p12) + notarization credentials. Keep
+          # these empty on Windows: electron-builder otherwise treats the Apple
+          # certificate as a generic CSC_LINK and attempts Authenticode signing.
+          CSC_LINK: ${{ runner.os == 'macOS' && secrets.MAC_CSC_LINK || '' }}
+          CSC_KEY_PASSWORD: ${{ runner.os == 'macOS' && secrets.MAC_CSC_KEY_PASSWORD || '' }}
+          APPLE_ID: ${{ runner.os == 'macOS' && secrets.APPLE_ID || '' }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ runner.os == 'macOS' && secrets.APPLE_APP_SPECIFIC_PASSWORD || '' }}
+          APPLE_TEAM_ID: ${{ runner.os == 'macOS' && secrets.APPLE_TEAM_ID || '' }}
+          # Windows Azure Trusted Signing. Non-secret account config as repo vars;
+          # the service-principal auth as secrets. Signing is skipped (build stays
+          # unsigned) unless WIN_AZURE_ENDPOINT is set — provisioning is external
+          # and takes ~days, so this stays inert until then.
+          WIN_AZURE_ENDPOINT: ${{ vars.WIN_AZURE_ENDPOINT }}
+          WIN_AZURE_PUBLISHER_NAME: ${{ vars.WIN_AZURE_PUBLISHER_NAME }}
+          WIN_AZURE_ACCOUNT: ${{ vars.WIN_AZURE_ACCOUNT }}
+          WIN_AZURE_CERT_PROFILE: ${{ vars.WIN_AZURE_CERT_PROFILE }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+        run: |
+          set -euo pipefail
+          cd desktop
+          npm run build
+          # `always` uploads from this tag build; the release stays a draft until
+          # the publish job below flips it live. Embed the shared changelog as
+          # releaseNotes in latest*.yml: electron-updater prefers it over
+          # scraping the whole release page from the GitHub feed.
+          args=(--publish always -c.releaseInfo.releaseNotesFile="$RUNNER_TEMP/changelog/changelog.md")
+          # Inject Azure Trusted Signing only on Windows and only when provisioned.
+          if [ "${RUNNER_OS:-}" = "Windows" ] && [ -n "${WIN_AZURE_ENDPOINT:-}" ]; then
+            # publisherName is a top-level win option; only endpoint/account/profile
+            # belong under azureSignOptions (any extra key there is forwarded
+            # verbatim to Invoke-TrustedSigning and would fail as an unknown param).
+            args+=(
+              -c.win.publisherName="${WIN_AZURE_PUBLISHER_NAME}"
+              -c.win.azureSignOptions.endpoint="${WIN_AZURE_ENDPOINT}"
+              -c.win.azureSignOptions.codeSigningAccountName="${WIN_AZURE_ACCOUNT}"
+              -c.win.azureSignOptions.certificateProfileName="${WIN_AZURE_CERT_PROFILE}"
+            )
+          fi
+          npx electron-builder "${args[@]}"
+
+      # The packager hooks validate contents before signing and measure the
+      # final app/artifacts afterwards. Failure keeps the release in draft.
+      - name: Save package size reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-size-${{ runner.os }}
+          path: desktop/out/size-reports/
+          if-no-files-found: error
+
+  # Flip the draft live only after every platform uploaded, the draft holds
+  # exactly the expected core and desktop assets, and the updater metadata
+  # references those exact filenames and embeds the changelog. The body is
+  # rendered from the same verified names: changelog, then the download table.
+  publish:
+    name: Publish
+    needs: desktop
+    environment: Public-Release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: changelog
+          path: ${{ runner.temp }}/changelog
+
+      - name: Verify completeness & publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          repo="$GITHUB_REPOSITORY"
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+          mkdir -p "$work/metadata"
+
+          is_draft="$(gh release view "$tag" --repo "$repo" --json isDraft --jq '.isDraft')"
+          if [ "$is_draft" != "true" ]; then
+            echo "::error::release $tag is already published; refusing to modify it" >&2
+            exit 1
+          fi
+          gh release view "$tag" --repo "$repo" --json assets --jq '[.assets[].name]' > "$work/assets.json"
+          gh release download "$tag" --repo "$repo" --pattern 'latest*.yml' --dir "$work/metadata"
+
+          node scripts/release.mjs verify "$tag" "$repo" \
+            "$work/assets.json" "$work/metadata" "$RUNNER_TEMP/changelog/changelog.md" "$work/body.md"
+          title="$(node scripts/release.mjs title "$tag")"
+
+          # A prerelease (v3.2.0-beta.1) must not become the repo's "latest":
+          # /releases/latest and stable-channel updaters stay on the last stable,
+          # while beta/alpha updaters still see the prerelease.
+          if [[ "$tag" == *-* ]]; then
+            gh release edit "$tag" --repo "$repo" --title "$title" --notes-file "$work/body.md" \
+              --draft=false --prerelease
+          else
+            gh release edit "$tag" --repo "$repo" --title "$title" --notes-file "$work/body.md" \
+              --draft=false --prerelease=false --latest
+          fi
+
+  docker:
+    name: Docker
+    needs: publish
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/docker.yml
+
+  # TEMPORARY bridge for desktop installs from before the unified release.
+  # Their packaged feed is the retired PixivBiu-Desktop repository, so mirror
+  # this release's desktop files and body there byte for byte. The app they
+  # install reads this repository (electron-builder.yml `publish`), so after one
+  # bridged update they follow the main feed. Runs only while the repository
+  # variable LEGACY_DESKTOP_REPO is set. Once installs have moved over, unset it,
+  # delete this job and the DESKTOP_RELEASES_TOKEN secret, and archive the repo.
+  bridge:
+    name: Bridge legacy desktop feed
+    needs: publish
+    if: vars.LEGACY_DESKTOP_REPO != ''
+    environment: Public-Release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Mirror desktop assets into the legacy feed
+        env:
+          LEGACY_REPO: ${{ vars.LEGACY_DESKTOP_REPO }}
+          LEGACY_TOKEN: ${{ secrets.DESKTOP_RELEASES_TOKEN }}
+          SOURCE_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+          mkdir -p "$work/assets"
+
+          if is_draft="$(GH_TOKEN="$LEGACY_TOKEN" gh release view "$tag" --repo "$LEGACY_REPO" --json isDraft --jq '.isDraft' 2>/dev/null)"; then
+            if [ "$is_draft" != "true" ]; then
+              echo "release $tag is already live in $LEGACY_REPO; nothing to bridge"
+              exit 0
+            fi
+          else
+            GH_TOKEN="$LEGACY_TOKEN" gh release create "$tag" --repo "$LEGACY_REPO" --draft \
+              --title "$tag" --notes "Mirroring ${GITHUB_REPOSITORY} ${tag}."
+          fi
+
+          GH_TOKEN="$SOURCE_TOKEN" gh release view "$tag" --repo "$GITHUB_REPOSITORY" \
+            --json name --jq '.name' > "$work/title"
+          GH_TOKEN="$SOURCE_TOKEN" gh release view "$tag" --repo "$GITHUB_REPOSITORY" \
+            --json body --jq '.body' > "$work/body.md"
+          GH_TOKEN="$SOURCE_TOKEN" gh release download "$tag" --repo "$GITHUB_REPOSITORY" \
+            --pattern 'PixivBiu-Desktop-*' --pattern 'latest*.yml' --dir "$work/assets"
+          GH_TOKEN="$LEGACY_TOKEN" gh release upload "$tag" --repo "$LEGACY_REPO" --clobber "$work"/assets/*
+
+          flags=(--draft=false --prerelease=false --latest)
+          [[ "$tag" != *-* ]] || flags=(--draft=false --prerelease)
+          GH_TOKEN="$LEGACY_TOKEN" gh release edit "$tag" --repo "$LEGACY_REPO" \
+            --title "$(cat "$work/title")" --notes-file "$work/body.md" "${flags[@]}"

@@ -7,7 +7,7 @@ ghcr.io/txperl/pixivbiu:latest     # moving stable tag
 ghcr.io/txperl/pixivbiu:3.0.0      # example explicit version; choose an existing release
 ```
 
-For configuration details see [Configuration](CONFIGURATION.md); image publishing is part of the [core release train](RELEASE.md).
+For configuration details see [Configuration](CONFIGURATION.md); the image is published with each [release](RELEASE.md).
 
 ## Quick start (Docker Compose)
 

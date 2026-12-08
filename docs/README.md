@@ -1,6 +1,6 @@
 # Documentation
 
-PixivBiu's documentation describes the v3 code in this checkout. For an installed release, use the documentation at its source tag when behavior differs. The core includes the web UI; desktop bundles a separately versioned, pinned core.
+PixivBiu's documentation describes the v3 code in this checkout. For an installed release, use the documentation at its source tag when behavior differs. The core includes the web UI; desktop bundles the core of the same release.
 
 ## Use and operate PixivBiu
 

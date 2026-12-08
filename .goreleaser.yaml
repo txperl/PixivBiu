@@ -1,8 +1,9 @@
 # GoReleaser config — https://goreleaser.com
 # Produces self-contained, cross-platform binaries with the frontend SPA
-# baked in (see internal/web), plus checksums and the generated release notes, and
-# publishes them as a GitHub Release. Triggered by .github/workflows/release.yml
-# on a pushed `v*` tag. Validate locally with:
+# baked in (see internal/web), plus signed checksums, into the draft GitHub
+# Release that .github/workflows/release.yml assembles for a pushed `v*` tag;
+# the desktop installers join the same draft before it goes public. Validate
+# locally with:
 #   goreleaser check
 #   goreleaser release --snapshot --clean
 version: 2
@@ -80,11 +81,11 @@ snapshot:
   # a legacy non-semver one (e.g. v2.6.4b) — real releases use the semver tag.
   version_template: "0.0.0-snapshot-{{ .ShortCommit }}"
 
-# Release notes come from scripts/release-notes.mjs (the same generator as the
-# desktop train), passed by the Release workflow as --release-notes, which
-# replaces GoReleaser's own changelog. The notes' format is a contract with the
-# app's release-notes dialog; preview with
-#   node scripts/release-notes.mjs core <tag> <previous-tag> /dev/stdout
+# Release notes come from scripts/release-notes.mjs, passed by the Release
+# workflow as --release-notes in place of GoReleaser's own changelog; the
+# workflow's publish job replaces the draft body with the full release page
+# (scripts/release.mjs). Preview the notes with
+#   node scripts/release-notes.mjs <tag> <previous-tag> /dev/stdout
 
 release:
   # owner/name are intentionally omitted: GoReleaser infers the GitHub release
@@ -93,7 +94,10 @@ release:
   # brand and must match the asset-name prefix in internal/update/update.go; a
   # fork that rebrands changes both.)
   #
-  # Tags with a prerelease suffix (e.g. v3.0.0-beta.1) are flagged as
-  # pre-releases on GitHub automatically.
-  prerelease: auto
-  draft: false
+  # Always a draft: the desktop jobs upload into it and the workflow's publish
+  # job makes it public (and sets prerelease/latest) once every asset verifies.
+  # A rerun reuses the draft and replaces its own partial uploads; the workflow
+  # refuses to run against an already-published release.
+  draft: true
+  use_existing_draft: true
+  replace_existing_artifacts: true

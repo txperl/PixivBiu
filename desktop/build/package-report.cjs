@@ -17,7 +17,7 @@ exports.default = function reportPackages(result) {
             .sort().map(file => ({ name: path.basename(file), bytes: fs.statSync(file).size }));
         const report = { schemaVersion: 1, platform: layout.platform, arch: layout.arch, ...versions, ...measurePackage(layout), artifacts };
         fs.writeFileSync(path.join(reportDir, `${key}.json`), `${JSON.stringify(report, null, 2)}\n`);
-        summary += `### ${key}\n\nDesktop ${report.version}; Electron ${report.electronVersion}; core release ${report.coreReleaseVersion ?? "local/unverified"}; pin ${report.corePin}.\n\n`;
+        summary += `### ${key}\n\nDesktop ${report.version}; Electron ${report.electronVersion}; core SHA-256 ${report.stagedCoreSha256}.\n\n`;
         summary += "| Component | Bytes | MiB |\n| --- | ---: | ---: |\n";
         for (const field of ["expandedBytes", "localeBytes", "coreBytes", "asarBytes", "asarUnpackedBytes"]) {
             summary += `| ${field} | ${report[field]} | ${(report[field] / 2 ** 20).toFixed(2)} |\n`;
