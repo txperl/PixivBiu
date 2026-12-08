@@ -75,7 +75,7 @@ git push origin v3.0.0
 
 Multiple tags may point at the same commit (for example alpha and stable): the workflow explicitly passes the triggering tag to GoReleaser. Changelog selection only considers lower versions accepted by the release channel.
 
-GoReleaser builds the embedded web UI and generates the release notes automatically. A successful update check confirms required assets exist; installation performs signature/hash verification. For an independent download audit, use [verify a published archive](RELEASE_REFERENCE.md#verify-a-published-archive). Container users update by [replacing the image](DOCKER.md#updating).
+GoReleaser builds the embedded web UI; the workflow generates the release notes from Conventional Commits (see [changelogs](RELEASE_REFERENCE.md#changelogs)). To add hand-written highlights, push an annotated tag: `git tag -a v3.2.0 -m "…"`. A successful update check confirms required assets exist; installation performs signature/hash verification. For an independent download audit, use [verify a published archive](RELEASE_REFERENCE.md#verify-a-published-archive). Container users update by [replacing the image](DOCKER.md#updating).
 
 ## Desktop release train
 

@@ -33,6 +33,11 @@ jobs:
       # so bun must be on PATH for the release run.
       - uses: oven-sh/setup-bun@v2
 
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+
       # Use the event tag even when stable/prerelease/desktop tags share HEAD.
       # The helper validates it and only selects lower, channel-compatible bases.
       - name: Validate release tag and compute changelog base
@@ -46,8 +51,22 @@ jobs:
             echo "GORELEASER_PREVIOUS_TAG=$prev" >> "$GITHUB_ENV"
             echo "changelog base: $prev -> $RELEASE_TAG"
           else
-            echo "no qualifying previous tag; GoReleaser uses its default"
+            echo "no qualifying previous tag; notes describe an initial release"
           fi
+
+      # User-facing notes from Conventional Commits since the base tag (scripts/
+      # release-notes.mjs, shared with the desktop train); an annotated tag's
+      # message leads as hand-written highlights. checkout rewrites the
+      # triggering tag as a lightweight ref, so refetch tags to restore it.
+      - name: Generate release notes
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --force --tags origin
+          node scripts/release-notes.mjs core "$RELEASE_TAG" "${GORELEASER_PREVIOUS_TAG:-}" "$RUNNER_TEMP/release-notes.md"
+          cat "$RUNNER_TEMP/release-notes.md" >> "$GITHUB_STEP_SUMMARY"
 
       # Validate and normalize the self-updater trust anchor BEFORE GoReleaser
       # publishes anything — its own guards would run too late. Two hazards:
@@ -114,7 +133,7 @@ jobs:
       - uses: goreleaser/goreleaser-action@v6
         with:
           version: "~> v2"
-          args: release --clean
+          args: release --clean --release-notes ${{ runner.temp }}/release-notes.md
         env:
           GORELEASER_CURRENT_TAG: ${{ github.ref_name }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
