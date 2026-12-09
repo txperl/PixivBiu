@@ -1,9 +1,10 @@
-import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { hashKey, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router";
 import { useAuth } from "@/features/auth";
 import { useMessages } from "@/i18n";
 import { useApiErrorMessage } from "@/lib/api";
+import { useCachedQueryData, useIsMutatingKey } from "@/lib/query/keyed-cache";
 import { useInvalidateIllustLists } from "@/lib/query/use-invalidate-illust-lists";
 import { useChangeEffect } from "@/lib/use-change-effect";
 import {
@@ -51,13 +52,14 @@ export function useIllustBookmark({ illustId, isBookmarked, bookmarkCount, loadD
     const quickOpen = useRef(false);
     const key = bookmarkDetailKey(account, illustId);
     const mutationKey = ["bookmark-mutation", account, illustId] as const;
-    const pendingCount = useIsMutating({ mutationKey, exact: true });
-    const detailQuery = useQuery({
-        ...bookmarkDetailOptions(account, illustId),
-        enabled:
-            !!status?.authenticated && (loadDetail || editorOpen || quickEditorOpen || (popoverOpen && isBookmarked)),
-    });
-    const bookmarked = detailQuery.data?.is_bookmarked ?? isBookmarked;
+    const pendingCount = useIsMutatingKey(mutationKey);
+    // Cards render this hook by the hundred, so it only reads cached detail; the
+    // fetching observer (useBookmarkDetailQuery) mounts with the chooser, editor
+    // or viewer that needs it, enabled under the same conditions as before.
+    const detail = useCachedQueryData<BookmarkDetail>(key);
+    const detailEnabled =
+        !!status?.authenticated && (loadDetail || editorOpen || quickEditorOpen || (popoverOpen && isBookmarked));
+    const bookmarked = detail?.is_bookmarked ?? isBookmarked;
     const generation = session.current.generation;
     const resetEditors = () => {
         setEditorOpen(false);
@@ -88,9 +90,10 @@ export function useIllustBookmark({ illustId, isBookmarked, bookmarkCount, loadD
             if (error) throw error;
         },
         onMutate: async (vars) => {
+            const keyHash = hashKey(key);
             await client.cancelQueries({
                 predicate: (query) =>
-                    JSON.stringify(query.queryKey) === JSON.stringify(key) ||
+                    query.queryHash === keyHash ||
                     (query.state.data !== undefined &&
                         query.state.fetchMeta?.fetchMore == null &&
                         query.meta?.skipListInvalidation !== true),
@@ -242,8 +245,11 @@ export function useIllustBookmark({ illustId, isBookmarked, bookmarkCount, loadD
             void client.invalidateQueries({ queryKey: key, exact: true });
         }
     };
-    const restrict = detailQuery.data?.restrict;
+    const restrict = detail?.restrict;
     return {
+        account,
+        illustId,
+        detailEnabled,
         // Navigation resets only matter while something is open or shown; see
         // BookmarkNavigationReset.
         engaged: bookmarkEditorEngaged({ popoverOpen, editorOpen, quickEditorOpen, errorTitle }),
@@ -253,8 +259,6 @@ export function useIllustBookmark({ illustId, isBookmarked, bookmarkCount, loadD
         pending: pendingCount > 0,
         errorTitle,
         currentRestrict: bookmarked && (restrict === "public" || restrict === "private") ? restrict : null,
-        restrictLoading: bookmarked && detailQuery.isFetching,
-        detailQuery,
         editorOpen,
         setEditorOpen,
         openEditor,
@@ -287,6 +291,15 @@ export function useIllustBookmark({ illustId, isBookmarked, bookmarkCount, loadD
         save: (value: Restrict | undefined, tags?: string[]) => submit(true, value, tags),
         remove: () => submit(false),
     };
+}
+
+// The fetching observer for a bookmark's detail. Mount it only where the detail
+// is shown (chooser, editor, viewer); it creates the cache entry the cards read.
+export function useBookmarkDetailQuery(bookmark: IllustBookmark) {
+    return useQuery({
+        ...bookmarkDetailOptions(bookmark.account, bookmark.illustId),
+        enabled: bookmark.detailEnabled,
+    });
 }
 
 // Closes a bookmark's editors and clears its error when the URL moves to a
