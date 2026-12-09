@@ -376,6 +376,7 @@
     "settings_value_off": "關閉",
     "settings_discard": "放棄變更",
     "settings_saving": "儲存中…",
+    "settings_keep_running": "關閉視窗後繼續執行",
     "settings_save_count": "儲存（{count} 項）",
     "settings_restarting": "正在重新啟動…",
     "settings_restart_count": "立即重新啟動（{count} 項）",

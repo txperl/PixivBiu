@@ -148,6 +148,9 @@ const copies = [
   ["icon-512", 512, path.join(build, "icon.png")],
   ["web-favicon-64", 64, path.join(root, "frontend", "public", "favicon.png")],
   ["web-logo-120", 120, path.join(root, "frontend", "src", "assets", "logo.png")],
+  // macOS menu bar template image; the name tells Electron to treat it as one.
+  ["tray-template-18", 18, path.join(build, "trayTemplate.png")],
+  ["tray-template-36", 36, path.join(build, "trayTemplate@2x.png")],
 ];
 
 for (const [name, size, destination] of copies) writeFileSync(destination, readExport(name, size));

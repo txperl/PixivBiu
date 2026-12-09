@@ -141,6 +141,8 @@ function verifyPackage(layout) {
     regularFile(path.join(layout.resources, "app-update.yml"));
     regularFile(path.join(layout.resources, "icon.png"));
     regularFile(path.join(layout.resources, "icon.ico"));
+    regularFile(path.join(layout.resources, "trayTemplate.png"));
+    regularFile(path.join(layout.resources, "trayTemplate@2x.png"));
     const licenses = layout.platform === "darwin" ? layout.resources : layout.appRoot;
     regularFile(path.join(licenses, "LICENSE.electron.txt"));
     regularFile(path.join(licenses, "LICENSES.chromium.html"));

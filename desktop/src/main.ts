@@ -1,5 +1,5 @@
 import path from "node:path";
-import { app, BrowserWindow, dialog, ipcMain, nativeTheme, session, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, nativeTheme, session, shell, type Tray } from "electron";
 import { createCore } from "./core-process";
 import type { CoreSupervisor, CoreFailure, CoreState } from "./core-supervisor";
 import { installCoreProtocol, registerCoreScheme } from "./core-protocol";
@@ -17,7 +17,8 @@ import {
 } from "./security";
 import { THEME_PREFERENCE_KEY, themeSourceFromPreference } from "./theme";
 import { applyWindowTheme, chromeArgs, chromeOptions, trackWindowChrome, type WindowChromeState } from "./window-chrome";
-import { PreferenceStore } from "./preferences";
+import { PreferenceStore, TRAY_KEY } from "./preferences";
+import { createTray, setTrayMenu, supportsTray, trayLocale } from "./tray";
 import { restoreWindowState, trackWindowState } from "./window-state";
 
 // Keep this in sync with electron-builder.yml::appId. NSIS assigns the same
@@ -51,6 +52,12 @@ let readWindowChrome: (() => WindowChromeState) | null = null;
 let core: CoreSupervisor | null = null;
 let failureURL: string | null = null;
 let mainDocumentURL: string | null = null;
+const SETTINGS_URL = CORE_BASE_URL + "settings";
+// A one-shot route for the next SPA load (Settings opened without a live SPA).
+let pendingURL: string | null = null;
+let preferences: PreferenceStore | null = null;
+let keepRunning = false;
+let tray: Tray | null = null;
 let quitting = false;
 let quitReady = false;
 let quitOperation: Promise<void> | null = null;
@@ -58,11 +65,75 @@ let cancelUpdateQuit: (() => void) | undefined;
 let beginUpdateQuit: (() => void) | undefined;
 let ordinaryQuitPending = false;
 
+// Closing the window keeps the core running when there is a way back: the
+// Dock on macOS, the tray on Windows. Otherwise closing the window quits.
+const keepsCoreRunning = () => keepRunning && (process.platform === "darwin" || tray !== null);
+
+// Every reopen path (Dock, tray, second launch) lands here. A new window also
+// retries a core that failed while no window was open.
+function openMainWindow(): void {
+    if (quitting) return;
+    if (!mainWindow) {
+        createMainWindow();
+        void core?.start();
+        return;
+    }
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+}
+
+// A mounted SPA navigates in place; otherwise the next SPA load opens Settings.
+function openSettings(): void {
+    if (quitting) return;
+    const existing = mainWindow;
+    pendingURL = SETTINGS_URL;
+    openMainWindow();
+    if (!existing || core?.state !== "ready") return;
+    const contents = existing.webContents;
+    const url = contents.getURL();
+    if (contents.isLoadingMainFrame() || !isTrustedCoreURL(url)) {
+        loadMainURL(takeEntryURL());
+        return;
+    }
+    pendingURL = null;
+    if (url !== SETTINGS_URL) contents.send("pixivbiu:open-settings");
+}
+
+function takeEntryURL(): string {
+    const url = pendingURL ?? CORE_BASE_URL;
+    pendingURL = null;
+    return url;
+}
+
+const trayActions = { open: openMainWindow, openSettings };
+
+// The tray exists exactly while keep-running is on and the app is not quitting.
+function syncTray(): void {
+    const wanted = keepRunning && !quitting;
+    if (!wanted) {
+        tray?.destroy();
+        tray = null;
+    } else if (!tray) {
+        tray = createTray(TRAY_ICON, trayLocale(preferences?.read().PARAGLIDE_LOCALE), trayActions);
+    }
+}
+
+function trySyncTray(): void {
+    try {
+        syncTray();
+    } catch {
+        console.warn("[desktop] Could not create the tray icon");
+    }
+}
+
 const PRELOAD = path.join(__dirname, "preload.js");
 const APP_ICON_NAME = process.platform === "win32" ? "icon.ico" : "icon.png";
-const APP_ICON = app.isPackaged
-    ? path.join(process.resourcesPath, APP_ICON_NAME)
-    : path.join(__dirname, "..", "build", APP_ICON_NAME);
+const resource = (name: string) => app.isPackaged
+    ? path.join(process.resourcesPath, name)
+    : path.join(__dirname, "..", "build", name);
+const APP_ICON = resource(APP_ICON_NAME);
+const TRAY_ICON = process.platform === "darwin" ? resource("trayTemplate.png") : APP_ICON;
 
 const failureMessages: Record<CoreFailure, string> = {
     start_failed: "The local service could not start. Check the logs, then try again.",
@@ -95,7 +166,7 @@ function showCoreState(state: CoreState, failure?: CoreFailure): void {
         failureURL = null;
         // A settings restart keeps the SPA mounted: its existing REST/SSE
         // reconnect paths pick up the supervisor's new port through the proxy.
-        if (mainDocumentURL !== CORE_BASE_URL) loadMainURL(CORE_BASE_URL);
+        if (!mainDocumentURL || !isTrustedCoreURL(mainDocumentURL)) loadMainURL(takeEntryURL());
     }
 }
 
@@ -104,6 +175,7 @@ function resumeAfterFailedUpdate(): void {
     quitting = false;
     quitReady = false;
     core = createCore(showCoreState);
+    trySyncTray();
     if (!mainWindow) createMainWindow();
     void core.start();
 }
@@ -111,14 +183,22 @@ function resumeAfterFailedUpdate(): void {
 async function prepareQuit(): Promise<void> {
     if (quitReady) return;
     if (quitOperation) return quitOperation;
+    // In the background mode the app disappears at once while the core drains;
+    // otherwise the window stays available during cleanup.
+    const background = keepsCoreRunning();
     quitting = true;
+    syncTray();
+    if (background) mainWindow?.hide();
     quitOperation = (async () => {
         await core?.stop();
         if (core?.state === "failed") throw new Error("The local service could not be stopped. Please try closing PixivBiu again.");
         quitReady = true;
     })().catch(error => {
+        // Bring back a way to retry.
         quitting = false;
+        trySyncTray();
         if (core?.state === "failed") showCoreState(core.state, core.failure);
+        if (background) openMainWindow();
         throw error;
     }).finally(() => { quitOperation = null; });
     return quitOperation;
@@ -128,9 +208,7 @@ async function prepareQuit(): Promise<void> {
 // request the OS encryption key. Protocol, network and permissions share this session.
 const mainSession = () => session.fromPartition("pixivbiu-main");
 
-// createMainWindow is re-entrant: on macOS the window is recreated on dock
-// activate against the already-running core. One-time wiring (core, updater,
-// IPC, menu) lives in app.whenReady below.
+// Reopening from the Dock or tray shares the running core and existing IPC.
 function createMainWindow(): void {
     const state = restoreWindowState();
     const win = new BrowserWindow({
@@ -181,12 +259,12 @@ function createMainWindow(): void {
         if (core?.port == null || !isTrustedCoreURL(url)) e.preventDefault();
     });
 
-    win.once("ready-to-show", () => win.show());
+    win.once("ready-to-show", () => {
+        if (!ordinaryQuitPending) win.show();
+    });
     win.on("close", event => {
-        // Keep the last Windows/Linux window available while cleanup runs,
-        // including when an OS termination failure needs another close attempt.
-        // macOS window dismissal still keeps downloads alive in the Dock.
-        if (process.platform !== "darwin" && !quitReady) {
+        // Keep a window available during cleanup when close also means quit.
+        if (!keepsCoreRunning() && !quitReady) {
             event.preventDefault();
             if (!ordinaryQuitPending) app.quit();
         }
@@ -196,11 +274,12 @@ function createMainWindow(): void {
             mainWindow = null;
             readWindowChrome = null;
             mainDocumentURL = null;
+            pendingURL = null;
         }
     });
 
     if (core?.state === "failed") showCoreState("failed", core.failure);
-    else loadMainURL(core?.port != null ? CORE_BASE_URL : startingPage());
+    else loadMainURL(core?.port != null ? takeEntryURL() : startingPage());
 }
 
 // Spawn the core now instead of after app.whenReady(): it needs only child
@@ -210,27 +289,20 @@ function createMainWindow(): void {
 if (gotInstanceLock) {
     core = createCore(showCoreState);
     void core.start();
-}
-
-if (gotInstanceLock) {
-    app.on("second-instance", () => {
-        if (quitting) return;
-        if (!mainWindow) {
-            createMainWindow();
-            return;
-        }
-        if (mainWindow.isMinimized()) mainWindow.restore();
-        mainWindow.focus();
-    });
+    app.on("second-instance", () => void app.whenReady().then(openMainWindow));
 
     app.whenReady().then(async () => {
         if (quitting) return;
-        installMenu();
+        installMenu({ openSettings });
         installCoreProtocol(mainSession(), () => core?.port ?? null);
-        const preferences = new PreferenceStore(path.join(app.getPath("userData"), "ui-preferences.json"));
+        const store = new PreferenceStore(path.join(app.getPath("userData"), "ui-preferences.json"));
+        preferences = store;
+        const saved = store.read();
+        keepRunning = supportsTray && saved[TRAY_KEY] !== "false";
+        trySyncTray();
         // Follow the SPA's appearance preference natively (theme.ts), before
         // the first window is created so it opens in the right colors.
-        nativeTheme.themeSource = themeSourceFromPreference(preferences.read()[THEME_PREFERENCE_KEY]);
+        nativeTheme.themeSource = themeSourceFromPreference(saved[THEME_PREFERENCE_KEY]);
         nativeTheme.on("updated", () => {
             if (mainWindow) applyWindowTheme(mainWindow, nativeTheme.shouldUseDarkColors);
         });
@@ -240,11 +312,28 @@ if (gotInstanceLock) {
         });
         ipcMain.handle("pixivbiu:preferences-read", (event) => {
             if (!isTrustedIPCEvent(event, mainWindow)) throw new Error("unauthorized_ipc");
-            return preferences.read();
+            return { ...store.read(), [TRAY_KEY]: String(keepsCoreRunning()) };
         });
         ipcMain.handle("pixivbiu:preferences-write", (event, key: unknown, value: unknown) => {
             if (!isTrustedIPCEvent(event, mainWindow)) throw new Error("unauthorized_ipc");
-            preferences.write(key, value);
+            if (key === TRAY_KEY) {
+                if (quitting) throw new Error("quit_pending");
+                if (!supportsTray || (value !== "true" && value !== "false")) throw new Error("invalid_preference");
+                // The lifecycle change commits only once the tray matches it.
+                const previous = keepRunning;
+                keepRunning = value === "true";
+                try {
+                    syncTray();
+                    store.write(key, value);
+                } catch (error) {
+                    keepRunning = previous;
+                    trySyncTray();
+                    throw error;
+                }
+                return;
+            }
+            store.write(key, value);
+            if (tray && key === "PARAGLIDE_LOCALE" && typeof value === "string") setTrayMenu(tray, trayLocale(value), trayActions);
             if (key === THEME_PREFERENCE_KEY) nativeTheme.themeSource = themeSourceFromPreference(value);
         });
 
@@ -290,29 +379,24 @@ if (gotInstanceLock) {
         cancelUpdateQuit = updateLifecycle?.cancelQuit;
         beginUpdateQuit = updateLifecycle?.beginQuit;
 
-        app.on("activate", () => {
-            if (BrowserWindow.getAllWindows().length === 0) {
-                if (quitting) return;
-                createMainWindow();
-                void core?.start();
-            }
+        // macOS focuses visible windows itself; recreate or restore otherwise.
+        app.on("activate", (_event, hasVisibleWindows) => {
+            if (!hasVisibleWindows) openMainWindow();
         });
     });
 }
 
-// macOS: closing the window keeps the app (and the core sidecar) alive in the
-// dock — activate recreates the window against the same core, so downloads
-// keep running. Elsewhere the last window ends the app.
 app.on("window-all-closed", () => {
-    if (process.platform !== "darwin") app.quit();
+    if (!keepsCoreRunning()) app.quit();
 });
 
 // The core is a child tied to this app — never leave it orphaned.
 app.on("before-quit", (event) => {
     beginUpdateQuit?.();
     if (quitReady || !gotInstanceLock) return;
-    ordinaryQuitPending = true;
     event.preventDefault();
+    if (ordinaryQuitPending) return;
+    ordinaryQuitPending = true;
     void prepareQuit().then(() => app.quit()).catch(error => {
         ordinaryQuitPending = false;
         cancelUpdateQuit?.();

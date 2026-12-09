@@ -376,6 +376,7 @@
     "settings_value_off": "关闭",
     "settings_discard": "放弃更改",
     "settings_saving": "保存中…",
+    "settings_keep_running": "关闭窗口后继续运行",
     "settings_save_count": "保存（{count} 项）",
     "settings_restarting": "正在重启…",
     "settings_restart_count": "立即重启（{count} 项）",

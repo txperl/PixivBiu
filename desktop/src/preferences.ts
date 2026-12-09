@@ -3,12 +3,14 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 
 // This is a UI preference store, never a credential or arbitrary file bridge.
+export const TRAY_KEY = "pixivbiu.keep-running";
 export const PREFERENCE_KEYS = [
     "PARAGLIDE_LOCALE",
     "pixivbiu.general-filters",
     "pixivbiu.search.history.v1",
     "pixivbiu.activity-bar",
     "pixivbiu.theme",
+    TRAY_KEY,
 ] as const;
 const MAX_VALUE_BYTES = 64 * 1024;
 const MAX_FILE_BYTES = 300 * 1024;
