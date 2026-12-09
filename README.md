@@ -22,7 +22,7 @@ PixivBiu，一款不错的 Pixiv 辅助工具。
 
 Core 拥有完整前后端功能，适合轻量、可控、服务器的使用需求。
 
-1. 前往 [Releases](https://github.com/txperl/PixivBiu/releases/latest#user-content-download) 下载相应的程序包
+1. 前往 [Releases](https://github.com/txperl/PixivBiu/releases/latest#user-content-download) 下载对应的程序包
 2. 解压并运行 `pixivbiu` 文件
 3. 在浏览器中打开 [http://127.0.0.1:4001](http://127.0.0.1:4001) 即可
 
@@ -30,7 +30,7 @@ Core 拥有完整前后端功能，适合轻量、可控、服务器的使用需
 
 Desktop 是对 Core 使用的封装，功能上与 Core 完全相同，适合桌面系统使用。
 
-1. 前往 [Releases](https://github.com/txperl/PixivBiu/releases/latest#user-content-download) 下载相应的桌面包
+1. 前往 [Releases](https://github.com/txperl/PixivBiu/releases/latest#user-content-download) 下载对应的桌面包
 2. 打开并运行即可
 
 ## 配置
