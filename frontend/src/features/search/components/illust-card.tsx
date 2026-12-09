@@ -1,5 +1,5 @@
 import { HugeiconsIcon } from "@hugeicons/react";
-import { type MouseEvent, memo, useRef, useState } from "react";
+import { type MouseEvent, memo, useEffect, useRef, useState } from "react";
 import Avatar from "@/components/avatar";
 import PximgImage from "@/components/pximg-image";
 import { Popover, PopoverContent } from "@/components/ui/popover";
@@ -9,6 +9,7 @@ import { useIllustViewer } from "@/features/illusts/illust-viewer";
 import type { Illust } from "@/features/search/api";
 import IllustBookmarkButton from "@/features/search/components/illust-bookmark-button";
 import IllustPlaceholderArt from "@/features/search/components/illust-placeholder-art";
+import { notePreviewOpen, previewOpenDelay } from "@/features/search/preview-intent";
 import UserLink from "@/features/users/components/user-link";
 import { useMessages } from "@/i18n";
 import { hueFromId } from "@/lib/format";
@@ -46,6 +47,9 @@ function IllustCard({
     const displayedDots = Math.min(totalPages, MAX_DOTS);
 
     const [open, setOpen] = useState(false);
+    // The dots respond on the first frame of hover; the popup waits for intent.
+    const [hovering, setHovering] = useState(false);
+    const openTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
     // The preview popover root mounts on intent and unmounts after closing; one
     // per card was a large share of a long feed's JS heap.
     const [previewArmed, setPreviewArmed] = useState(false);
@@ -72,7 +76,13 @@ function IllustCard({
 
     const activeDot = Math.min(displayedDots - 1, Math.floor((activePage / totalPages) * displayedDots));
 
+    useEffect(() => {
+        if (open) return notePreviewOpen();
+    }, [open]);
+    useEffect(() => () => clearTimeout(openTimer.current), []);
+
     const togglePreview = () => {
+        clearTimeout(openTimer.current);
         setPreviewArmed(true);
         setOpen((value) => !value);
     };
@@ -166,7 +176,9 @@ function IllustCard({
                             ref={previewTriggerRef}
                             role="button"
                             tabIndex={0}
-                            aria-label={totalPages > 1 ? `Preview (${totalPages} pages)` : "Preview"}
+                            aria-label={
+                                totalPages > 1 ? m.illust_preview_pages({ count: totalPages }) : m.illust_preview()
+                            }
                             aria-haspopup="dialog"
                             aria-expanded={open}
                             className={cn(
@@ -181,9 +193,17 @@ function IllustCard({
                             onMouseEnter={(e) => {
                                 updateActivePage(e);
                                 setPreviewArmed(true);
-                                setOpen(true);
+                                setHovering(true);
+                                clearTimeout(openTimer.current);
+                                const delay = previewOpenDelay();
+                                if (delay === 0) setOpen(true);
+                                else openTimer.current = setTimeout(() => setOpen(true), delay);
                             }}
-                            onMouseLeave={() => setOpen(false)}
+                            onMouseLeave={() => {
+                                clearTimeout(openTimer.current);
+                                setHovering(false);
+                                setOpen(false);
+                            }}
                             onMouseMove={updateActivePage}
                             onClick={togglePreview}
                             onKeyDown={(e) => {
@@ -198,7 +218,7 @@ function IllustCard({
                                         key={page.key}
                                         className={cn(
                                             "block h-1.5 w-1.5 rounded-full transition-colors",
-                                            open && i === activeDot ? "bg-white" : "bg-white/55",
+                                            (open || hovering) && i === activeDot ? "bg-white" : "bg-white/55",
                                         )}
                                     />
                                 ))}

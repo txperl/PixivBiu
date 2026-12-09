@@ -1,10 +1,8 @@
 import { type ReactNode, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { observeImageReadiness } from "@/lib/image-readiness";
+import { IMAGE_REVEAL_MS } from "@/lib/motion";
 import { rewritePximgUrl } from "@/lib/pixiv-image";
 import { cn } from "@/lib/utils";
-
-// Matches the <img> `duration-300` reveal below.
-const FADE_MS = 300;
 
 type PximgImageProps = {
     src: string | null | undefined;
@@ -85,7 +83,7 @@ function ImageContent({
     // if hiding interrupted the timer; instant consumers need no fade timer.
     useEffect(() => {
         if (!loaded || reveal === "instant" || cached) return;
-        const timer = setTimeout(() => setFallbackGone(true), FADE_MS + 50);
+        const timer = setTimeout(() => setFallbackGone(true), IMAGE_REVEAL_MS + 50);
         return () => clearTimeout(timer);
     }, [loaded, reveal, cached]);
 
