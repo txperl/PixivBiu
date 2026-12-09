@@ -1,72 +1,22 @@
-import ConfirmPopover from "@/components/confirm-popover";
-import { Sheet, SheetHead } from "@/components/sheet";
-import { Button } from "@/components/ui/button";
-import { SCROLL_OFFSET, type SectionSpec, useSectionTitle } from "@/features/settings";
-import { useMessages } from "@/i18n";
-import { type FieldRowProps, SettingsFieldList } from "./settings-field-list";
+import type { ReactNode } from "react";
+import { SCROLL_OFFSET } from "@/features/settings";
 
-interface SettingsSectionProps extends FieldRowProps {
-    section: SectionSpec;
-    onResetSection: (category: string) => void;
-}
-
-export function SettingsSection({
-    section,
-    values,
-    fieldErrors,
-    sources,
-    overriddenKeys,
-    pendingRestart,
-    busyKeys,
-    showAdvanced,
-    onChange,
-    onResetField,
-    onResetSection,
-}: SettingsSectionProps) {
-    const m = useMessages();
-    const sectionTitle = useSectionTitle();
-    const hasOverride = section.fields.some((f) => overriddenKeys.has(f.key));
-
+// A settings section: its title above its content. Every section, the About
+// card and the Advanced groups included, opens the same way, and the nav
+// (which keys off data-section-id) jumps to it.
+export function SettingsSection({ id, title, children }: { id: string; title: string; children: ReactNode }) {
     return (
         <section
-            id={`section-${section.category}`}
-            data-section-id={section.category}
+            id={`section-${id}`}
+            data-section-id={id}
+            aria-labelledby={`section-${id}-title`}
+            className="flex flex-col gap-3"
             style={{ scrollMarginTop: SCROLL_OFFSET }}
         >
-            <Sheet>
-                <SheetHead
-                    icon={section.icon}
-                    title={sectionTitle(section.category)}
-                    actions={
-                        hasOverride ? (
-                            <ConfirmPopover
-                                trigger={
-                                    <Button variant="ghost" size="sm">
-                                        {m.settings_reset_section()}
-                                    </Button>
-                                }
-                                body={m.settings_reset_section_body()}
-                                confirmLabel={m.common_reset()}
-                                danger
-                                align="end"
-                                onConfirm={() => onResetSection(section.category)}
-                            />
-                        ) : undefined
-                    }
-                />
-                <SettingsFieldList
-                    fields={section.fields}
-                    values={values}
-                    fieldErrors={fieldErrors}
-                    sources={sources}
-                    overriddenKeys={overriddenKeys}
-                    pendingRestart={pendingRestart}
-                    busyKeys={busyKeys}
-                    showAdvanced={showAdvanced}
-                    onChange={onChange}
-                    onResetField={onResetField}
-                />
-            </Sheet>
+            <h2 id={`section-${id}-title`} className="m-0 px-1 font-semibold text-base text-foreground">
+                {title}
+            </h2>
+            {children}
         </section>
     );
 }

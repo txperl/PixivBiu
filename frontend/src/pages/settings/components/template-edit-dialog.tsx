@@ -1,14 +1,12 @@
 import { Toggle } from "@base-ui/react/toggle";
 import { ToggleGroup } from "@base-ui/react/toggle-group";
-import { PencilEdit02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactElement, type ReactNode, useRef, useState } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
     Dialog,
     DialogClose,
     DialogContent,
-    DialogDescription,
     DialogFooter,
     DialogHeader,
     DialogTitle,
@@ -31,6 +29,7 @@ import {
 import { useMessages } from "@/i18n";
 import { AlertIcon, ChevronDownIcon } from "@/lib/icons";
 import { cn } from "@/lib/utils";
+import { fieldId } from "../field-id";
 
 // A flat "insert" chip for a date field. Because a date has several format
 // presets, it carries a chevron and opens a small picker on click rather than
@@ -154,27 +153,18 @@ function Section({
 
 interface TemplateEditDialogProps {
     field: FieldSpec;
-    id: string;
     value: string;
-    invalid: boolean;
-    disabled: boolean;
-    describedBy?: string;
+    // The control that opens the dialog; the settings row renders the current
+    // template as this button, so it owns the field id and aria state.
+    trigger: ReactElement;
     onChange: (value: string) => void;
 }
 
-// The dialog launched from a template field's "Edit" button. Holds a draft of
+// The dialog launched from a template field's value button. Holds a draft of
 // the template; the palette only ever inserts COMPLETE {{...}} tokens, and a
 // live preview renders the full example path. "Done" writes the draft back to
 // the form (page-level Save still commits); "Cancel"/close discards it.
-export function TemplateEditDialog({
-    field,
-    id,
-    value,
-    invalid,
-    disabled,
-    describedBy,
-    onChange,
-}: TemplateEditDialogProps) {
+export function TemplateEditDialog({ field, value, trigger, onChange }: TemplateEditDialogProps) {
     const m = useMessages();
     const fieldText = useFieldText();
     const labelOf = useNamingFieldLabel();
@@ -182,8 +172,7 @@ export function TemplateEditDialog({
     const [open, setOpen] = useState(false);
     const [draft, setDraft] = useState(value);
     const ref = useRef<HTMLTextAreaElement>(null);
-    const editorId = `${id}-editor`;
-    const hintId = `${editorId}-hint`;
+    const editorId = `${fieldId(field.key)}-editor`;
     const preview = useTemplatePreview(field.key, draft, open);
     const fieldDefault = field.default != null ? String(field.default) : "";
     // Only the tokens/layouts valid for THIS field; see naming-tokens.ts.
@@ -231,26 +220,11 @@ export function TemplateEditDialog({
 
     return (
         <Dialog open={open} onOpenChange={handleOpenChange}>
-            <DialogTrigger
-                render={
-                    <Button
-                        id={id}
-                        type="button"
-                        variant="outline"
-                        disabled={disabled}
-                        aria-invalid={invalid || undefined}
-                        aria-describedby={describedBy}
-                    />
-                }
-            >
-                <HugeiconsIcon icon={PencilEdit02Icon} />
-                {m.settings_template_edit()}
-            </DialogTrigger>
+            <DialogTrigger render={trigger} />
 
             <DialogContent className="gap-5 sm:max-w-xl" initialFocus={focusEditor}>
                 <DialogHeader>
                     <DialogTitle>{fieldText(field)}</DialogTitle>
-                    <DialogDescription className="font-mono text-xs">{field.key}</DialogDescription>
                 </DialogHeader>
 
                 <Section
@@ -266,14 +240,10 @@ export function TemplateEditDialog({
                         rows={1}
                         spellCheck={false}
                         aria-invalid={preview.error ? true : undefined}
-                        aria-describedby={hintId}
                         placeholder={fieldDefault || undefined}
                         className="min-h-0 resize-none px-3 py-2 font-mono text-xs leading-5 md:text-xs"
                         onChange={(e) => setDraft(e.target.value)}
                     />
-                    <p id={hintId} className="text-muted-foreground text-xs">
-                        {m.settings_template_hint()}
-                    </p>
                 </Section>
 
                 <Section label={m.settings_template_insert_field()}>

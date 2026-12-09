@@ -19,7 +19,7 @@ Paraglide, Tailwind and shadcn are build/development dependencies; install devel
 
 | Command | Effect |
 | --- | --- |
-| `bun run test` | Selection, submission, bookmark, and image transition state tests (Bun, no DOM or Pixiv calls) |
+| `bun run test` | Selection, submission, bookmark, image transition, and settings choice state tests (Bun, no DOM or Pixiv calls) |
 | `bun run build` | Compile messages, type-check, and build into `../internal/web/dist` |
 | `bunx @biomejs/biome ci .` | Read-only lint/format check used by CI |
 | `bun run check` | Apply Biome lint/format fixes |

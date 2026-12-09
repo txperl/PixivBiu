@@ -7,6 +7,7 @@ export {
 } from "./api";
 export { nestedGet } from "./flatten";
 export {
+    useAdvancedGroupTitle,
     useFieldEnumLabel,
     useFieldHint,
     useFieldText,
@@ -24,10 +25,13 @@ export {
 } from "./naming-preview-context";
 export { type DatePreset, layoutPresetsForField, menuForField, type NamingLayoutPreset } from "./naming-tokens";
 export {
-    isAdvanced,
-    isFieldVisible,
+    ABOUT_SECTION,
+    ADVANCED_SECTION,
+    choiceValue,
+    choiceValues,
     SCROLL_OFFSET,
     SECTION_ICONS,
+    splitSections,
 } from "./presentation";
 export { type SettingsSaveState, settingsSaveState } from "./save-state";
 export type { FieldSpec, SectionSpec } from "./types";

@@ -1,21 +1,21 @@
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
-import ConfirmPopover from "@/components/confirm-popover";
 import PageColumns from "@/components/page-columns";
 import PageHeader from "@/components/page-header";
 import LeapyOverlay from "@/components/series-leapy/leapy-overlay";
 import { Sheet, SheetEmpty } from "@/components/sheet";
-import { Button } from "@/components/ui/button";
-import { Switch } from "@/components/ui/switch";
 import {
-    isFieldVisible,
+    ABOUT_SECTION,
+    ADVANCED_SECTION,
     NamingValuesProvider,
     restartConfig,
     SECTION_ICONS,
     type SectionSpec,
+    splitSections,
     useConfig,
     useConfigForm,
     useScrollSpy,
+    useSectionTitle,
 } from "@/features/settings";
 import { useMessages } from "@/i18n";
 import { useApiErrorMessage } from "@/lib/api";
@@ -23,12 +23,15 @@ import { AlertIcon } from "@/lib/icons";
 import { APP_SCROLLER_SELECTOR } from "@/lib/scroll";
 import { useDelayedFlag } from "@/lib/use-delayed-flag";
 import { SettingsSaveBar } from "./components/save-bar";
-import { ABOUT_ID, SettingsAbout } from "./components/settings-about";
+import { SettingsAbout } from "./components/settings-about";
+import { SettingsAdvanced } from "./components/settings-advanced";
+import { SettingsFieldList } from "./components/settings-field-list";
 import { SettingsNav } from "./components/settings-nav";
 import { SettingsSection } from "./components/settings-section";
 
 function SettingsPage() {
     const m = useMessages();
+    const sectionTitle = useSectionTitle();
     const resolveApiError = useApiErrorMessage();
     const { loadState, sections, view, setView, awaitRestart, schemaMismatch } = useConfig();
     const form = useConfigForm({ view, sections, onView: setView });
@@ -42,27 +45,19 @@ function SettingsPage() {
         scrollerRef.current = rootRef.current?.closest<HTMLElement>(APP_SCROLLER_SELECTOR) ?? null;
     }, []);
 
-    const [showAdvanced, setShowAdvanced] = useState(false);
-
-    // Sections with nothing to show under the current toggle are dropped
-    // entirely (e.g. the all-advanced "system" section when advanced is off),
-    // so the nav, scroll-spy, and content stay in sync and free of empty cards.
-    // The `about` category is excluded here: its fields (the update settings)
-    // render inside the custom About card, which is always shown regardless of
-    // the advanced toggle, so it must not also appear as a normal section.
-    const visibleSections = useMemo(
-        () => sections.filter((s) => s.category !== ABOUT_ID && s.fields.some((f) => isFieldVisible(f, showAdvanced))),
-        [sections, showAdvanced],
-    );
-
-    // The update settings carry category `about`, so the form owns them
-    // (values/dirty/overridden/reset). The About card renders them itself.
-    const aboutFields = useMemo(() => sections.find((s) => s.category === ABOUT_ID)?.fields ?? [], [sections]);
-
-    // The About card is a synthetic section pinned first in the nav/scroll-spy.
+    // Everyday fields stay in their sections; every advanced one goes to the
+    // Advanced section. About is pinned first and Advanced last, so the nav,
+    // scroll-spy and content follow one list.
+    const { primary, advanced } = useMemo(() => splitSections(sections), [sections]);
     const navSections = useMemo<SectionSpec[]>(
-        () => [{ category: ABOUT_ID, icon: SECTION_ICONS.about, fields: [] }, ...visibleSections],
-        [visibleSections],
+        () => [
+            { category: ABOUT_SECTION, icon: SECTION_ICONS[ABOUT_SECTION], fields: [] },
+            ...primary,
+            ...(advanced.length > 0
+                ? [{ category: ADVANCED_SECTION, icon: SECTION_ICONS[ADVANCED_SECTION], fields: [] }]
+                : []),
+        ],
+        [primary, advanced],
     );
 
     const sectionIds = useMemo(() => navSections.map((s) => s.category), [navSections]);
@@ -70,8 +65,6 @@ function SettingsPage() {
     const currentActive = activeId ?? navSections[0]?.category;
 
     const pendingKeys = view?.pending_restart ?? [];
-    const pendingSet = useMemo(() => new Set(pendingKeys), [pendingKeys]);
-    const hasOverrides = form.overriddenKeys.size > 0;
 
     const [restarting, setRestarting] = useState(false);
     const onRestart = useCallback(async () => {
@@ -90,40 +83,19 @@ function SettingsPage() {
     }, [view, awaitRestart]);
 
     const loaded = loadState.status === "success" && view;
+    const rowProps = {
+        values: form.values,
+        fieldErrors: form.fieldErrors,
+        sources: view?.sources ?? {},
+        overriddenKeys: form.overriddenKeys,
+        busyKeys: form.busyKeys,
+        onChange: form.setValue,
+        onResetField: form.resetField,
+    };
 
     return (
         <div ref={rootRef} data-app-controls="" className="relative flex flex-col gap-4 px-7 pt-7 pb-7">
-            <PageHeader
-                title={m.settings_title()}
-                actions={
-                    loaded && (
-                        <>
-                            {hasOverrides && (
-                                <ConfirmPopover
-                                    trigger={
-                                        <Button variant="ghost" size="sm">
-                                            {m.settings_reset_all()}
-                                        </Button>
-                                    }
-                                    body={m.settings_reset_all_body()}
-                                    confirmLabel={m.settings_reset_all()}
-                                    danger
-                                    align="end"
-                                    onConfirm={form.resetAll}
-                                />
-                            )}
-                            <div className="flex items-center gap-2 text-muted-foreground text-sm">
-                                <span>{m.settings_advanced_label()}</span>
-                                <Switch
-                                    checked={showAdvanced}
-                                    aria-label={m.settings_advanced_aria()}
-                                    onCheckedChange={(c) => setShowAdvanced(c)}
-                                />
-                            </div>
-                        </>
-                    )
-                }
-            />
+            <PageHeader title={m.settings_title()} />
 
             {loadState.status === "loading" && showLoading && (
                 <div className="py-24 text-center text-muted-foreground text-sm">{m.settings_loading()}</div>
@@ -151,35 +123,29 @@ function SettingsPage() {
                         nav={<SettingsNav sections={navSections} activeId={currentActive} onSelect={scrollTo} />}
                     >
                         <NamingValuesProvider values={form.values}>
-                            <div className="min-w-0 space-y-4">
-                                <SettingsAbout
-                                    fields={aboutFields}
-                                    values={form.values}
-                                    fieldErrors={form.fieldErrors}
-                                    sources={view.sources}
-                                    overriddenKeys={form.overriddenKeys}
-                                    pendingRestart={pendingSet}
-                                    busyKeys={form.busyKeys}
-                                    showAdvanced={showAdvanced}
-                                    onChange={form.setValue}
-                                    onResetField={form.resetField}
-                                />
-                                {visibleSections.map((section) => (
+                            <div className="min-w-0 space-y-8">
+                                <SettingsSection id={ABOUT_SECTION} title={sectionTitle(ABOUT_SECTION)}>
+                                    <SettingsAbout />
+                                </SettingsSection>
+                                {primary.map((section) => (
                                     <SettingsSection
                                         key={section.category}
-                                        section={section}
-                                        values={form.values}
-                                        fieldErrors={form.fieldErrors}
-                                        sources={view.sources}
-                                        overriddenKeys={form.overriddenKeys}
-                                        pendingRestart={pendingSet}
-                                        busyKeys={form.busyKeys}
-                                        showAdvanced={showAdvanced}
-                                        onChange={form.setValue}
-                                        onResetField={form.resetField}
-                                        onResetSection={form.resetSection}
-                                    />
+                                        id={section.category}
+                                        title={sectionTitle(section.category)}
+                                    >
+                                        <SettingsFieldList fields={section.fields} {...rowProps} />
+                                    </SettingsSection>
                                 ))}
+                                {advanced.length > 0 && (
+                                    <SettingsSection id={ADVANCED_SECTION} title={sectionTitle(ADVANCED_SECTION)}>
+                                        <SettingsAdvanced
+                                            groups={advanced}
+                                            hasOverrides={form.overriddenKeys.size > 0}
+                                            onResetAll={form.resetAll}
+                                            {...rowProps}
+                                        />
+                                    </SettingsSection>
+                                )}
                             </div>
                         </NamingValuesProvider>
                     </PageColumns>

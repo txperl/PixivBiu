@@ -634,6 +634,33 @@ func TestSchema_HasExpectedShape(t *testing.T) {
 	}
 }
 
+func TestSchema_EnumKeepsDeclarationOrder(t *testing.T) {
+	sc := newMgr(t, "").Schema()
+	props := func(path ...string) map[string]any {
+		node := sc.JSON
+		for _, p := range path {
+			node = node["properties"].(map[string]any)[p].(map[string]any)
+		}
+		return node
+	}
+	cases := map[string][]string{
+		"log.level":              {"debug", "info", "warn", "error"},
+		"download.ugoira.format": {"webp", "gif", "none"},
+	}
+	for key, want := range cases {
+		got := props(strings.Split(key, ".")...)["enum"].([]any)
+		if len(got) != len(want) {
+			t.Fatalf("%s enum = %v, want %v", key, got, want)
+		}
+		for i := range want {
+			if got[i] != want[i] {
+				t.Errorf("%s enum = %v, want %v", key, got, want)
+				break
+			}
+		}
+	}
+}
+
 func TestSchema_FlagsInternal(t *testing.T) {
 	sc := newMgr(t, "").Schema()
 

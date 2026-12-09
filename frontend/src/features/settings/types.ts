@@ -23,7 +23,9 @@ export type ControlKind =
     // Secret input plus a button that fills in the detected OS system proxy.
     | "proxy"
     // Image mirror preset picker with a custom-URL fallback.
-    | "imageUpstream";
+    | "imageUpstream"
+    // A few named modes side by side, with a sliding selection.
+    | "segmented";
 
 // A single leaf setting, flattened to its dotted key.
 export interface FieldSpec {

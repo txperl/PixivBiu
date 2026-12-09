@@ -1,6 +1,6 @@
-import { ViewIcon, ViewOffSlashIcon } from "@hugeicons/core-free-icons";
+import { PencilEdit02Icon, ViewIcon, ViewOffSlashIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -8,7 +8,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { detectProxies } from "@/features/auth/api";
-import { type FieldSpec, useFieldEnumLabel } from "@/features/settings";
+import { choiceValue, choiceValues, type FieldSpec, useFieldEnumLabel } from "@/features/settings";
 import {
     IMAGE_UPSTREAM_MIRRORS,
     IMAGE_UPSTREAM_OFFICIAL,
@@ -17,21 +17,70 @@ import {
 import { useMessages } from "@/i18n";
 import { MapsSearchIcon } from "@/lib/icons";
 import { cn } from "@/lib/utils";
+import { Segmented } from "./segmented";
 import { TemplateEditDialog } from "./template-edit-dialog";
+
+// The two control widths. Every control is one or the other, so the right
+// column of a settings card reads as two clean edges. Below the row's @lg
+// container width the label stacks and controls take the full width.
+export const COMPACT_WIDTH = "w-full @lg:w-40";
+export const WIDE_WIDTH = "w-full @lg:w-72";
+
+// A short line under a control: what just happened (a detected proxy) or what
+// the current choice implies (a mirror). Never permanent help text. It hugs
+// the trailing edge; wrapped lines stay left-aligned inside it.
+export function ControlNote({
+    id,
+    children,
+    tone = "muted",
+}: {
+    id?: string;
+    children: string;
+    tone?: "muted" | "error";
+}) {
+    return (
+        <p
+            id={id}
+            className={cn(
+                "m-0 @lg:max-w-80 text-xs leading-relaxed",
+                tone === "error" ? "text-destructive" : "text-muted-foreground",
+            )}
+        >
+            {children}
+        </p>
+    );
+}
 
 export interface ControlProps {
     field: FieldSpec;
     id: string;
+    // The row label's id. Controls that are buttons (select, segmented, template)
+    // are named by aria-labelledby instead of a <label for>, so hovering or
+    // clicking the label never acts on them.
+    labelId: string;
     value: string;
     invalid: boolean;
-    disabled: boolean;
+    // A sensitive field already holds a value; the form never echoes it.
+    secretSet: boolean;
     describedBy?: string;
     onChange: (value: string) => void;
 }
 
-// Backs the text, number, and duration kinds — all single-line <Input>s that
+// The kinds a <label for> may point at: text entry, where a label click
+// focuses the field, and the switch, where it toggles like on every platform.
+export const LABELABLE_CONTROLS: ReadonlySet<FieldSpec["control"]> = new Set([
+    "text",
+    "number",
+    "duration",
+    "password",
+    "proxy",
+    "textarea",
+    "switch",
+]);
+
+// Backs the text, number, and duration kinds: single-line <Input>s that
 // differ only in type, width, and placeholder.
-function InputControl({ field, id, value, invalid, disabled, describedBy, onChange }: ControlProps) {
+function InputControl({ field, id, value, invalid, describedBy, onChange }: ControlProps) {
     const m = useMessages();
     const isNumber = field.control === "number";
     const isDuration = field.control === "duration";
@@ -43,7 +92,7 @@ function InputControl({ field, id, value, invalid, disabled, describedBy, onChan
             value={value}
             min={isNumber ? field.minimum : undefined}
             max={isNumber ? field.maximum : undefined}
-            disabled={disabled}
+            spellCheck={isDuration ? false : undefined}
             aria-invalid={invalid || undefined}
             aria-describedby={describedBy}
             placeholder={
@@ -53,30 +102,53 @@ function InputControl({ field, id, value, invalid, disabled, describedBy, onChan
                       ? String(field.default)
                       : undefined
             }
-            className={cn(isNumber || isDuration ? "max-w-[12rem]" : "max-w-md", isDuration && "font-mono")}
+            className={cn(
+                isNumber || isDuration ? COMPACT_WIDTH : WIDE_WIDTH,
+                // Values are code; a worded placeholder ("e.g. 15s…") is not.
+                (isNumber || isDuration) && value !== "" && "font-mono tabular-nums",
+            )}
             onChange={(e) => onChange(e.target.value)}
         />
     );
 }
 
-function SwitchControl({ id, value, disabled, describedBy, onChange }: ControlProps) {
+function SwitchControl({ id, value, describedBy, onChange }: ControlProps) {
     return (
         <Switch
             id={id}
             checked={value === "true"}
-            disabled={disabled}
             aria-describedby={describedBy}
             onCheckedChange={(checked) => onChange(checked ? "true" : "false")}
         />
     );
 }
 
-function SelectControl({ field, id, value, invalid, disabled, onChange }: ControlProps) {
+// The choices for a select or segmented field, labelled. The value as first
+// rendered stays a choice even when it's off the preset list (set by hand in
+// the config file), so picking another value never makes it disappear.
+function useChoices(field: FieldSpec, value: string) {
     const labelOf = useFieldEnumLabel();
-    const items = (field.enum ?? []).map((v) => ({ value: v, label: labelOf(field, v) }));
+    const [loaded] = useState(value);
+    const items = choiceValues(field, [loaded, value]).map((v) => ({ value: v, label: labelOf(field, v) }));
+    return { items, selected: choiceValue(field, value) };
+}
+
+function SegmentedControl({ field, labelId, value, describedBy, onChange }: ControlProps) {
+    const { items, selected } = useChoices(field, value);
+    return <Segmented items={items} value={selected} labelId={labelId} describedBy={describedBy} onChange={onChange} />;
+}
+
+function SelectControl({ field, id, labelId, value, invalid, describedBy, onChange }: ControlProps) {
+    const { items, selected } = useChoices(field, value);
     return (
-        <Select items={items} value={value} disabled={disabled} onValueChange={(v) => onChange(String(v))}>
-            <SelectTrigger id={id} aria-invalid={invalid || undefined} className="w-[12rem]">
+        <Select items={items} value={selected} onValueChange={(v) => onChange(String(v))}>
+            <SelectTrigger
+                id={id}
+                aria-labelledby={labelId}
+                aria-invalid={invalid || undefined}
+                aria-describedby={describedBy}
+                className={COMPACT_WIDTH}
+            >
                 <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -92,117 +164,150 @@ function SelectControl({ field, id, value, invalid, disabled, onChange }: Contro
     );
 }
 
-// SecretControl's reveal state is uncontrolled by default; pass `revealed` +
-// `onRevealedChange` to control it (ProxyControl reveals the value after a
-// detect so the freshly filled address is visible).
+// An icon button that sits inside an input's trailing edge.
+function InlineIconButton({
+    label,
+    icon,
+    disabled,
+    onClick,
+}: {
+    label: string;
+    icon: typeof ViewIcon;
+    disabled?: boolean;
+    onClick: () => void;
+}) {
+    return (
+        <Tooltip>
+            <TooltipTrigger
+                render={
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-xs"
+                        disabled={disabled}
+                        aria-label={label}
+                        className="cursor-pointer text-muted-foreground hover:bg-transparent hover:text-foreground"
+                        onClick={onClick}
+                    >
+                        <HugeiconsIcon icon={icon} strokeWidth={2} />
+                    </Button>
+                }
+            />
+            <TooltipContent>{label}</TooltipContent>
+        </Tooltip>
+    );
+}
+
+// A masked input with its actions inside the trailing edge: the reveal toggle,
+// plus any `actions` before it (the proxy's detect button). The reveal state
+// is uncontrolled unless `revealed` + `onRevealedChange` are passed.
 function SecretControl({
     id,
     value,
     invalid,
-    disabled,
+    secretSet,
     describedBy,
     onChange,
+    placeholder,
+    actions,
     revealed: revealedProp,
     onRevealedChange,
-}: ControlProps & { revealed?: boolean; onRevealedChange?: (revealed: boolean) => void }) {
+}: ControlProps & {
+    placeholder?: string;
+    actions?: ReactNode;
+    revealed?: boolean;
+    onRevealedChange?: (revealed: boolean) => void;
+}) {
     const m = useMessages();
     const [internalRevealed, setInternalRevealed] = useState(false);
     const revealed = revealedProp ?? internalRevealed;
     const toggle = () => {
         const next = !revealed;
-        // Own the state only when uncontrolled; otherwise the parent drives it.
         if (revealedProp === undefined) setInternalRevealed(next);
         onRevealedChange?.(next);
     };
     return (
-        <div className="relative max-w-md">
+        <div className={cn("relative", WIDE_WIDTH)}>
             <Input
                 id={id}
                 type={revealed ? "text" : "password"}
                 value={value}
-                disabled={disabled}
                 autoComplete="off"
+                spellCheck={false}
                 aria-invalid={invalid || undefined}
                 aria-describedby={describedBy}
-                placeholder={m.settings_placeholder_secret()}
-                className="pr-9"
+                placeholder={secretSet ? m.settings_secret_set() : placeholder}
+                className={cn(value && "font-mono", actions ? "pr-16" : "pr-9")}
                 onChange={(e) => onChange(e.target.value)}
             />
-            {/* Reveal toggle sits inside the input at its right edge; the input's
-                pr-9 keeps the value clear of it. */}
-            <Button
-                type="button"
-                variant="ghost"
-                size="icon-xs"
-                disabled={disabled}
-                aria-label={revealed ? m.settings_secret_hide() : m.settings_secret_reveal()}
-                className="absolute inset-y-0 right-1 my-auto cursor-pointer text-muted-foreground hover:bg-transparent"
-                onClick={toggle}
-            >
-                <HugeiconsIcon icon={revealed ? ViewOffSlashIcon : ViewIcon} strokeWidth={2} />
-            </Button>
+            <div className="absolute inset-y-0 right-1 flex items-center">
+                {actions}
+                <InlineIconButton
+                    label={revealed ? m.settings_secret_hide() : m.settings_secret_reveal()}
+                    icon={revealed ? ViewOffSlashIcon : ViewIcon}
+                    onClick={toggle}
+                />
+            </div>
         </div>
     );
 }
 
-function TextareaControl({ field, id, value, invalid, disabled, describedBy, onChange }: ControlProps) {
+function TextareaControl({ field, id, value, invalid, describedBy, onChange }: ControlProps) {
     return (
         <Textarea
             id={id}
             value={value}
-            disabled={disabled}
             aria-invalid={invalid || undefined}
             aria-describedby={describedBy}
             placeholder={field.default != null ? String(field.default) : undefined}
-            className="max-w-2xl font-mono"
+            className={cn("font-mono", WIDE_WIDTH)}
             onChange={(e) => onChange(e.target.value)}
         />
     );
 }
 
-// Template fields (output_dir / file_template / file_group_template) show the
-// current Go text/template in a disabled, monospace input (display only) plus
-// an "Edit" button that opens the dedicated dialog editor (semantic token
-// palette + live preview). The dialog is the only way to change the value: it
-// keeps a draft and writes it back to the form on "Done".
-function TemplateControl({ field, id, value, invalid, disabled, describedBy, onChange }: ControlProps) {
+// Template fields (output_dir / file_template / file_group_template): the
+// current template is itself the button that opens the token editor. The
+// dialog keeps a draft and writes it back to the form on "Done".
+function TemplateControl({ field, id, labelId, value, invalid, describedBy, onChange }: ControlProps) {
+    const placeholder = field.default != null ? String(field.default) : "";
     return (
-        <div className="flex max-w-2xl items-center gap-2">
-            {/* Display-only mirror of the value; the Edit button (below) is the
-                focusable control that owns the field id + aria state. */}
-            <Input
-                value={value}
-                disabled
-                placeholder={field.default != null ? String(field.default) : undefined}
-                className="flex-1 font-mono"
-            />
-            <TemplateEditDialog
-                field={field}
-                id={id}
-                value={value}
-                invalid={invalid}
-                disabled={disabled}
-                describedBy={describedBy}
-                onChange={onChange}
-            />
-        </div>
+        <TemplateEditDialog
+            field={field}
+            value={value}
+            onChange={onChange}
+            trigger={
+                <Button
+                    id={id}
+                    type="button"
+                    variant="outline"
+                    title={value || placeholder}
+                    aria-labelledby={labelId}
+                    aria-invalid={invalid || undefined}
+                    aria-describedby={describedBy}
+                    className={cn("justify-between gap-2 px-2.5 font-mono font-normal", WIDE_WIDTH)}
+                >
+                    <span className={cn("truncate", !value && "text-muted-foreground")}>{value || placeholder}</span>
+                    <HugeiconsIcon icon={PencilEdit02Icon} className="text-muted-foreground" />
+                </Button>
+            }
+        />
     );
 }
 
-// Backs the "proxy" control kind (pixiv.proxy): the secret input plus a
-// "Detect" button that reads the OS system-proxy configuration (same endpoint
-// the login onboarding uses) and fills the address in — so a user behind a GUI
-// system proxy needn't type it. Detection is read-only; the value is written
-// into the form and applied the normal way (Save → PATCH /config).
+// Backs the "proxy" control kind (pixiv.proxy): the secret input with a
+// detect button beside the reveal toggle. Detect reads the OS system-proxy
+// configuration (the endpoint login onboarding uses) and fills the address in;
+// the value is applied the normal way (Save → PATCH /config).
 function ProxyControl(props: ControlProps) {
     const m = useMessages();
-    const { disabled, onChange } = props;
+    const { onChange } = props;
     const [busy, setBusy] = useState(false);
     const [note, setNote] = useState<string | null>(null);
     const [revealed, setRevealed] = useState(false);
 
     const onDetect = async () => {
-        if (busy || disabled) return;
+        if (busy) return;
         setBusy(true);
         setNote(null);
         const { data } = await detectProxies();
@@ -214,42 +319,26 @@ function ProxyControl(props: ControlProps) {
         }
         onChange(candidate);
         setRevealed(true); // show the freshly detected address rather than dots
-        setNote(m.settings_proxy_detect_found({ proxy: candidate }));
+        setNote(m.settings_proxy_detect_found());
     };
 
-    const label = busy ? m.settings_proxy_detecting() : m.settings_proxy_detect();
     return (
-        <div className="space-y-1.5">
-            <div className="flex items-center gap-1.5">
-                {/* flex-1 + max-w-md so the secret input keeps its full width
-                    (it would otherwise shrink to content as a flex child). */}
-                <div className="min-w-0 max-w-md flex-1">
-                    <SecretControl {...props} revealed={revealed} onRevealedChange={setRevealed} />
-                </div>
-                {/* Icon-only, ghost/icon-sm like the reveal toggle, hidden on
-                    read-only env/internal fields, sitting just right of the
-                    secret input. The tooltip carries the explanation. */}
-                {!disabled && (
-                    <Tooltip>
-                        <TooltipTrigger
-                            render={
-                                <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="icon-sm"
-                                    disabled={busy}
-                                    aria-label={label}
-                                    onClick={onDetect}
-                                >
-                                    <HugeiconsIcon icon={MapsSearchIcon} />
-                                </Button>
-                            }
-                        />
-                        <TooltipContent>{label}</TooltipContent>
-                    </Tooltip>
-                )}
-            </div>
-            {note && <p className="text-muted-foreground text-xs">{note}</p>}
+        <div className="flex @lg:w-auto w-full flex-col @lg:items-end gap-1.5">
+            <SecretControl
+                {...props}
+                placeholder={m.cfg_pixiv_proxy_none()}
+                revealed={revealed}
+                onRevealedChange={setRevealed}
+                actions={
+                    <InlineIconButton
+                        label={busy ? m.settings_proxy_detecting() : m.settings_proxy_detect()}
+                        icon={MapsSearchIcon}
+                        disabled={busy}
+                        onClick={onDetect}
+                    />
+                }
+            />
+            {note && <ControlNote>{note}</ControlNote>}
         </div>
     );
 }
@@ -259,10 +348,11 @@ const UPSTREAM_OFFICIAL_ITEM = "official";
 const UPSTREAM_CUSTOM_ITEM = "custom";
 
 // Backs the "imageUpstream" control kind (image.upstream): a preset picker
-// (official CDN, known public mirrors, custom) plus a URL input in custom
-// mode. The saved value is always a plain base URL ("" = official), so the
-// backend stays preset-agnostic; a value matching no preset shows as custom.
-function ImageUpstreamControl({ id, value, invalid, disabled, describedBy, onChange }: ControlProps) {
+// (official CDN, known public mirrors, custom) with a URL input below it in
+// custom mode. The saved value is always a plain base URL ("" = official), so
+// the backend stays preset-agnostic; a value matching no preset shows as
+// custom. Any non-official choice notes what a mirror can see.
+function ImageUpstreamControl({ id, labelId, value, invalid, describedBy, onChange }: ControlProps) {
     const m = useMessages();
     const preset = matchImageUpstreamPreset(value);
     // Choosing "custom" with an empty/preset value must keep the input open
@@ -293,13 +383,14 @@ function ImageUpstreamControl({ id, value, invalid, disabled, describedBy, onCha
     };
 
     return (
-        <div className="flex max-w-md items-center gap-2">
-            <Select items={items} value={selected} disabled={disabled} onValueChange={(v) => onSelect(String(v))}>
+        <div className="flex @lg:w-auto w-full flex-col @lg:items-end gap-1.5">
+            <Select items={items} value={selected} onValueChange={(v) => onSelect(String(v))}>
                 <SelectTrigger
                     id={id}
+                    aria-labelledby={labelId}
                     aria-invalid={(invalid && !custom) || undefined}
                     aria-describedby={describedBy}
-                    className="w-[8.5rem] shrink-0"
+                    className={COMPACT_WIDTH}
                 >
                     <SelectValue />
                 </SelectTrigger>
@@ -320,14 +411,16 @@ function ImageUpstreamControl({ id, value, invalid, disabled, describedBy, onCha
                     spellCheck={false}
                     autoComplete="off"
                     value={value}
-                    disabled={disabled}
                     aria-label={m.settings_image_upstream_custom_label()}
                     aria-invalid={invalid || undefined}
                     aria-describedby={describedBy}
                     placeholder="https://example.com"
-                    className="min-w-0 flex-1 font-mono"
+                    className={cn("font-mono", WIDE_WIDTH)}
                     onChange={(e) => onChange(e.target.value)}
                 />
+            )}
+            {selected !== UPSTREAM_OFFICIAL_ITEM && (
+                <ControlNote>{m.settings_image_upstream_mirror_note()}</ControlNote>
             )}
         </div>
     );
@@ -341,6 +434,8 @@ export function FieldControl(props: ControlProps) {
             return <SwitchControl {...props} />;
         case "select":
             return <SelectControl {...props} />;
+        case "segmented":
+            return <SegmentedControl {...props} />;
         case "password":
             return <SecretControl {...props} />;
         case "textarea":

@@ -1,5 +1,6 @@
 import { useMessages } from "@/i18n";
 import type { NamingPreviewWarning } from "./api";
+import { parseDuration } from "./duration";
 import type { FieldSpec } from "./types";
 
 // Settings i18n resolvers.
@@ -67,36 +68,29 @@ export function useFieldText(): (field: FieldSpec) => string {
     };
 }
 
-// useFieldHint resolves the optional one-line help text shown beneath a
-// field's control (e.g. "auto follows your system language"). Same explicit-
-// static-map pattern as useFieldText; returns undefined when a field has no
-// hint, so the row simply omits the help line.
+// useFieldHint resolves a field's one-line description, shown under its
+// label. Only fields whose name alone doesn't say what they do have one;
+// everything else returns undefined and the row shows just the label.
 export function useFieldHint(): (field: FieldSpec) => string | undefined {
     const m = useMessages();
     const map: Record<string, () => string> = {
-        cfg_server_host: () => m.cfg_server_host_hint(),
-        cfg_server_port_fallback: () => m.cfg_server_port_fallback_hint(),
-        cfg_log_file: () => m.cfg_log_file_hint(),
-        cfg_app_language: () => m.cfg_app_language_hint(),
-        cfg_app_open_browser: () => m.cfg_app_open_browser_hint(),
+        cfg_app_update_channel: () => m.cfg_app_update_channel_hint(),
         cfg_pixiv_proxy: () => m.cfg_pixiv_proxy_hint(),
-        cfg_pixiv_bypass_sni: () => m.cfg_pixiv_bypass_sni_hint(),
-        cfg_pixiv_state_file: () => m.cfg_pixiv_state_file_hint(),
-        cfg_download_referer: () => m.cfg_download_referer_hint(),
-        cfg_download_file_group_template: () => m.cfg_download_file_group_template_hint(),
-        cfg_download_save_metadata: () => m.cfg_download_save_metadata_hint(),
-        cfg_download_ugoira_format: () => m.cfg_download_ugoira_format_hint(),
-        cfg_download_store_file: () => m.cfg_download_store_file_hint(),
-        cfg_inbox_buffer_size: () => m.cfg_inbox_buffer_size_hint(),
-        cfg_image_upstream: () => m.cfg_image_upstream_hint(),
-        cfg_image_cache_max_size_mb: () => m.cfg_image_cache_max_size_mb_hint(),
         cfg_search_sample_pages: () => m.cfg_search_sample_pages_hint(),
         cfg_search_sample_concurrency: () => m.cfg_search_sample_concurrency_hint(),
+        cfg_download_output_dir: () => m.cfg_download_output_dir_hint(),
+        cfg_download_file_template: () => m.cfg_download_file_template_hint(),
+        cfg_download_file_group_template: () => m.cfg_download_file_group_template_hint(),
+        cfg_download_save_metadata: () => m.cfg_download_save_metadata_hint(),
+        cfg_download_http_timeout: () => m.cfg_download_http_timeout_hint(),
+        cfg_download_retry_initial_backoff: () => m.cfg_download_retry_initial_backoff_hint(),
+        cfg_download_ugoira_format: () => m.cfg_download_ugoira_format_hint(),
+        cfg_image_upstream: () => m.cfg_image_upstream_hint(),
+        cfg_image_cache_max_size_mb: () => m.cfg_image_cache_max_size_mb_hint(),
+        cfg_server_host: () => m.cfg_server_host_hint(),
+        cfg_inbox_buffer_size: () => m.cfg_inbox_buffer_size_hint(),
     };
-    return (field: FieldSpec) => {
-        const key = cfgMessageKey(field);
-        return map[key]?.();
-    };
+    return (field: FieldSpec) => map[cfgMessageKey(field)]?.();
 }
 
 // useNamingFieldLabel resolves an "insert field" menu id (see NAMING_MENU in
@@ -156,43 +150,63 @@ export function useSectionTitle(): (sectionId: string) => string {
         image: () => m.settings_section_image(),
         system: () => m.settings_section_system(),
         about: () => m.settings_about_title(),
+        advanced: () => m.settings_section_advanced(),
     };
     return (sectionId: string) => map[sectionId]?.() ?? sectionId;
 }
 
-// useFieldEnumLabel renders a friendlier label for select-control enum
-// values where the raw code reads poorly (e.g. `app.language`'s
-// `en`/`zh-CN`/`ja`/`auto`). Endonyms aren't localized — picking the
-// language you read should never depend on the current UI language;
-// only "auto" is translated. Most enums (log.level, log.format,
-// download.ugoira.format, …) are technical strings and pass through.
+// Resolves an Advanced-section group (a category id) to its caption. The
+// about-category fields are the update settings, so that group reads "Updates"
+// rather than repeating the About section's title.
+export function useAdvancedGroupTitle(): (category: string) => string {
+    const m = useMessages();
+    const sectionTitle = useSectionTitle();
+    return (category: string) => (category === "about" ? m.settings_group_update() : sectionTitle(category));
+}
+
+// Static display names for technical enum values. Product and format names
+// read the same in every language, so they aren't messages.
+const ENUM_NAMES: Record<string, Record<string, string>> = {
+    "app.language": { en: "English", "zh-CN": "简体中文", "zh-TW": "繁體中文", ja: "日本語" },
+    "download.ugoira.format": { webp: "WebP", gif: "GIF" },
+    "log.level": { debug: "Debug", info: "Info", warn: "Warn", error: "Error" },
+    "log.format": { text: "Text", json: "JSON" },
+};
+
+// A cache size in MB as people read it: whole gigabytes in GB, else MB.
+function cacheSizeLabel(mb: number, unlimited: string): string {
+    if (mb === 0) return unlimited;
+    return mb >= 1024 && mb % 1024 === 0 ? `${mb / 1024} GB` : `${mb} MB`;
+}
+
+// useFieldEnumLabel renders a select value's label. Language endonyms aren't
+// localized (picking the language you read should never depend on the current
+// UI language); only the values that are words ("auto", the update channels,
+// ugoira "none") are messages. search.sample.pages is read as the works it
+// loads per page (each upstream page holds 30), the cache limit as a size
+// (0 = unlimited), and durations in words ("1m" → "1 min"). Anything else
+// passes through.
 export function useFieldEnumLabel(): (field: FieldSpec, value: string) => string {
     const m = useMessages();
+    const words: Record<string, Record<string, () => string>> = {
+        "app.language": { auto: () => m.cfg_app_language_auto() },
+        "app.update.channel": {
+            stable: () => m.cfg_app_update_channel_stable(),
+            beta: () => m.cfg_app_update_channel_beta(),
+            alpha: () => m.cfg_app_update_channel_alpha(),
+        },
+        "download.ugoira.format": { none: () => m.cfg_download_ugoira_format_none() },
+    };
     return (field, value) => {
-        if (field.key === "app.language") {
-            switch (value) {
-                case "auto":
-                    return m.cfg_app_language_auto();
-                case "en":
-                    return "English";
-                case "zh-CN":
-                    return "简体中文";
-                case "zh-TW":
-                    return "繁體中文";
-                case "ja":
-                    return "日本語";
-            }
+        if (field.isDuration) {
+            const ms = parseDuration(value);
+            if (ms === null) return value;
+            if (ms < 1000) return m.settings_duration_ms({ n: ms });
+            if (ms % 60_000 === 0) return m.settings_duration_min({ n: ms / 60_000 });
+            return m.settings_duration_s({ n: ms / 1000 });
         }
-        if (field.key === "app.update.channel") {
-            switch (value) {
-                case "stable":
-                    return m.cfg_app_update_channel_stable();
-                case "beta":
-                    return m.cfg_app_update_channel_beta();
-                case "alpha":
-                    return m.cfg_app_update_channel_alpha();
-            }
-        }
-        return value;
+        if (field.key === "search.sample.pages") return String(Number(value) * 30);
+        if (field.key === "image.cache.max_size_mb") return cacheSizeLabel(Number(value), m.common_unlimited());
+        return words[field.key]?.[value]?.() ?? ENUM_NAMES[field.key]?.[value] ?? value;
     };
 }

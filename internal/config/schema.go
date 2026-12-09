@@ -3,7 +3,6 @@ package config
 import (
 	"fmt"
 	"reflect"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -44,7 +43,7 @@ type FieldMeta struct {
 	Internal bool
 	// Hidden drops a setting from the JSON Schema handed to the frontend, so
 	// it never renders in the UI at all (unlike Advanced/Internal, which only
-	// sink behind the "advanced options" toggle). It stays in s.Fields and so
+	// move to the settings page's Advanced section). It stays in s.Fields and so
 	// remains patchable/validated via the API — this is purely a UI concern.
 	Hidden bool
 }
@@ -202,11 +201,11 @@ func (s *Schema) addLeaf(key, category string, goType GoType, meta cfgTag, def a
 		js["maximum"] = *fm.Max
 	}
 	if len(fm.Enum) > 0 {
-		// Sort enum for stable rendering; defaults() values keep their literal form.
-		e := append([]string(nil), fm.Enum...)
-		sort.Strings(e)
-		anys := make([]any, len(e))
-		for i, v := range e {
+		// Declaration order from the cfg tag: it is already stable, and it is
+		// the order the UI offers the choices in (stable → beta → alpha,
+		// debug → … → error), which sorting would scramble.
+		anys := make([]any, len(fm.Enum))
+		for i, v := range fm.Enum {
 			anys[i] = v
 		}
 		js["enum"] = anys

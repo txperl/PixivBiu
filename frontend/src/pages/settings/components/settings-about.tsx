@@ -4,42 +4,19 @@ import { BrandLockup } from "@/components/brand";
 import LeapyOverlay from "@/components/series-leapy/leapy-overlay";
 import { Sheet } from "@/components/sheet";
 import { Button } from "@/components/ui/button";
-import { type FieldSpec, SCROLL_OFFSET } from "@/features/settings";
 import { type UpdateApiError, useUpdate } from "@/features/system";
 import { DesktopUpdateFeedback, UpdateActions } from "@/features/system/update-actions";
 import { useLocale, useMessages } from "@/i18n";
 import { useApiErrorMessage } from "@/lib/api";
+import { isDesktop } from "@/lib/desktop";
 import { formatRelativeTime } from "@/lib/format";
 import { ArrowRightIcon, GithubIcon } from "@/lib/icons";
 import { ReleaseNotesDialog } from "./release-notes-dialog";
-import { type FieldRowProps, SettingsFieldList } from "./settings-field-list";
-
-// Section id for the About card; shared with the settings page so the nav and
-// scroll-spy (which key off data-section-id) treat it like a real section.
-export const ABOUT_ID = "about";
-
-interface SettingsAboutProps extends FieldRowProps {
-    // The `about`-category schema fields (the update settings). They live in the
-    // form like any other field; the About card renders them here instead of as
-    // a normal section, gated by the advanced toggle.
-    fields: FieldSpec[];
-}
 
 // SettingsAbout is a custom (non-schema) settings card: it shows the running
-// version + build info and drives the shared update flow. It participates
-// in the settings nav / scroll-spy via the shared data-section-id contract.
-export function SettingsAbout({
-    fields,
-    values,
-    fieldErrors,
-    sources,
-    overriddenKeys,
-    pendingRestart,
-    busyKeys,
-    showAdvanced,
-    onChange,
-    onResetField,
-}: SettingsAboutProps) {
+// version + build info and drives the shared update flow. The update settings
+// themselves live in the Advanced section.
+export function SettingsAbout() {
     const m = useMessages();
     const { locale } = useLocale();
     const resolveApiError = useApiErrorMessage();
@@ -139,7 +116,7 @@ export function SettingsAbout({
     }
 
     return (
-        <section id={`section-${ABOUT_ID}`} data-section-id={ABOUT_ID} style={{ scrollMarginTop: SCROLL_OFFSET }}>
+        <>
             <Sheet>
                 {/* The brand sits on its own white tile; beside it, what you
                     run, where it stands, and what to do about it. An offered
@@ -177,23 +154,6 @@ export function SettingsAbout({
                     <DesktopUpdateFeedback className="not-empty:mt-3" />
                 </div>
 
-                {/* Update settings (enabled / channel) — advanced tier, so they
-                    only surface with the advanced toggle on. They render with the
-                    same field rows as any other section. */}
-                <SettingsFieldList
-                    fields={fields}
-                    className="border-muted/40 border-t"
-                    values={values}
-                    fieldErrors={fieldErrors}
-                    sources={sources}
-                    overriddenKeys={overriddenKeys}
-                    pendingRestart={pendingRestart}
-                    busyKeys={busyKeys}
-                    showAdvanced={showAdvanced}
-                    onChange={onChange}
-                    onResetField={onResetField}
-                />
-
                 {/* Build details and credits, built like the row above: facts on
                     the left (label over value), links pinned to the right edge
                     under the action. Wraps into a stack when the card is narrow. */}
@@ -203,7 +163,10 @@ export function SettingsAbout({
                             <div className="flex flex-col gap-1">
                                 <dt>{m.settings_about_runtime_label()}</dt>
                                 <dd className="m-0 font-mono text-foreground/80">
-                                    {systemVersion.go_version} · {systemVersion.os}/{systemVersion.arch}
+                                    {/* The edition names are product names, like the
+                                        README's, so they stay untranslated. */}
+                                    {isDesktop() ? "Desktop" : "Core"} · {systemVersion.go_version} · {systemVersion.os}
+                                    /{systemVersion.arch}
                                 </dd>
                             </div>
                         </dl>
@@ -213,7 +176,7 @@ export function SettingsAbout({
                             href="https://github.com/txperl/PixivBiu"
                             target="_blank"
                             rel="noreferrer"
-                            className="inline-flex items-center gap-1 underline-offset-4 hover:text-foreground hover:underline"
+                            className="inline-flex items-center gap-1 underline underline-offset-4 hover:text-foreground"
                         >
                             <HugeiconsIcon icon={GithubIcon} size={12} strokeWidth={2} />
                             {m.settings_about_open_source()}
@@ -226,7 +189,7 @@ export function SettingsAbout({
                                 href="https://github.com/txperl"
                                 target="_blank"
                                 rel="noreferrer"
-                                className="underline-offset-4 hover:text-foreground hover:underline"
+                                className="underline underline-offset-4 hover:text-foreground"
                             >
                                 Trii Hsia
                             </a>{" "}
@@ -236,6 +199,6 @@ export function SettingsAbout({
                 </div>
             </Sheet>
             {!twoPhaseUpdates && applying && <LeapyOverlay label={m.settings_about_updating()} />}
-        </section>
+        </>
     );
 }

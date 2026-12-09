@@ -53,7 +53,6 @@ export interface UseConfigFormResult {
     save: () => Promise<void>;
     discard: () => void;
     resetField: (key: string) => Promise<void>;
-    resetSection: (category: string) => Promise<void>;
     resetAll: () => Promise<void>;
 }
 
@@ -242,14 +241,6 @@ export function useConfigForm({ view, sections, onView }: UseConfigFormParams): 
 
     const resetField = useCallback((key: string) => runReset([key]), [runReset]);
 
-    const resetSection = useCallback(
-        (category: string) => {
-            const keys = fields.filter((f) => f.category === category).map((f) => f.key);
-            return runReset(keys);
-        },
-        [fields, runReset],
-    );
-
     const resetAll = useCallback(async () => {
         setBusyKeys(new Set(fields.map((f) => f.key)));
         const { data, error } = await resetConfig({ all: true });
@@ -279,7 +270,6 @@ export function useConfigForm({ view, sections, onView }: UseConfigFormParams): 
         save,
         discard,
         resetField,
-        resetSection,
         resetAll,
     };
 }
