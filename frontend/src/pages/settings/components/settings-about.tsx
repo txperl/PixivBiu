@@ -1,16 +1,16 @@
-import { GithubIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { type ReactNode, useState } from "react";
+import { BrandLockup } from "@/components/brand";
 import LeapyOverlay from "@/components/series-leapy/leapy-overlay";
-import { Sheet, SheetHead } from "@/components/sheet";
+import { Sheet } from "@/components/sheet";
 import { Button } from "@/components/ui/button";
-import { type FieldSpec, SCROLL_OFFSET, SECTION_ICONS } from "@/features/settings";
+import { type FieldSpec, SCROLL_OFFSET } from "@/features/settings";
 import { type UpdateApiError, useUpdate } from "@/features/system";
 import { DesktopUpdateFeedback, UpdateActions } from "@/features/system/update-actions";
 import { useLocale, useMessages } from "@/i18n";
 import { useApiErrorMessage } from "@/lib/api";
 import { formatRelativeTime } from "@/lib/format";
-import { ArrowRightIcon } from "@/lib/icons";
+import { ArrowRightIcon, GithubIcon } from "@/lib/icons";
 import { ReleaseNotesDialog } from "./release-notes-dialog";
 import { type FieldRowProps, SettingsFieldList } from "./settings-field-list";
 
@@ -141,33 +141,35 @@ export function SettingsAbout({
     return (
         <section id={`section-${ABOUT_ID}`} data-section-id={ABOUT_ID} style={{ scrollMarginTop: SCROLL_OFFSET }}>
             <Sheet>
-                <SheetHead icon={SECTION_ICONS.about} title={m.settings_about_title()} />
-
-                {/* What you run, where it stands, and what to do about it. An
-                    offered update extends the version itself: 1.0.0 → 1.1.0. */}
-                <div className="px-[18px] py-4">
-                    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-                        <div className="flex min-w-0 flex-col gap-0.5">
-                            <p className="m-0 flex flex-wrap items-center gap-x-1.5 font-medium text-foreground text-sm">
-                                {/* Product name is brand copy, intentionally not i18n'd. */}
-                                PixivBiu
-                                <span className="font-mono">{currentVersion}</span>
-                                {updateAvailable && latest && (
-                                    <>
-                                        <HugeiconsIcon
-                                            icon={ArrowRightIcon}
-                                            size={14}
-                                            strokeWidth={2}
-                                            className="text-muted-foreground"
-                                            aria-hidden
-                                        />
-                                        <span className="font-mono text-primary">{latest}</span>
-                                    </>
-                                )}
-                            </p>
-                            {statusLine && <p className="m-0 text-muted-foreground text-xs">{statusLine}</p>}
+                {/* The brand sits on its own white tile; beside it, what you
+                    run, where it stands, and what to do about it. An offered
+                    update extends the version itself: 1.0.0 → 1.1.0. */}
+                <div className="p-sheet">
+                    <div className="flex flex-wrap items-stretch gap-x-5 gap-y-4">
+                        <div className="flex items-center rounded-xl bg-white px-6 py-5 text-brand-ink">
+                            <BrandLockup size={48} />
                         </div>
-                        <div className="flex items-center gap-2">{actions}</div>
+                        <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-4 gap-y-3">
+                            <div className="flex min-w-0 flex-col gap-0.5">
+                                <p className="m-0 flex flex-wrap items-center gap-x-1.5 font-medium font-mono text-foreground text-sm">
+                                    {currentVersion}
+                                    {updateAvailable && latest && (
+                                        <>
+                                            <HugeiconsIcon
+                                                icon={ArrowRightIcon}
+                                                size={14}
+                                                strokeWidth={2}
+                                                className="text-muted-foreground"
+                                                aria-hidden
+                                            />
+                                            <span className="text-primary">{latest}</span>
+                                        </>
+                                    )}
+                                </p>
+                                {statusLine && <p className="m-0 text-muted-foreground text-xs">{statusLine}</p>}
+                            </div>
+                            <div className="flex items-center gap-2">{actions}</div>
+                        </div>
                     </div>
                     {!twoPhaseUpdates && applyError && (
                         <p className="m-0 mt-3 text-destructive text-xs">{resolveApiError(applyError)}</p>
@@ -195,7 +197,7 @@ export function SettingsAbout({
                 {/* Build details and credits, built like the row above: facts on
                     the left (label over value), links pinned to the right edge
                     under the action. Wraps into a stack when the card is narrow. */}
-                <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-4 border-muted/40 border-t px-[18px] py-4 text-muted-foreground text-xs">
+                <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-4 border-muted/40 border-t px-sheet py-4 text-muted-foreground text-xs">
                     {systemVersion && (
                         <dl className="m-0 flex flex-wrap gap-x-10 gap-y-3">
                             <div className="flex flex-col gap-1">

@@ -13,7 +13,6 @@ export {
     useNamingFieldLabel,
     useNamingLayoutLabel,
     useNamingWarningText,
-    useSectionDescription,
     useSectionTitle,
 } from "./i18n";
 export {
@@ -24,7 +23,12 @@ export {
     useTemplatePreview,
 } from "./naming-preview-context";
 export { type DatePreset, layoutPresetsForField, menuForField, type NamingLayoutPreset } from "./naming-tokens";
-export { isAdvanced, isFieldVisible, NAV_TOP, SCROLL_OFFSET, SECTION_ICONS } from "./presentation";
+export {
+    isAdvanced,
+    isFieldVisible,
+    SCROLL_OFFSET,
+    SECTION_ICONS,
+} from "./presentation";
 export { type SettingsSaveState, settingsSaveState } from "./save-state";
 export type { FieldSpec, SectionSpec } from "./types";
 export { useConfig } from "./use-config";

@@ -64,7 +64,7 @@ function FollowedAuthors({ onView }: FollowedAuthorsProps) {
                 {query.isPending ? (
                     <LoadingRows />
                 ) : query.isError && authors.length === 0 ? (
-                    <div className="flex h-full items-center justify-center px-[18px] text-center text-muted-foreground text-sm">
+                    <div className="flex h-full items-center justify-center px-sheet text-center text-muted-foreground text-sm">
                         {resolveApiError(query.error)}
                     </div>
                 ) : authors.length > 0 ? (
@@ -96,7 +96,7 @@ function AuthorRow({ group, isFirst }: { group: AuthorGroup; isFirst: boolean })
         <UserLink
             userId={user.id}
             className={cn(
-                "flex items-center gap-3 px-[18px] py-2.5 transition-colors hover:bg-muted/40",
+                "flex items-center gap-3 px-sheet py-2.5 transition-colors hover:bg-muted/40",
                 !isFirst && "border-muted/40 border-t",
             )}
         >
@@ -151,7 +151,7 @@ function LoadingRows() {
                 <div
                     // biome-ignore lint/suspicious/noArrayIndexKey: skeleton placeholders
                     key={i}
-                    className={cn("flex h-[60px] items-center gap-3 px-[18px]", i !== 0 && "border-muted/40 border-t")}
+                    className={cn("flex h-[60px] items-center gap-3 px-sheet", i !== 0 && "border-muted/40 border-t")}
                 >
                     <Skeleton className="size-8 shrink-0 rounded-full" />
                     <div className="min-w-0 flex-1 space-y-1.5">

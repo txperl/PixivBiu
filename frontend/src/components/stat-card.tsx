@@ -10,7 +10,7 @@ type StatCardProps = {
 
 function StatCard({ label, value, delta, mono, accent }: StatCardProps) {
     return (
-        <div className={cn("rounded-2xl px-[18px] py-4", accent ? "bg-primary text-primary-foreground" : "bg-card")}>
+        <div className={cn("rounded-2xl px-sheet py-4", accent ? "bg-primary text-primary-foreground" : "bg-card")}>
             <div className={cn("font-medium text-xs", accent ? "text-primary-foreground/90" : "text-muted-foreground")}>
                 {label}
             </div>

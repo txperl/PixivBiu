@@ -3,7 +3,7 @@ import { Sheet, SheetBody, SheetEmpty, SheetHead } from "@/components/sheet";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useDownloadCounts, useDownloadsPage } from "@/features/downloads";
-import DownloadsTable from "@/features/downloads/components/downloads-table";
+import DownloadsList from "@/features/downloads/components/downloads-list";
 import { useMessages } from "@/i18n";
 import { DownloadIcon } from "@/lib/icons";
 
@@ -35,7 +35,7 @@ function RecentDownloads() {
                     <SheetEmpty icon={DownloadIcon} title={m.downloads_empty_all()} hint={m.downloads_empty_hint()} />
                 ) : (
                     <ScrollArea className="h-full">
-                        <DownloadsTable jobs={items} compact />
+                        <DownloadsList jobs={items} compact />
                     </ScrollArea>
                 )}
             </SheetBody>

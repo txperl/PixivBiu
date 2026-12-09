@@ -2,6 +2,7 @@ import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import { useAuth } from "@/features/auth";
 import { useEventStream, useRefreshOnReconnect } from "@/features/events";
 import {
+    ACTIVE_STATUSES,
     cancelDownload,
     clearDownloads,
     type DownloadApiError,
@@ -11,6 +12,7 @@ import {
     listDownloads,
     removeDownload,
     submitDownload,
+    TERMINAL_STATUSES,
 } from "./api";
 import { TRACKED_INITIAL_FETCH_LIMIT, TRACKED_SWEEP_INTERVAL_MS, TRACKED_TTL_MS } from "./constants";
 import {
@@ -21,9 +23,6 @@ import {
 } from "./download-state-context";
 import { applyDownloadEvent, DownloadStateStore, type TrackedJob, toTrackedJob } from "./download-store";
 import { ScopedSubmissions } from "./scoped-submissions";
-
-const ACTIVE_STATUSES_CSV: DownloadStatus[] = ["queued", "running"];
-const TERMINAL_STATUSES_CSV: DownloadStatus[] = ["completed", "failed", "cancelled"];
 
 export function DownloadStateProvider({ children }: { children: ReactNode }) {
     const { status: authStatus } = useAuth();
@@ -56,9 +55,9 @@ export function DownloadStateProvider({ children }: { children: ReactNode }) {
         try {
             const since = new Date(Date.now() - TRACKED_TTL_MS);
             const [activeResp, recentResp] = await Promise.all([
-                listDownloads({ status: ACTIVE_STATUSES_CSV, perPage: TRACKED_INITIAL_FETCH_LIMIT }),
+                listDownloads({ status: ACTIVE_STATUSES, perPage: TRACKED_INITIAL_FETCH_LIMIT }),
                 listDownloads({
-                    status: TERMINAL_STATUSES_CSV,
+                    status: TERMINAL_STATUSES,
                     updatedSince: since,
                     perPage: TRACKED_INITIAL_FETCH_LIMIT,
                 }),

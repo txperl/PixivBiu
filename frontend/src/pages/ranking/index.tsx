@@ -3,6 +3,7 @@ import { useMemo } from "react";
 import { useSearchParams } from "react-router";
 import ListLoadingOverlay from "@/components/list-loading-overlay";
 import PageBeyondEnd from "@/components/page-beyond-end";
+import PageHeader from "@/components/page-header";
 import Pager from "@/components/pager";
 import { useFilterPanel } from "@/features/activity-bar";
 import { useIllustSelection } from "@/features/downloads";
@@ -131,10 +132,9 @@ function RankingPage() {
 
     return (
         <div className="relative flex flex-col gap-4 px-7 pt-7 pb-7">
-            <header className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-                <h1 className="font-semibold text-5xl text-foreground">{m.ranking_title()}</h1>
+            <PageHeader title={m.ranking_title()}>
                 <RankingDatePicker date={date} onDateChange={onDateChange} />
-            </header>
+            </PageHeader>
 
             <RankingFilters
                 period={period}

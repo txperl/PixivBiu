@@ -15,19 +15,9 @@ import type { ControlKind, FieldSpec } from "./types";
 // non-blocking warning banner (the typed ConfigView still drives values).
 export const EXPECTED_SCHEMA_VERSION = "1";
 
-// The settings page is framed by one fixed top bar; everything that needs to
-// clear it derives from this single height so the bar, the sticky nav, the
-// scroll-spy landing point, and the observer's occluded strip never drift.
-export const HEADER_HEIGHT = 64; // matches the bar's h-16
-// Must equal the content wrapper's top padding (pt-6 = 24px). The sticky nav
-// then pins exactly where it already sits in normal flow, so it locks from the
-// first pixel of scroll instead of drifting up to a lower sticky line first.
-export const CONTENT_TOP_GAP = 24;
-
-// Where scroll-spy lands a section and where the sticky nav pins: just below
-// the fixed bar, so headings aren't hidden behind it.
-export const SCROLL_OFFSET = HEADER_HEIGHT + CONTENT_TOP_GAP;
-export const NAV_TOP = HEADER_HEIGHT + CONTENT_TOP_GAP;
+// Breathing room above a section: where a nav click lands it, level with the
+// pinned side nav (PageColumns' top-6).
+export const SCROLL_OFFSET = 24;
 
 // Frontend presentation overlay: one section-id → icon registry. Section ORDER
 // is no longer carried here — it's derived from the schema (each category's
@@ -37,7 +27,7 @@ export const NAV_TOP = HEADER_HEIGHT + CONTENT_TOP_GAP;
 // useSectionTitle() / useSectionDescription() (keyed by the section id);
 // everything else (fields, types, constraints) comes from GET /config/schema.
 // `about` is rendered by a bespoke card (SettingsAbout) rather than as a normal
-// section, but its icon lives here too so every section icon has one home.
+// section, but the nav still lists it, so its icon lives here too.
 // Section ids mirror the backend cfg:"category=..." tags: `system` groups the
 // server/log/inbox runtime internals, and the search knob rides under `pixiv`.
 export const SECTION_ICONS: Record<string, IconSvgElement> = {

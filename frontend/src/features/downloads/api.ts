@@ -7,8 +7,8 @@ export type DownloadIllustType = components["schemas"]["DownloadIllustType"];
 export type DownloadJobList = components["schemas"]["DownloadJobList"];
 export type DownloadApiError = components["schemas"]["Error"];
 
-export const ACTIVE_STATUSES: ReadonlyArray<DownloadStatus> = ["queued", "running"];
-export const TERMINAL_STATUSES: ReadonlyArray<DownloadStatus> = ["completed", "failed", "cancelled"];
+export const ACTIVE_STATUSES: DownloadStatus[] = ["queued", "running"];
+export const TERMINAL_STATUSES: DownloadStatus[] = ["completed", "failed", "cancelled"];
 
 export function isTerminalStatus(s: DownloadStatus): boolean {
     return s === "completed" || s === "failed" || s === "cancelled";

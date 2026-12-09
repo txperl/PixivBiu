@@ -36,7 +36,7 @@ export function SettingsFieldList({
     const visibleFields = fields.filter((f) => isFieldVisible(f, showAdvanced));
     if (visibleFields.length === 0) return null;
     return (
-        <div className={cn("divide-y divide-muted/40 px-[18px]", className)}>
+        <div className={cn("divide-y divide-muted/40 px-sheet", className)}>
             {visibleFields.map((field) => (
                 <SettingsField
                     key={field.key}
@@ -47,6 +47,7 @@ export function SettingsFieldList({
                     overridden={overriddenKeys.has(field.key)}
                     pendingRestart={pendingRestart.has(field.key)}
                     busy={busyKeys.has(field.key)}
+                    showKey={showAdvanced}
                     onChange={(v) => onChange(field.key, v)}
                     onReset={() => onResetField(field.key)}
                 />
