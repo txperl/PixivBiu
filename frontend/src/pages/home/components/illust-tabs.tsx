@@ -1,6 +1,6 @@
 import { HugeiconsIcon } from "@hugeicons/react";
 import { keepPreviousData, useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useCallback, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import EmptyState from "@/components/empty-state";
 import ErrorState from "@/components/error-state";
 import LineTabs from "@/components/line-tabs";
@@ -22,6 +22,7 @@ import IllustGrid, { IllustGridSkeleton } from "@/features/search/components/ill
 import { useMessages } from "@/i18n";
 import { ImageIcon, RefreshIcon } from "@/lib/icons";
 import { usePageRefresh } from "@/lib/page-refresh";
+import { APP_SCROLLER_SELECTOR } from "@/lib/scroll";
 import { cn } from "@/lib/utils";
 
 export type TabId = "for-you" | "week" | "follow";
@@ -172,6 +173,35 @@ function HomeIllustTabs({ activeTab, onActiveTabChange }: HomeIllustTabsProps) {
     // load-more button shows its own spinner) — matching the previous behavior.
     const refreshSpinning = query.isFetching && !query.isFetchingNextPage;
 
+    // Load the next page as the end of the feed comes within ~a screen. Auto-loading
+    // pauses when a page added nothing visible (page filters removed it all), so a
+    // strict filter can't pull pages forever; the button continues by hand.
+    const sentinelRef = useRef<HTMLDivElement>(null);
+    const pageCount = query.data?.pages.length ?? 0;
+    const growth = useRef({ pages: 0, visible: 0, stalled: false });
+    useEffect(() => {
+        const g = growth.current;
+        if (pageCount > g.pages) g.stalled = g.pages > 0 && filtered.length <= g.visible;
+        else if (pageCount < g.pages) g.stalled = false;
+        g.pages = pageCount;
+        g.visible = filtered.length;
+    }, [pageCount, filtered.length]);
+    const canAutoLoad = query.hasNextPage && !query.isFetching && !query.isError;
+    const fetchNextPage = query.fetchNextPage;
+    // biome-ignore lint/correctness/useExhaustiveDependencies: re-observe after each page so a still-visible end keeps loading.
+    useEffect(() => {
+        const sentinel = sentinelRef.current;
+        if (!sentinel || !canAutoLoad || growth.current.stalled) return;
+        const observer = new IntersectionObserver(
+            (entries) => {
+                if (entries.some((entry) => entry.isIntersecting)) void fetchNextPage();
+            },
+            { root: sentinel.closest(APP_SCROLLER_SELECTOR), rootMargin: "0px 0px 800px 0px" },
+        );
+        observer.observe(sentinel);
+        return () => observer.disconnect();
+    }, [canAutoLoad, fetchNextPage, pageCount]);
+
     return (
         <section className="flex flex-col gap-4">
             <LineTabs
@@ -217,22 +247,23 @@ function HomeIllustTabs({ activeTab, onActiveTabChange }: HomeIllustTabsProps) {
                         selectionDisabled={selection.disabled}
                     />
                     {query.hasNextPage && (
-                        <div className="flex justify-end pt-6 pb-2">
-                            <button
-                                type="button"
-                                className="font-semibold text-4xl text-muted-foreground hover:underline"
-                                onClick={() => query.fetchNextPage()}
-                                // Disable during ANY active fetch, not just next-page fetches: a load-more
-                                // click while the feed is refetching (stale revalidation / invalidation /
-                                // refresh) would overlap that refresh and append from the stale pages' offset.
-                                disabled={query.isFetching}
-                            >
-                                {query.isFetchingNextPage ? (
-                                    <LeapyLoading className="px-3" size={16} />
-                                ) : (
-                                    m.common_load_more()
-                                )}
-                            </button>
+                        <div ref={sentinelRef} className="flex h-12 items-center justify-center">
+                            {query.isFetchingNextPage ? (
+                                <LeapyLoading size={12} />
+                            ) : (
+                                <Button
+                                    variant={query.isFetchNextPageError ? "outline" : "ghost"}
+                                    size="sm"
+                                    className="text-muted-foreground"
+                                    onClick={() => void query.fetchNextPage()}
+                                    // Disable during ANY active fetch, not just next-page fetches: a load-more
+                                    // click while the feed is refetching (stale revalidation / invalidation /
+                                    // refresh) would overlap that refresh and append from the stale pages' offset.
+                                    disabled={query.isFetching}
+                                >
+                                    {query.isFetchNextPageError ? m.common_retry() : m.common_load_more()}
+                                </Button>
+                            )}
                         </div>
                     )}
                 </>

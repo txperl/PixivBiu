@@ -255,7 +255,9 @@ function IllustViewerDialog({
                     </button>
                     {!fullscreen && (
                         <DialogClose
-                            render={<button type="button" aria-label="Close" className={controlClass(false)} />}
+                            render={
+                                <button type="button" aria-label={m.common_close()} className={controlClass(false)} />
+                            }
                         >
                             <HugeiconsIcon icon={CloseIcon} size={16} strokeWidth={2} />
                         </DialogClose>

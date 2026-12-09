@@ -1,7 +1,7 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import Avatar from "@/components/avatar";
-import PximgImage from "@/components/pximg-image";
 import ErrorState from "@/components/error-state";
+import PximgImage from "@/components/pximg-image";
 import { Sheet, SheetBody, SheetEmpty, SheetHead } from "@/components/sheet";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";

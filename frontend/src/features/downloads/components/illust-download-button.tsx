@@ -41,7 +41,7 @@ function IllustDownloadButton({ illustId, className }: IllustDownloadButtonProps
             disabled={downloading}
             aria-label={downloading ? m.downloads_btn_downloading() : m.downloads_btn_download()}
             className={cn(
-                "absolute right-3.5 bottom-3.5 flex size-10 scale-90 items-center justify-center opacity-0 shadow-md transition-all duration-300 disabled:cursor-wait group-hover:scale-100 group-hover:opacity-100",
+                "absolute right-3.5 bottom-3.5 flex size-10 scale-90 items-center justify-center opacity-0 shadow-md outline-none transition-[opacity,scale,border-radius,background-color] duration-200 ease-standard focus-visible:scale-100 focus-visible:opacity-100 focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-wait group-hover:scale-100 group-hover:opacity-100 motion-reduce:transition-none",
                 colorClasses,
                 downloading || justSent ? "rounded-[20px]" : "rounded-xl",
                 (downloading || justSent) && "scale-100 opacity-100 group-hover:opacity-100",
