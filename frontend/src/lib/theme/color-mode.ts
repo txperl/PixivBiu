@@ -31,6 +31,27 @@ function systemMode(): ColorMode {
     return window.matchMedia?.(DARK_QUERY).matches ? "dark" : "light";
 }
 
+// whenSystemMode settles once prefers-color-scheme resolves to `mode`, or
+// after `timeoutMs`. On desktop the shell drives prefers-color-scheme from
+// the stored theme (nativeTheme.themeSource, desktop/src/theme.ts), so this
+// is when the native window material has taken the new appearance.
+export function whenSystemMode(mode: ColorMode, timeoutMs: number): Promise<void> {
+    const query = window.matchMedia?.(DARK_QUERY);
+    if (!query || query.matches === (mode === "dark")) return Promise.resolve();
+    return new Promise((resolve) => {
+        const done = () => {
+            window.clearTimeout(timer);
+            query.removeEventListener("change", onChange);
+            resolve();
+        };
+        const onChange = () => {
+            if (query.matches === (mode === "dark")) done();
+        };
+        const timer = window.setTimeout(done, timeoutMs);
+        query.addEventListener("change", onChange);
+    });
+}
+
 export interface ColorModeState {
     preference: ColorModePreference;
     mode: ColorMode;
