@@ -1,6 +1,6 @@
 import { HugeiconsIcon } from "@hugeicons/react";
-import type { MouseEvent } from "react";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { type MouseEvent, useId, useRef } from "react";
+import AnchoredTooltip from "@/components/anchored-tooltip";
 import { useIllustDownload } from "@/features/illusts/use-illust-download";
 import { useMessages } from "@/i18n";
 import { CheckIcon, DownloadIcon } from "@/lib/icons";
@@ -19,6 +19,8 @@ const INDETERMINATE_OFFSET = RING_CIRCUM * 0.75;
 
 function IllustDownloadButton({ illustId, className }: IllustDownloadButtonProps) {
     const m = useMessages();
+    const buttonRef = useRef<HTMLButtonElement>(null);
+    const errorId = useId();
     const { downloading, justSent, errorTitle, percent, indeterminate, trigger } = useIllustDownload(illustId);
 
     const onClick = (e: MouseEvent<HTMLButtonElement>) => {
@@ -36,8 +38,10 @@ function IllustDownloadButton({ illustId, className }: IllustDownloadButtonProps
 
     const button = (
         <button
+            ref={buttonRef}
             type="button"
             onClick={onClick}
+            aria-describedby={errorTitle ? errorId : undefined}
             disabled={downloading}
             aria-label={downloading ? m.downloads_btn_downloading() : m.downloads_btn_download()}
             className={cn(
@@ -90,12 +94,18 @@ function IllustDownloadButton({ illustId, className }: IllustDownloadButtonProps
         </button>
     );
 
-    if (!errorTitle) return button;
     return (
-        <Tooltip>
-            <TooltipTrigger render={button} />
-            <TooltipContent>{errorTitle}</TooltipContent>
-        </Tooltip>
+        <>
+            {button}
+            {errorTitle && (
+                <>
+                    <span id={errorId} className="sr-only">
+                        {errorTitle}
+                    </span>
+                    <AnchoredTooltip anchorRef={buttonRef}>{errorTitle}</AnchoredTooltip>
+                </>
+            )}
+        </>
     );
 }
 

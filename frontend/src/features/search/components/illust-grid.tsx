@@ -25,10 +25,11 @@ type View = RowRange & { columns: number; rowHeight: number };
 
 // Cards rendered before the grid has been measured.
 const INITIAL_CELLS = 24;
-// Rows must leave this band (in viewports) before the range moves, and a move
-// renders the wider band, so scrolling re-renders about once per viewport.
-const NEED_OVERSCAN = 0.5;
-const RENDER_OVERSCAN = 1.5;
+// A viewport of rows stays rendered beyond each edge; the range moves once that
+// margin shrinks below NEED_OVERSCAN, so scrolling mounts about a row at a time
+// instead of a viewport's worth of cards in one frame.
+const NEED_OVERSCAN = 1;
+const RENDER_OVERSCAN = 1.25;
 
 /**
  * A windowed grid: only rows near the viewport of the app scroller render, so

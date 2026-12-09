@@ -1,6 +1,6 @@
 import { HugeiconsIcon } from "@hugeicons/react";
-import { useState } from "react";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useId, useState } from "react";
+import AnchoredTooltip from "@/components/anchored-tooltip";
 import type { Illust } from "@/features/illusts/api";
 import { BookmarkPopover } from "@/features/illusts/components/bookmark-popover";
 import { BookmarkNavigationReset, useIllustBookmark } from "@/features/illusts/use-illust-bookmark";
@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 
 function IllustBookmarkButton({ illust, className }: { illust: Illust; className?: string }) {
     const m = useMessages();
+    const errorId = useId();
     const bookmark = useIllustBookmark({
         illustId: illust.id,
         isBookmarked: illust.is_bookmarked,
@@ -43,6 +44,7 @@ function IllustBookmarkButton({ illust, className }: { illust: Illust; className
             aria-haspopup="dialog"
             aria-expanded={bookmark.popoverOpen}
             aria-label={bookmark.bookmarked ? m.illust_action_unbookmark() : m.illust_action_bookmark()}
+            aria-describedby={bookmark.errorTitle ? errorId : undefined}
             className={cn(
                 "inline-flex cursor-pointer items-center gap-1 rounded-md px-1 py-0.5 font-mono outline-none disabled:cursor-wait disabled:opacity-70",
                 bookmark.bookmarked ? "text-rose-500" : "text-muted-foreground hover:text-rose-500/70",
@@ -69,10 +71,15 @@ function IllustBookmarkButton({ illust, className }: { illust: Illust; className
     );
     return (
         <>
-            <Tooltip disabled={!bookmark.errorTitle}>
-                <TooltipTrigger render={button} />
-                <TooltipContent>{bookmark.errorTitle}</TooltipContent>
-            </Tooltip>
+            {button}
+            {bookmark.errorTitle && (
+                <>
+                    <span id={errorId} className="sr-only">
+                        {bookmark.errorTitle}
+                    </span>
+                    <AnchoredTooltip anchorRef={bookmark.buttonRef}>{bookmark.errorTitle}</AnchoredTooltip>
+                </>
+            )}
             {(chooserArmed || bookmark.popoverOpen) && (
                 <BookmarkPopover
                     bookmark={bookmark}

@@ -24,15 +24,17 @@ function TooltipContent({
     sideOffset = 4,
     align = "center",
     alignOffset = 0,
+    anchor,
     children,
     ...props
 }: TooltipPrimitive.Popup.Props &
-    Pick<TooltipPrimitive.Positioner.Props, "align" | "alignOffset" | "side" | "sideOffset">) {
+    Pick<TooltipPrimitive.Positioner.Props, "align" | "alignOffset" | "anchor" | "side" | "sideOffset">) {
     const boundary = useWindowContentBoundary();
     return (
         <TooltipPrimitive.Portal>
             <TooltipPrimitive.Positioner
                 collisionBoundary={boundary}
+                anchor={anchor}
                 align={align}
                 alignOffset={alignOffset}
                 side={side}
