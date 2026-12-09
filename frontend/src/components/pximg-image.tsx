@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
+import { type ReactNode, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { observeImageReadiness } from "@/lib/image-readiness";
 import { rewritePximgUrl } from "@/lib/pixiv-image";
 import { cn } from "@/lib/utils";
@@ -43,9 +43,19 @@ function ImageContent({
     const [loaded, setLoaded] = useState(false);
     const [errored, setErrored] = useState(false);
     const [fallbackGone, setFallbackGone] = useState(false);
+    // Already decoded in the memory cache (a windowed grid remounting a card that
+    // scrolls back in): show it in the first paint, with no placeholder or fade.
+    const [cached, setCached] = useState(false);
     const notifyLoad = useEffectEvent((img: HTMLImageElement) => onLoad?.(img));
     const notifyReady = useEffectEvent((img: HTMLImageElement) => onReady?.(img));
     const notifyError = useEffectEvent(() => onError?.());
+
+    useLayoutEffect(() => {
+        const img = imgRef.current;
+        if (!img || settled.current || !img.complete || !(img.naturalWidth > 0)) return;
+        setCached(true);
+        setLoaded(true);
+    }, []);
 
     useEffect(() => {
         const img = imgRef.current;
@@ -74,14 +84,14 @@ function ImageContent({
     // Remove expensive placeholder art once covered. Re-arm on Activity reveal
     // if hiding interrupted the timer; instant consumers need no fade timer.
     useEffect(() => {
-        if (!loaded || reveal === "instant") return;
+        if (!loaded || reveal === "instant" || cached) return;
         const timer = setTimeout(() => setFallbackGone(true), FADE_MS + 50);
         return () => clearTimeout(timer);
-    }, [loaded, reveal]);
+    }, [loaded, reveal, cached]);
 
     return (
         <div className={cn("relative overflow-hidden", className)}>
-            {((!fallbackGone && !(loaded && reveal === "instant")) || errored) && fallback}
+            {((!fallbackGone && !(loaded && (reveal === "instant" || cached))) || errored) && fallback}
             {!errored && (
                 <img
                     ref={imgRef}
@@ -93,7 +103,7 @@ function ImageContent({
                     referrerPolicy="no-referrer"
                     className={cn(
                         "absolute inset-0 size-full",
-                        reveal === "fade" && "transition-opacity duration-300",
+                        reveal === "fade" && !cached && "transition-opacity duration-300",
                         fit === "contain" ? "object-contain" : "object-cover",
                         loaded ? "opacity-100" : "opacity-0",
                     )}

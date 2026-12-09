@@ -87,9 +87,8 @@ function IllustCard({
     return (
         <div
             className={cn(
-                // Off-screen cards skip rendering; IllustGrid supplies the height they
-                // reserve until first rendered, after which `auto` remembers the real one.
-                "group relative cursor-pointer overflow-hidden rounded-2xl bg-card transition-colors [contain-intrinsic-block-size:auto_var(--illust-card-h,285px)] [content-visibility:auto]",
+                // Fixed-height text rows keep the card at IllustGrid's row height.
+                "group relative h-full cursor-pointer overflow-hidden rounded-2xl bg-card transition-colors",
                 selectable && selected && "outline outline-2 outline-primary -outline-offset-2",
             )}
         >
@@ -271,8 +270,8 @@ function IllustCard({
             </div>
 
             <div className="px-3.5 pt-1 pb-3.5">
-                <div className="truncate font-medium text-foreground text-sm">{illust.title}</div>
-                <div className="mt-1.5 flex items-center gap-1.5 text-muted-foreground text-xs">
+                <div className="h-5 truncate font-medium text-foreground text-sm">{illust.title}</div>
+                <div className="mt-1.5 flex h-5 items-center gap-1.5 text-muted-foreground text-xs">
                     <UserLink userId={illust.user.id} className="flex min-w-0 flex-1 items-center gap-1.5">
                         <Avatar hue={hueFromId(illust.user.id)} initial={illust.user.name[0] ?? "?"} size={18} />
                         <span className="truncate hover:underline">{illust.user.name}</span>
