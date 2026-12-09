@@ -20,18 +20,18 @@ PixivBiu, a handy companion tool for Pixiv.
 
 ### Core
 
-Core includes the full frontend and backend. Choose Core if you need a lightweight setup, more control, or server deployment.
+Core has the full frontend and backend, for lightweight, self-managed or server use.
 
-1. Head to [Releases](https://github.com/txperl/PixivBiu/releases/latest) and download the package for your system
+1. Download the package for your system from [Releases](https://github.com/txperl/PixivBiu/releases/latest#user-content-download)
 2. Unzip and run the `pixivbiu` file
 3. Open [http://127.0.0.1:4001](http://127.0.0.1:4001) in your browser
 
 ### Desktop
 
-Desktop wraps Core in a desktop app with the same functionality. It is easier to use on desktop systems.
+Desktop wraps Core with exactly the same features, for desktop systems.
 
-1. Head to [Releases](https://github.com/txperl/PixivBiu/releases/latest)
-2. Download the desktop package for your system, then open and run it
+1. Download the desktop package for your system from [Releases](https://github.com/txperl/PixivBiu/releases/latest#user-content-download)
+2. Open and run it
 
 ## Configuration
 
