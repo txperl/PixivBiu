@@ -52,48 +52,51 @@ export function artifactNames(version) {
 
 // The download table: one row per platform, one column per product, one badge
 // per file. A badge reads as format + architecture; the columns say which
-// product a file belongs to, and one line under the table says what each is.
+// product a file belongs to, and a note under the table says what each is.
 const downloadRows = [
   {
     platform: "macOS",
     color: "000000",
     logo: "apple",
-    desktop: [
-      ["DMG", "Apple Silicon", "macArmDmg"],
-      ["DMG", "Intel", "macX64Dmg"],
-    ],
     core: [
       ["tar.gz", "Apple Silicon", "coreMacArm"],
       ["tar.gz", "Intel", "coreMacX64"],
+    ],
+    desktop: [
+      ["DMG", "Apple Silicon", "macArmDmg"],
+      ["DMG", "Intel", "macX64Dmg"],
     ],
   },
   {
     platform: "Windows",
     color: "0078d4",
-    desktop: [["Setup", "x64", "windowsSetup"]],
     core: [
       ["zip", "x64", "coreWindowsX64"],
       ["zip", "ARM64", "coreWindowsArm"],
     ],
+    desktop: [["Setup", "x64", "windowsSetup"]],
   },
   {
     platform: "Linux",
     color: "e95420",
     logo: "linux",
+    core: [
+      ["tar.gz", "x64", "coreLinuxX64"],
+      ["tar.gz", "ARM64", "coreLinuxArm"],
+    ],
     desktop: [
       ["AppImage", "x64", "linuxAppImage"],
       ["Deb", "x64", "linuxDeb", "debian"],
       ["Rpm", "x64", "linuxRpm", "redhat"],
     ],
-    core: [
-      ["tar.gz", "x64", "coreLinuxX64"],
-      ["tar.gz", "ARM64", "coreLinuxArm"],
-    ],
   },
 ];
 
-const productNote =
-  "**Desktop** installs and opens like any app. **Core** is one portable program for servers or lightweight setups: run it, then open `http://127.0.0.1:4001` in a browser.";
+const productNote = [
+  "> **Core** has the full frontend and backend, for lightweight, self-managed or server use; **Desktop** wraps Core with exactly the same features, for desktop systems.",
+  ">",
+  "> **Core** 拥有完整前后端功能，适合轻量、可控、服务器的使用需求；**Desktop** 是对 Core 使用的封装，功能上与 Core 完全相同，适合桌面系统使用。",
+].join("\n");
 
 function assertRepository(repository) {
   if (!repositoryPattern.test(repository)) {
@@ -117,21 +120,25 @@ export function renderReleaseBody(info, repository, changelog) {
   const names = artifactNames(info.version);
   const download = (name) =>
     `https://github.com/${repository}/releases/download/${encodeURIComponent(info.tag)}/${encodeURIComponent(name)}`;
-  const rows = downloadRows.map(({ platform, color, logo, desktop, core }) => {
+  const rows = downloadRows.map(({ platform, color, logo, core, desktop }) => {
     const cell = (files) =>
       files.map(([label, message, key, fileLogo]) => badge(label, message, color, fileLogo ?? logo, download(names[key]))).join("<br>");
-    return `| ${platform} | ${cell(desktop)} | ${cell(core)} |`;
+    return `| ${platform} | ${cell(core)} | ${cell(desktop)} |`;
   });
   const image = `ghcr.io/${repository.split("/")[0].toLowerCase()}/pixivbiu:${info.version}`;
 
   return [
     fenceChangelog(changelog),
+    // GitHub gives release headings no ids; this anchor lets links such as
+    // /releases/latest#user-content-download land on the table.
+    '<a id="download"></a>',
+    "",
     "## Download",
     "",
-    "| Platform | Desktop | Core |",
+    "| Platform | Core | Desktop |",
     "| --- | --- | --- |",
     ...rows,
-    `| Docker | | \`docker pull ${image}\` |`,
+    `| Docker | \`docker pull ${image}\` | |`,
     "",
     productNote,
     "",

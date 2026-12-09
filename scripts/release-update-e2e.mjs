@@ -585,7 +585,7 @@ async function cutRelease(tag) {
   assert.equal(release.name, tag);
   assert.equal(repoState(MAIN).latest, tag);
   assert.ok(release.body.startsWith("<!-- pixivbiu:changelog:start -->"));
-  assert.match(release.body, /## Download\n\n\| Platform \| Desktop \| Core \|/);
+  assert.match(release.body, /## Download\n\n\| Platform \| Core \| Desktop \|/);
   const bridged = findRelease(LEGACY, tag);
   assert.equal(bridged.draft, false);
   assert.equal(repoState(LEGACY).latest, tag);

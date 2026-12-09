@@ -271,7 +271,7 @@ components:
       required: [version, go_version, os, arch]
       properties:
         version:    { type: string, description: "Binary version (main.version), e.g. 3.0.0 or 0.1.0-dev." }
-        go_version: { type: string, example: go1.26.1 }
+        go_version: { type: string, example: go1.26.11 }
         os:         { type: string, example: darwin }
         arch:       { type: string, example: arm64 }
 

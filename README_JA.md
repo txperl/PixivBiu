@@ -20,18 +20,18 @@ PixivBiu、Pixiv のための便利な補助ツール。
 
 ### Core
 
-Core はフロントエンドとバックエンドの全機能を備えています。軽量な構成や柔軟な管理、サーバーでの利用を求める場合は、Core 版をそのまま利用できます。
+Core はフロントエンドとバックエンドの全機能を備え、軽量な構成や柔軟な管理、サーバーでの利用に向いています。
 
-1. [Releases](https://github.com/txperl/PixivBiu/releases/latest) からお使いのシステム向けのパッケージをダウンロード
+1. [Releases](https://github.com/txperl/PixivBiu/releases/latest#user-content-download) からお使いのシステム向けのパッケージをダウンロード
 2. 展開して `pixivbiu` を実行
 3. ブラウザで [http://127.0.0.1:4001](http://127.0.0.1:4001) を開く
 
 ### Desktop
 
-Desktop 版は Core をデスクトップアプリとして利用できるようにしたもので、機能は Core と同じです。デスクトップ環境では、こちらのほうが手軽に利用できます。
+Desktop は Core をラップしたもので、機能は Core とまったく同じです。デスクトップ環境での利用に向いています。
 
-1. [Releases](https://github.com/txperl/PixivBiu/releases/latest) にアクセス
-2. お使いのシステム向けのデスクトップパッケージをダウンロードし、開いて実行
+1. [Releases](https://github.com/txperl/PixivBiu/releases/latest#user-content-download) からお使いのシステム向けのデスクトップパッケージをダウンロード
+2. 開いて実行
 
 ## 設定
 

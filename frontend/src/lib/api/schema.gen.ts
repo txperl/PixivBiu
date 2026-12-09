@@ -1386,7 +1386,7 @@ export interface components {
         SystemVersion: {
             /** @example arm64 */
             arch: string;
-            /** @example go1.26.1 */
+            /** @example go1.26.11 */
             go_version: string;
             /** @example darwin */
             os: string;

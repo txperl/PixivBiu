@@ -1,8 +1,6 @@
 module github.com/txperl/PixivBiu
 
-go 1.26.1
-
-toolchain go1.26.11
+go 1.26.11
 
 require (
 	aead.dev/minisign v0.2.0
