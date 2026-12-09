@@ -4,7 +4,7 @@ Use the [release checklist](RELEASE.md) for first-time configuration, publishing
 
 ## Artifacts
 
-Every release holds the core archives and the desktop files of one version side by side. The release page's download table, rendered by [release.mjs](../scripts/release.mjs) from the verified asset names with one column per product and a line saying what each is, is what people read; GitHub folds the full asset list, which mostly serves the updaters. The two name families never collide: the core updater only matches `PixivBiu_` archives, electron-updater only reads `latest*.yml`.
+Every release holds the core archives and the desktop files of one version side by side. The release page's download table, rendered by [release.mjs](../scripts/release.mjs) from the verified asset names with one column per product and a note saying what each is, is what people read; GitHub folds the full asset list, which mostly serves the updaters. The two name families never collide: the core updater only matches `PixivBiu_` archives, electron-updater only reads `latest*.yml`.
 
 ### Core artifacts
 
