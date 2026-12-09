@@ -52,7 +52,7 @@ export default function BookmarkTagDirectory({
         setSearch("");
     };
     return (
-        <div data-bookmark-tag-picker="" className="min-w-0" data-app-controls="">
+        <div data-bookmark-tag-picker="" className="min-w-0 shrink-0" data-app-controls="">
             <Popover
                 open={open}
                 onOpenChange={(next) => {
@@ -62,25 +62,30 @@ export default function BookmarkTagDirectory({
             >
                 <PopoverTrigger
                     render={
+                        // A quiet filter at the end of the tab bar: muted like an idle tab,
+                        // in the accent color once a tag narrows the list.
                         <Button
-                            variant="outline"
+                            variant="ghost"
                             size="sm"
-                            className="max-w-full gap-2"
+                            className={cn(
+                                "max-w-64 gap-1.5 px-2.5",
+                                selected
+                                    ? "text-primary hover:text-primary aria-expanded:text-primary"
+                                    : "text-foreground/60 hover:text-foreground dark:text-muted-foreground",
+                            )}
                             aria-label={m.bookmark_choose_tag({ tag: selected || m.bookmark_all() })}
                             title={selected || m.bookmark_all()}
                         />
                     }
                 >
-                    <HugeiconsIcon icon={TagIcon} size={14} className="text-muted-foreground" />
-                    <span className="max-w-40 truncate">{selected || m.bookmark_all()}</span>
-                    <span className="min-w-[2ch] text-right text-muted-foreground text-xs tabular-nums">
-                        {formatCount(current.count ?? 0)}
-                    </span>
-                    <HugeiconsIcon icon={ChevronDownIcon} size={14} className="text-muted-foreground" />
+                    <HugeiconsIcon icon={TagIcon} size={16} strokeWidth={1.5} />
+                    <span className="truncate">{selected || m.bookmark_all()}</span>
+                    <span className="text-xs tabular-nums opacity-70">{formatCount(current.count ?? 0)}</span>
+                    <HugeiconsIcon icon={ChevronDownIcon} size={14} strokeWidth={1.5} className="opacity-70" />
                 </PopoverTrigger>
                 <PopoverContent
                     ref={popupRef}
-                    align="start"
+                    align="end"
                     sideOffset={6}
                     initialFocus={popupRef}
                     tabIndex={-1}

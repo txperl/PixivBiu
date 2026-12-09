@@ -491,16 +491,16 @@ function UserPage() {
             )}
             {profileQuery.isSuccess && <ProfileHeader data={profileQuery.data} isMe={isMe} onSelectTab={selectTab} />}
 
-            <div className={cn("flex min-w-0 flex-col", !(isMe && isBookmarkTab(tab)) && "gap-4")}>
+            <div className="flex min-w-0 flex-col gap-4">
                 <LineTabs
                     value={tab}
                     onValueChange={selectTab}
                     items={visibleTabs.map((t) => ({ value: t, label: tabLabel(m, t), icon: TAB_ICONS[t] }))}
                     data-bookmark-tag-bar={isMe && isBookmarkTab(tab) ? "" : undefined}
                     className={cn(isMe && isBookmarkTab(tab) && "sticky top-0 z-20 bg-background")}
-                >
-                    {isMe && isBookmarkTab(tab) && (
-                        <div className="flex min-w-0 items-center py-2">
+                    trailing={
+                        isMe &&
+                        isBookmarkTab(tab) && (
                             <BookmarkTagDirectory
                                 key={restrict}
                                 userId={userId}
@@ -513,9 +513,9 @@ function UserPage() {
                                 }
                                 onSelect={(tag) => updateParams({ tag: tag || undefined }, true)}
                             />
-                        </div>
-                    )}
-                </LineTabs>
+                        )
+                    }
+                />
 
                 <div className="min-w-0 space-y-4">
                     <div className="min-w-0 space-y-4">

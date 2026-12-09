@@ -7,7 +7,7 @@
 export const IMAGE_REVEAL_MS = 300;
 
 /** Hover intent before a card preview opens, so passing over the trigger doesn't. */
-export const PREVIEW_OPEN_DELAY_MS = 180;
+export const PREVIEW_OPEN_DELAY_MS = 120;
 
 /** After a preview closes, the next one opens at once within this window. */
 export const PREVIEW_WARM_MS = 400;
