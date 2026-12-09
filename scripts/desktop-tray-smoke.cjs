@@ -114,7 +114,7 @@ app.whenReady().then(async () => {
     assert.deepEqual(menu.items.map(item => item.type), ['normal', 'separator', 'normal', 'normal']);
     assert.equal(menu.items[0].label, 'PixivBiu を開く');
     assert.equal(menu.items[2].label, mac ? '設定…' : '設定');
-    assert.equal(menu.items[3].label, mac ? 'PixivBiu を終了' : '終了');
+    assert.equal(menu.items[3].label, '終了');
     // A macOS status item opens its menu on click; Windows opens the window.
     assert.equal(tray.listenerCount('click') > 0, !mac);
     const pid = core.pid;

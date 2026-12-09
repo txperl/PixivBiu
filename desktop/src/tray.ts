@@ -7,8 +7,8 @@ export interface TrayActions {
 
 type Locale = "en" | "zh-CN" | "zh-TW" | "ja";
 
-// Each platform's own wording: Windows tray menus "Exit"; macOS menus name the
-// app on Quit and mark Settings with an ellipsis, like the app menu does.
+// Only Open names the app; Quit/Exit is unambiguous in the app's own menu.
+// macOS marks Settings with an ellipsis and says Quit; Windows says Exit.
 const LABELS: Record<"win32" | "darwin", Record<Locale, [open: string, settings: string, quit: string]>> = {
     win32: {
         en: ["Open PixivBiu", "Settings", "Exit"],
@@ -17,10 +17,10 @@ const LABELS: Record<"win32" | "darwin", Record<Locale, [open: string, settings:
         ja: ["PixivBiu を開く", "設定", "終了"],
     },
     darwin: {
-        en: ["Open PixivBiu", "Settings…", "Quit PixivBiu"],
-        "zh-CN": ["打开 PixivBiu", "设置…", "退出 PixivBiu"],
-        "zh-TW": ["開啟 PixivBiu", "設定…", "結束 PixivBiu"],
-        ja: ["PixivBiu を開く", "設定…", "PixivBiu を終了"],
+        en: ["Open PixivBiu", "Settings…", "Quit"],
+        "zh-CN": ["打开 PixivBiu", "设置…", "退出"],
+        "zh-TW": ["開啟 PixivBiu", "設定…", "結束"],
+        ja: ["PixivBiu を開く", "設定…", "終了"],
     },
 };
 
