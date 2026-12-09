@@ -1,3 +1,4 @@
+import { Wordmark } from "@/components/brand";
 import { AccountButton } from "@/features/auth";
 import Nav from "./nav";
 
@@ -12,7 +13,7 @@ function RootSidebar() {
             className="app-drag flex h-full flex-col gap-4 bg-sidebar px-3 pt-[max(1rem,var(--traffic-lights-inset,0px))] pb-3"
         >
             <div className="flex items-center gap-1.5 px-2 pt-1 pb-3">
-                <div className="font-medium text-foreground text-xl">PixivBiu</div>
+                <Wordmark className="text-foreground text-xl" />
             </div>
 
             <Nav />

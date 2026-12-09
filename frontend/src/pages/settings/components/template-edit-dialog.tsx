@@ -1,6 +1,6 @@
 import { Toggle } from "@base-ui/react/toggle";
 import { ToggleGroup } from "@base-ui/react/toggle-group";
-import { Alert02Icon, PencilEdit02Icon } from "@hugeicons/core-free-icons";
+import { PencilEdit02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { type ReactNode, useRef, useState } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -29,7 +29,7 @@ import {
     useTemplatePreview,
 } from "@/features/settings";
 import { useMessages } from "@/i18n";
-import { ChevronDownIcon } from "@/lib/icons";
+import { AlertIcon, ChevronDownIcon } from "@/lib/icons";
 import { cn } from "@/lib/utils";
 
 // A flat "insert" chip for a date field. Because a date has several format
@@ -325,7 +325,7 @@ export function TemplateEditDialog({
                             role="status"
                             className="flex items-start gap-1.5 text-amber-700 text-xs leading-5 dark:text-amber-400"
                         >
-                            <HugeiconsIcon icon={Alert02Icon} className="mt-0.75 size-3.5 shrink-0" />
+                            <HugeiconsIcon icon={AlertIcon} className="mt-0.75 size-3.5 shrink-0" />
                             {warningText(code)}
                         </p>
                     ))}

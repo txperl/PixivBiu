@@ -1,25 +1,31 @@
-import { HugeiconsIcon } from "@hugeicons/react";
+import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
+import ConfirmPopover from "@/components/confirm-popover";
+import ListLoadingOverlay from "@/components/list-loading-overlay";
+import PageColumns from "@/components/page-columns";
+import PageHeader from "@/components/page-header";
 import Pager from "@/components/pager";
-import { Sheet } from "@/components/sheet";
+import Pill from "@/components/pill";
+import { Sheet, SheetEmpty } from "@/components/sheet";
 import { Button } from "@/components/ui/button";
 import type { DownloadStatus } from "@/features/downloads";
 import {
+    ACTIVE_STATUSES,
     DOWNLOADS_PAGE_SIZE,
     TERMINAL_STATUSES,
     useDownloadCounts,
     useDownloadMutations,
     useDownloadsPage,
 } from "@/features/downloads";
-import ConfirmPopover from "@/features/downloads/components/confirm-popover";
-import DownloadsTable from "@/features/downloads/components/downloads-table";
+import DownloadsList, { DownloadsListSkeleton } from "@/features/downloads/components/downloads-list";
 import { useMessages } from "@/i18n";
-import { DeleteIcon, RefreshIcon } from "@/lib/icons";
+import { useApiErrorMessage } from "@/lib/api";
+import { AlertIcon, CheckIcon, DeleteIcon, DownloadIcon, PagesIcon } from "@/lib/icons";
 import { usePageRefresh } from "@/lib/page-refresh";
+import { scrollAppToTop } from "@/lib/scroll";
 import { patchParams, readPage } from "@/lib/url-params";
 import { useDelayedFlag } from "@/lib/use-delayed-flag";
-import { cn } from "@/lib/utils";
 
 type Filter = "all" | "active" | "done" | "failed";
 
@@ -27,41 +33,36 @@ const FILTER_KEYS: Filter[] = ["all", "active", "done", "failed"];
 
 const VALID_FILTERS = new Set<Filter>(FILTER_KEYS);
 
+const FILTER_ICONS: Record<Filter, IconSvgElement> = {
+    all: PagesIcon,
+    active: DownloadIcon,
+    done: CheckIcon,
+    failed: AlertIcon,
+};
+
+const UNFINISHED_STATUSES: DownloadStatus[] = ["failed", "cancelled"];
+
 // Maps the UI's filter buckets to the backend's status enum. "all" is
 // undefined: no status query → server returns every job.
 const FILTER_STATUSES: Record<Filter, DownloadStatus[] | undefined> = {
     all: undefined,
-    active: ["queued", "running"],
+    active: ACTIVE_STATUSES,
     done: ["completed"],
-    failed: ["failed", "cancelled"],
+    failed: UNFINISHED_STATUSES,
 };
 
-const CLEAR_STATUSES: Record<Exclude<Filter, "active">, DownloadStatus[]> = {
-    all: [...TERMINAL_STATUSES],
+// Only finished records can be cleared, so the "active" bucket has nothing to clear.
+const CLEAR_STATUSES: Record<Filter, DownloadStatus[] | undefined> = {
+    all: TERMINAL_STATUSES,
+    active: undefined,
     done: ["completed"],
-    failed: ["failed", "cancelled"],
+    failed: UNFINISHED_STATUSES,
 };
-
-function DownloadsEmpty({ filter }: { filter: Filter }) {
-    const m = useMessages();
-    const messages: Record<Filter, string> = {
-        all: m.downloads_empty_all(),
-        active: m.downloads_empty_active(),
-        done: m.downloads_empty_done(),
-        failed: m.downloads_empty_failed(),
-    };
-    return (
-        <div className="px-[18px] py-16 text-center">
-            <div className="font-medium text-foreground text-sm">{messages[filter]}</div>
-            <div className="mt-1 text-muted-foreground text-xs">{m.downloads_empty_hint()}</div>
-        </div>
-    );
-}
 
 function DownloadsPage() {
     const m = useMessages();
+    const resolveApiError = useApiErrorMessage();
     const [searchParams, setSearchParams] = useSearchParams();
-    const [refreshing, setRefreshing] = useState(false);
 
     const filterLabels: Record<Filter, string> = {
         all: m.downloads_filter_all(),
@@ -69,8 +70,15 @@ function DownloadsPage() {
         done: m.downloads_filter_done(),
         failed: m.downloads_filter_failed(),
     };
-    const clearLabels: Record<Exclude<Filter, "active">, string> = {
+    const emptyTitles: Record<Filter, string> = {
+        all: m.downloads_empty_all(),
+        active: m.downloads_empty_active(),
+        done: m.downloads_empty_done(),
+        failed: m.downloads_empty_failed(),
+    };
+    const clearLabels: Record<Filter, string> = {
         all: m.downloads_clear_label_all(),
+        active: "",
         done: m.downloads_clear_label_done(),
         failed: m.downloads_clear_label_failed(),
     };
@@ -79,37 +87,46 @@ function DownloadsPage() {
     const filter: Filter = filterParam && VALID_FILTERS.has(filterParam) ? filterParam : "all";
     const requestedPage = readPage(searchParams);
 
-    const { items, total, isLoading, refetch } = useDownloadsPage({
+    const { items, total, isLoading, isPlaceholder, failed, refetch } = useDownloadsPage({
         status: FILTER_STATUSES[filter],
         page: requestedPage,
     });
-    const { activeCount } = useDownloadCounts();
-    const { clear } = useDownloadMutations();
+    const { activeCount, doneCount } = useDownloadCounts();
+    // How many records each filter holds. The server pushes the active and
+    // completed counts; the overall total rides on a one-row query, and what
+    // is neither active nor completed has failed or been cancelled.
+    const { total: allTotal } = useDownloadsPage({ page: 1, perPage: 1 });
+    const counts: Record<Filter, number> = {
+        all: allTotal,
+        active: activeCount,
+        done: doneCount,
+        failed: Math.max(0, allTotal - activeCount - doneCount),
+    };
+    const { clear, lastError } = useDownloadMutations();
     const [clearing, setClearing] = useState(false);
-    // Defer the loading text so a fast fetch (localhost) never flashes it; the
-    // delay window renders nothing rather than the empty-state, which would flash too.
-    const showLoading = useDelayedFlag(isLoading);
+    // Defer the skeleton so a fast fetch (localhost) never flashes it; the
+    // delay window renders nothing rather than the empty state, which would flash too.
+    const showSkeleton = useDelayedFlag(isLoading);
 
-    // The "all" tab's total includes active jobs; terminal count = total - activeCount.
-    // For other (non-active) tabs the total itself is already the terminal count.
-    const clearableCount = filter === "active" ? 0 : filter === "all" ? Math.max(0, total - activeCount) : total;
+    const clearStatuses = CLEAR_STATUSES[filter];
+    // The "all" tab's total includes active jobs; the other clearable tabs
+    // list finished records only.
+    const clearableCount = filter === "all" ? Math.max(0, total - activeCount) : total;
+    const clearError = lastError.clear;
 
     const totalPages = Math.max(1, Math.ceil(total / DOWNLOADS_PAGE_SIZE));
     const currentPage = Math.min(Math.max(1, requestedPage), totalPages);
 
     // Reflect server-side clamping back into the URL: if requestedPage is
-    // out of range (e.g. items were removed), navigate to a valid page.
+    // out of range (e.g. items were removed), navigate to a valid page. Only
+    // a total that describes the requested page can say so.
+    const totalKnown = !isLoading && !isPlaceholder && !failed;
     useEffect(() => {
-        if (isLoading) return;
-        if (requestedPage === currentPage) return;
-        setSearchParams(
-            (sp) =>
-                patchParams(sp, {
-                    page: currentPage === 1 ? undefined : String(currentPage),
-                }),
-            { replace: true },
-        );
-    }, [isLoading, requestedPage, currentPage, setSearchParams]);
+        if (!totalKnown || requestedPage === currentPage) return;
+        setSearchParams((sp) => patchParams(sp, { page: currentPage === 1 ? undefined : String(currentPage) }), {
+            replace: true,
+        });
+    }, [totalKnown, requestedPage, currentPage, setSearchParams]);
 
     const handleFilterChange = (next: Filter) => {
         // resetPage=true: switching filters always lands on page 1.
@@ -117,97 +134,90 @@ function DownloadsPage() {
     };
 
     const handleJump = (page: number) => {
-        setSearchParams(
-            patchParams(searchParams, {
-                page: page === 1 ? undefined : String(page),
-            }),
-        );
+        setSearchParams(patchParams(searchParams, { page: page === 1 ? undefined : String(page) }));
+        scrollAppToTop();
     };
 
-    const onRefresh = async () => {
-        if (refreshing) return;
-        setRefreshing(true);
-        await refetch();
-        setRefreshing(false);
-    };
-    usePageRefresh(() => void onRefresh());
+    usePageRefresh(() => void refetch());
 
     const onClear = async () => {
-        if (filter === "active" || clearing) return;
+        if (!clearStatuses || clearing) return;
         setClearing(true);
         try {
-            await clear(CLEAR_STATUSES[filter]);
+            await clear(clearStatuses);
             await refetch();
         } finally {
             setClearing(false);
         }
     };
 
-    return (
-        <div className="relative flex flex-col gap-4 px-7 pt-7 pb-7">
-            <header className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
-                <h1 className="font-semibold text-5xl text-foreground">{m.downloads_title()}</h1>
-                <span className="font-mono text-muted-foreground text-xs">
-                    {m.downloads_counts({ active: activeCount, total })}
-                </span>
-            </header>
+    let list: React.ReactNode;
+    if (isLoading) list = showSkeleton ? <DownloadsListSkeleton /> : null;
+    else if (items.length > 0) list = <DownloadsList jobs={items} />;
+    else if (failed) {
+        list = (
+            <SheetEmpty
+                icon={AlertIcon}
+                title={m.common_load_failed()}
+                action={
+                    <Button variant="outline" size="sm" onClick={() => void refetch()}>
+                        {m.common_retry()}
+                    </Button>
+                }
+            />
+        );
+    } else {
+        list = <SheetEmpty icon={DownloadIcon} title={emptyTitles[filter]} hint={m.downloads_empty_hint()} />;
+    }
 
-            <div data-app-controls="" className="flex flex-wrap items-center gap-2">
-                {FILTER_KEYS.map((key) => (
-                    <button
-                        key={key}
-                        type="button"
-                        onClick={() => handleFilterChange(key)}
-                        className={cn(
-                            "inline-flex h-8 cursor-pointer items-center rounded-full px-3 text-xs transition-colors",
-                            filter === key
-                                ? "bg-secondary font-medium text-secondary-foreground"
-                                : "bg-card text-muted-foreground hover:bg-muted",
+    return (
+        <div data-app-controls="" className="relative flex flex-col gap-4 px-7 pt-7 pb-7">
+            <PageHeader
+                title={m.downloads_title()}
+                actions={
+                    <>
+                        {clearError && <span className="text-destructive text-xs">{resolveApiError(clearError)}</span>}
+                        {clearStatuses && clearableCount > 0 && (
+                            <ConfirmPopover
+                                trigger={
+                                    <Button variant="ghost" size="sm" disabled={clearing}>
+                                        <HugeiconsIcon icon={DeleteIcon} />
+                                        {m.downloads_clear()}
+                                    </Button>
+                                }
+                                body={m.downloads_clear_confirm({ count: clearableCount, label: clearLabels[filter] })}
+                                confirmLabel={m.common_clear()}
+                                danger
+                                align="end"
+                                onConfirm={onClear}
+                            />
                         )}
-                    >
+                    </>
+                }
+            />
+
+            <PageColumns
+                nav={FILTER_KEYS.map((key) => (
+                    <Pill key={key} active={filter === key} onClick={() => handleFilterChange(key)}>
+                        <HugeiconsIcon icon={FILTER_ICONS[key]} size={18} strokeWidth={1.5} />
                         {filterLabels[key]}
-                    </button>
+                        {counts[key] > 0 && (
+                            <span className="ml-auto font-mono text-xs tabular-nums opacity-70">{counts[key]}</span>
+                        )}
+                    </Pill>
                 ))}
-                <div className="flex-1" />
-                {filter !== "active" && clearableCount > 0 && (
-                    <ConfirmPopover
-                        trigger={
-                            <Button variant="ghost" size="icon-sm" disabled={clearing}>
-                                <HugeiconsIcon icon={DeleteIcon} />
-                            </Button>
-                        }
-                        body={m.downloads_clear_confirm({
-                            count: clearableCount,
-                            label: clearLabels[filter as Exclude<Filter, "active">],
-                        })}
-                        confirmLabel={m.common_clear()}
-                        danger
-                        onConfirm={onClear}
+            >
+                <ListLoadingOverlay active={isPlaceholder}>
+                    <Sheet>{list}</Sheet>
+                </ListLoadingOverlay>
+
+                {!isLoading && (
+                    <Pager
+                        state={{ current: currentPage, knownMax: totalPages, lastPage: totalPages }}
+                        onJump={handleJump}
                     />
                 )}
-                <Button variant="ghost" size="icon-sm" onClick={onRefresh} disabled={refreshing}>
-                    <HugeiconsIcon icon={RefreshIcon} className={cn(refreshing && "animate-spin")} />
-                </Button>
-            </div>
-
-            <Sheet>
-                {isLoading ? (
-                    showLoading ? (
-                        <div className="px-[18px] py-16 text-center text-muted-foreground text-sm">
-                            {m.common_loading()}
-                        </div>
-                    ) : null
-                ) : (
-                    <DownloadsTable jobs={items} empty={<DownloadsEmpty filter={filter} />} />
-                )}
-            </Sheet>
-
-            {!isLoading && (
-                <Pager
-                    state={{ current: currentPage, knownMax: totalPages, lastPage: totalPages }}
-                    onJump={handleJump}
-                />
-            )}
+            </PageColumns>
         </div>
     );
 }

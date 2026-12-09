@@ -1,9 +1,9 @@
-// Centralized Hugeicons mapping for the home page.
-// Reference design uses 27 hand-drawn 1.7-stroke SVGs; we map each to the
-// closest Hugeicons free icon and render at strokeWidth 1.5 for visual parity.
+// Centralized Hugeicons mapping: one name per meaning, rendered at
+// strokeWidth 1.5 unless a call site needs emphasis.
 
 export {
     Add01Icon as PlusIcon,
+    Alert02Icon as AlertIcon,
     ArrowDown01Icon as ChevronDownIcon,
     ArrowLeft01Icon as ChevronLeftIcon,
     ArrowRight01Icon as ChevronRightIcon,
@@ -24,6 +24,7 @@ export {
     FireIcon,
     Folder01Icon as FolderIcon,
     FullScreenIcon,
+    GithubIcon,
     Home09Icon as HomeIcon,
     Image01Icon as ImageIcon,
     Layers01Icon as PagesIcon,
@@ -34,7 +35,6 @@ export {
     MinimizeScreenIcon,
     MoreVerticalIcon as MoreIcon,
     PauseIcon,
-    RedoDotIcon,
     RefreshIcon,
     Search01Icon as SearchIcon,
     Settings03Icon as SettingsIcon,

@@ -6,6 +6,8 @@ import IllustViewerDialog from "./illust-viewer-dialog";
 
 type IllustViewerValue = {
     open: (illust: Illust) => void;
+    // For callers that only know the id; the dialog fetches the work itself.
+    openById: (illustId: number) => void;
     close: () => void;
 };
 
@@ -40,11 +42,15 @@ export function IllustViewerProvider({ children }: { children: ReactNode }) {
         setParamsRef.current((prev) => patchParams(prev, { [PARAM]: String(illust.id) }));
     }, []);
 
+    const openById = useCallback((id: number) => {
+        setParamsRef.current((prev) => patchParams(prev, { [PARAM]: String(id) }));
+    }, []);
+
     const close = useCallback(() => {
         setParamsRef.current((prev) => patchParams(prev, { [PARAM]: undefined }), { replace: true });
     }, []);
 
-    const value = useMemo(() => ({ open, close }), [open, close]);
+    const value = useMemo(() => ({ open, openById, close }), [open, openById, close]);
 
     return (
         <IllustViewerContext.Provider value={value}>

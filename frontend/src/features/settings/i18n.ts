@@ -196,15 +196,3 @@ export function useFieldEnumLabel(): (field: FieldSpec, value: string) => string
         return value;
     };
 }
-
-export function useSectionDescription(): (sectionId: string) => string | undefined {
-    const m = useMessages();
-    const map: Record<string, () => string> = {
-        app: () => m.settings_section_app_desc(),
-        pixiv: () => m.settings_section_pixiv_desc(),
-        download: () => m.settings_section_download_desc(),
-        image: () => m.settings_section_image_desc(),
-        system: () => m.settings_section_system_desc(),
-    };
-    return (sectionId: string) => map[sectionId]?.();
-}

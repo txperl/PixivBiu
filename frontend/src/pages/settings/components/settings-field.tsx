@@ -18,6 +18,8 @@ interface SettingsFieldProps {
     overridden: boolean;
     pendingRestart: boolean;
     busy: boolean;
+    // The config-file key is for people editing the file, i.e. the advanced tier.
+    showKey: boolean;
     onChange: (value: string) => void;
     onReset: () => void;
 }
@@ -30,6 +32,7 @@ export function SettingsField({
     overridden,
     pendingRestart,
     busy,
+    showKey,
     onChange,
     onReset,
 }: SettingsFieldProps) {
@@ -51,23 +54,19 @@ export function SettingsField({
     return (
         // Advanced / internal fields get a full-bleed muted band so they read
         // as a distinct, lower-priority tier within the otherwise plain list.
-        <div className={cn("py-4", isAdvanced(field) && "-mx-[18px] bg-muted/50 px-[18px]")}>
+        <div className={cn("py-4", isAdvanced(field) && "-mx-sheet bg-muted/50 px-sheet")}>
             <div className="flex items-start justify-between gap-4">
                 <div className="min-w-0 flex-1">
                     <label htmlFor={id} className="font-medium text-foreground text-sm">
                         {fieldText(field)}
                     </label>
-                    <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                        <code className="font-mono text-[11px] text-muted-foreground">{field.key}</code>
+                    <div className="mt-1 flex flex-wrap items-center gap-1.5 empty:hidden">
+                        {showKey && <code className="font-mono text-muted-foreground text-xs">{field.key}</code>}
                         {field.internal && <Badge variant="outline">{m.settings_badge_config_file_only()}</Badge>}
                         {field.restartRequired && !field.internal && (
                             <Badge variant="outline">{m.settings_badge_restart_required()}</Badge>
                         )}
-                        {pendingRestart && (
-                            <Badge className="bg-accent text-accent-foreground">
-                                {m.settings_badge_pending_restart()}
-                            </Badge>
-                        )}
+                        {pendingRestart && <Badge variant="secondary">{m.settings_badge_pending_restart()}</Badge>}
                         {secretSet && <Badge variant="secondary">{m.settings_badge_secret_set()}</Badge>}
                         {fromEnv && <Badge variant="outline">{m.settings_badge_env()}</Badge>}
                     </div>

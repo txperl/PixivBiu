@@ -1,7 +1,7 @@
+import ConfirmPopover from "@/components/confirm-popover";
 import { Sheet, SheetHead } from "@/components/sheet";
 import { Button } from "@/components/ui/button";
-import ConfirmPopover from "@/features/downloads/components/confirm-popover";
-import { SCROLL_OFFSET, type SectionSpec, useSectionDescription, useSectionTitle } from "@/features/settings";
+import { SCROLL_OFFSET, type SectionSpec, useSectionTitle } from "@/features/settings";
 import { useMessages } from "@/i18n";
 import { type FieldRowProps, SettingsFieldList } from "./settings-field-list";
 
@@ -25,9 +25,7 @@ export function SettingsSection({
 }: SettingsSectionProps) {
     const m = useMessages();
     const sectionTitle = useSectionTitle();
-    const sectionDescription = useSectionDescription();
     const hasOverride = section.fields.some((f) => overriddenKeys.has(f.key));
-    const description = sectionDescription(section.category);
 
     return (
         <section
@@ -56,11 +54,6 @@ export function SettingsSection({
                         ) : undefined
                     }
                 />
-                {description && (
-                    <p className="border-muted/40 border-b px-[18px] py-2.5 text-muted-foreground text-xs">
-                        {description}
-                    </p>
-                )}
                 <SettingsFieldList
                     fields={section.fields}
                     values={values}

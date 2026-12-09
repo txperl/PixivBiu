@@ -20,7 +20,7 @@ type SheetHeadProps = {
 
 function SheetHead({ icon, title, meta, actions }: SheetHeadProps) {
     return (
-        <div className="flex items-center gap-3 border-muted/40 border-b px-[18px] py-3">
+        <div className="flex items-center gap-3 border-muted/40 border-b px-sheet py-3">
             <div className="flex size-8 items-center justify-center rounded-full bg-primary text-primary-foreground">
                 <HugeiconsIcon icon={icon} size={16} strokeWidth={1.5} />
             </div>
@@ -43,14 +43,15 @@ type SheetEmptyProps = {
     icon: IconSvgElement;
     title: string;
     hint?: string;
+    // What to do about it, e.g. a retry button under a load failure.
+    action?: React.ReactNode;
 };
 
-// Centered empty state for a Sheet body. Fills its parent's height — render
-// inside a SheetBody (or any definite-height container) so the soft icon
-// medallion + copy sit centered instead of leaving the panel looking desolate.
-function SheetEmpty({ icon, title, hint }: SheetEmptyProps) {
+// Centered state for a Sheet with nothing to list: empty, or failed to load.
+// Fills a definite-height parent (SheetBody) and pads itself otherwise.
+function SheetEmpty({ icon, title, hint, action }: SheetEmptyProps) {
     return (
-        <div className="flex h-full flex-col items-center justify-center gap-3 px-8 text-center">
+        <div className="flex h-full flex-col items-center justify-center gap-3 px-8 py-16 text-center">
             <div className="flex size-12 items-center justify-center rounded-2xl bg-muted/60 text-muted-foreground/70">
                 <HugeiconsIcon icon={icon} size={24} strokeWidth={1.5} />
             </div>
@@ -58,6 +59,7 @@ function SheetEmpty({ icon, title, hint }: SheetEmptyProps) {
                 <p className="m-0 font-medium text-foreground text-sm">{title}</p>
                 {hint && <p className="m-0 text-muted-foreground text-xs leading-relaxed">{hint}</p>}
             </div>
+            {action}
         </div>
     );
 }

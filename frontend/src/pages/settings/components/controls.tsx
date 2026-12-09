@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { detectProxies } from "@/features/auth/api";
 import { type FieldSpec, useFieldEnumLabel } from "@/features/settings";
@@ -144,25 +145,16 @@ function SecretControl({
     );
 }
 
-const TEXTAREA_CLASS = cn(
-    "w-full max-w-2xl resize-y rounded-lg border border-input bg-transparent px-2.5 py-1.5 font-mono text-sm outline-none transition-colors",
-    "placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50",
-    "disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50",
-    "aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20",
-    "dark:bg-input/30",
-);
-
 function TextareaControl({ field, id, value, invalid, disabled, describedBy, onChange }: ControlProps) {
     return (
-        <textarea
+        <Textarea
             id={id}
             value={value}
             disabled={disabled}
-            rows={2}
             aria-invalid={invalid || undefined}
             aria-describedby={describedBy}
             placeholder={field.default != null ? String(field.default) : undefined}
-            className={TEXTAREA_CLASS}
+            className="max-w-2xl font-mono"
             onChange={(e) => onChange(e.target.value)}
         />
     );

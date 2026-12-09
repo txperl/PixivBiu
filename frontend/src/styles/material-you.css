@@ -1,4 +1,6 @@
 @import "@fontsource-variable/google-sans";
+/* Brand wordmark only: Outfit SemiBold, Latin subset (the Figma brand typeface). */
+@import "@fontsource/outfit/latin-600.css";
 
 @theme inline {
     --font-heading: var(--font-sans);

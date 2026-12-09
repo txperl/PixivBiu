@@ -1,10 +1,10 @@
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import { type ReactElement, type ReactNode, useState } from "react";
+import ConfirmPopover from "@/components/confirm-popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { DownloadApiError } from "@/features/downloads";
 import { useApiErrorMessage } from "@/lib/api";
 import { cn } from "@/lib/utils";
-import ConfirmPopover from "./confirm-popover";
 
 export type ActionIconConfirm = {
     body: ReactNode;
@@ -51,7 +51,7 @@ function ActionIconButton({ icon, title, ariaLabel, onAction, confirm, error, cl
             disabled={pending}
             onClick={confirm ? undefined : run}
         >
-            <HugeiconsIcon icon={icon} size={14} strokeWidth={1.5} />
+            <HugeiconsIcon icon={icon} size={16} strokeWidth={1.5} />
         </button>
     );
 

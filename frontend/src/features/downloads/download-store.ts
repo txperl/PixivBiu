@@ -1,14 +1,7 @@
 import type { InboxEvent } from "@/features/events";
 import { type DownloadJob, type DownloadStatus, type DownloadTask, isTerminalStatus } from "./api";
-import { patchJobTask } from "./task-patch";
-import type {
-    JobEventData,
-    TaskCancelledData,
-    TaskCompletedData,
-    TaskFailedData,
-    TaskProgressData,
-    TaskStartedData,
-} from "./types";
+import { patchJobTask, taskEventPatch } from "./task-patch";
+import type { JobEventData } from "./types";
 
 // TrackedJob is a DownloadJob plus the timestamp at which it entered a
 // terminal state, used by the sweep to evict expired entries. Active jobs
@@ -137,12 +130,6 @@ const JOB_EVENT_STATUS: Record<string, DownloadStatus> = {
     "job.cancelled": "cancelled",
 };
 
-const TASK_EVENT_STATUS: Record<string, DownloadStatus> = {
-    "task.completed": "completed",
-    "task.failed": "failed",
-    "task.cancelled": "cancelled",
-};
-
 // Applies one `download` inbox event. An unknown queued job (submitted from
 // another tab or client) is reported through onUnknownJob so the caller can
 // fetch it within its current session.
@@ -180,35 +167,9 @@ export function applyDownloadEvent(store: DownloadStateStore, ev: InboxEvent, on
             store.delete(d.illust_id, d.job_id);
             return;
         }
-        case "task.started": {
-            const d = ev.data as TaskStartedData;
-            store.patchTask(d.job_id, d.task_id, (t) =>
-                t.status === "running" ? t : { ...t, status: "running" as DownloadStatus },
-            );
-            return;
-        }
-        case "task.progress": {
-            const d = ev.data as TaskProgressData;
-            store.patchTask(d.job_id, d.task_id, (t) => {
-                const nextSize = d.total > 0 ? d.total : t.size_bytes;
-                if (t.downloaded_bytes === d.downloaded && t.size_bytes === nextSize) return t;
-                return { ...t, downloaded_bytes: d.downloaded, size_bytes: nextSize };
-            });
-            return;
-        }
-        case "task.completed":
-        case "task.failed":
-        case "task.cancelled": {
-            const d = ev.data as TaskCompletedData | TaskFailedData | TaskCancelledData;
-            const newStatus = TASK_EVENT_STATUS[ev.type];
-            const failureError = ev.type === "task.failed" ? (d as TaskFailedData).error : undefined;
-            store.patchTask(d.job_id, d.task_id, (t) => ({
-                ...t,
-                status: newStatus,
-                error: failureError ?? t.error ?? null,
-                downloaded_bytes: newStatus === "completed" && t.size_bytes > 0 ? t.size_bytes : t.downloaded_bytes,
-            }));
-            return;
+        default: {
+            const p = taskEventPatch(ev);
+            if (p) store.patchTask(p.jobId, p.taskId, p.patch);
         }
     }
 }
