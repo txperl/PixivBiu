@@ -1,5 +1,6 @@
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import Page from "@/components/page";
 import PageColumns from "@/components/page-columns";
 import PageHeader from "@/components/page-header";
 import LeapyOverlay from "@/components/series-leapy/leapy-overlay";
@@ -94,7 +95,7 @@ function SettingsPage() {
     };
 
     return (
-        <div ref={rootRef} data-app-controls="" className="relative flex flex-col gap-4 px-7 pt-7 pb-7">
+        <Page ref={rootRef} data-app-controls="">
             <PageHeader title={m.settings_title()} />
 
             {loadState.status === "loading" && showLoading && (
@@ -164,7 +165,7 @@ function SettingsPage() {
             )}
 
             {restarting && <LeapyOverlay label={m.settings_restart_overlay()} />}
-        </div>
+        </Page>
     );
 }
 

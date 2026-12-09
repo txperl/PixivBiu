@@ -53,7 +53,7 @@ function IllustBookmarkButton({ illust, className }: { illust: Illust; className
             <span
                 key={bookmark.popVersion}
                 className={cn(
-                    "inline-flex origin-center transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] group-hover:-rotate-6 group-hover:scale-125",
+                    "inline-flex origin-center transition-transform duration-300 ease-spring group-hover:-rotate-6 group-hover:scale-125",
                     bookmark.popVersion > 0 && "animate-bookmark-pop",
                 )}
             >

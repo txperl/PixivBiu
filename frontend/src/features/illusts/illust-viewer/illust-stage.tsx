@@ -24,7 +24,7 @@ function PageLoadingIndicator({ className }: { className: string }) {
         <span
             aria-hidden="true"
             className={cn(
-                "pointer-events-none absolute flex size-4 items-center justify-center rounded-full bg-black/55 text-white",
+                "pointer-events-none absolute flex size-4 items-center justify-center rounded-full bg-scrim text-white",
                 className,
             )}
         >
@@ -59,7 +59,7 @@ function StageArrow({
                         aria-label={label}
                         aria-keyshortcuts={shortcut}
                         className={cn(
-                            "absolute top-1/2 z-10 flex size-9 -translate-y-1/2 items-center justify-center rounded-full bg-black/55 text-white transition hover:bg-black/70 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2 aria-disabled:cursor-default aria-disabled:opacity-35",
+                            "absolute top-1/2 z-10 flex size-9 -translate-y-1/2 items-center justify-center rounded-full bg-scrim text-white transition hover:bg-black/70 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2 aria-disabled:cursor-default aria-disabled:opacity-35",
                             side === "left" ? "left-3" : "right-3",
                         )}
                     />
@@ -291,7 +291,7 @@ function IllustStage({
                                 role="status"
                                 aria-live="polite"
                                 aria-atomic="true"
-                                className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-black/60 px-2.5 py-1 font-mono text-[11px] text-white"
+                                className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-scrim px-2.5 py-1 font-mono text-[11px] text-white"
                             >
                                 {m.illust_page_counter({ current: displayed.index + 1, total })}
                                 {fullscreen && phase === "loading" && candidate && (

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { listRanking } from "@/features/ranking/api";
 import {
@@ -63,11 +64,16 @@ function DiscoveryTrending() {
                 </div>
             )}
             {state.status === "error" && (
-                <div className="text-muted-foreground text-sm">{m.search_trending_error()}</div>
+                <div className="flex h-7 items-center gap-2 text-muted-foreground text-sm">
+                    {m.search_trending_error()}
+                    <Button variant="ghost" size="xs" onClick={() => setState({ status: "loading" })}>
+                        {m.common_retry()}
+                    </Button>
+                </div>
             )}
             {state.status === "ready" &&
                 (state.tags.length === 0 ? (
-                    <div className="text-lg text-muted-foreground">{m.common_empty()}</div>
+                    <div className="flex h-7 items-center text-muted-foreground text-sm">{m.common_empty()}</div>
                 ) : (
                     <div className="flex flex-wrap gap-2">
                         {state.tags.map((t) => (

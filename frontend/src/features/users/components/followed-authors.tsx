@@ -1,6 +1,7 @@
 import { useInfiniteQuery } from "@tanstack/react-query";
 import Avatar from "@/components/avatar";
 import PximgImage from "@/components/pximg-image";
+import ErrorState from "@/components/error-state";
 import { Sheet, SheetBody, SheetEmpty, SheetHead } from "@/components/sheet";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -10,7 +11,6 @@ import { followingInfiniteQueryOptions, type Illust } from "@/features/illusts/a
 import IllustPlaceholderArt from "@/features/search/components/illust-placeholder-art";
 import UserLink from "@/features/users/components/user-link";
 import { useLocale, useMessages } from "@/i18n";
-import { useApiErrorMessage } from "@/lib/api/error-message";
 import type { components } from "@/lib/api/schema.gen";
 import { formatRelativeTime, hueFromId } from "@/lib/format";
 import { FollowIcon } from "@/lib/icons";
@@ -38,7 +38,6 @@ type FollowedAuthorsProps = {
 
 function FollowedAuthors({ onView }: FollowedAuthorsProps) {
     const m = useMessages();
-    const resolveApiError = useApiErrorMessage();
 
     // Reuse the home Follow tab's infinite query (same `/illusts/following` feed, shared
     // cache key) and read only the first page — this panel is a glance at the authors in
@@ -64,9 +63,7 @@ function FollowedAuthors({ onView }: FollowedAuthorsProps) {
                 {query.isPending ? (
                     <LoadingRows />
                 ) : query.isError && authors.length === 0 ? (
-                    <div className="flex h-full items-center justify-center px-sheet text-center text-muted-foreground text-sm">
-                        {resolveApiError(query.error)}
-                    </div>
+                    <ErrorState className="h-full" error={query.error} onRetry={() => void query.refetch()} />
                 ) : authors.length > 0 ? (
                     <ScrollArea className="h-full">
                         {authors.map((group, i) => (

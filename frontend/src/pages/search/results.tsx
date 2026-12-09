@@ -1,10 +1,12 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useSearchParams } from "react-router";
+import EmptyState from "@/components/empty-state";
+import ErrorState from "@/components/error-state";
+import LineTabs from "@/components/line-tabs";
 import ListLoadingOverlay from "@/components/list-loading-overlay";
 import PageBeyondEnd from "@/components/page-beyond-end";
 import Pager from "@/components/pager";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useFilterPanel } from "@/features/activity-bar";
 import { useIllustSelection } from "@/features/downloads";
 import { FilteredEmpty, useFilteredIllusts } from "@/features/filter";
@@ -28,11 +30,11 @@ import {
     SearchIllustSpecialFilters,
     SearchUserSpecialFilters,
 } from "@/features/search/components/search-special-filters";
-import { SearchError, SearchNoResults } from "@/features/search/components/search-states";
 import UserList, { UserListSkeleton } from "@/features/search/components/user-list";
 import { useIllustSearchPageSize } from "@/features/search/hooks/use-illust-search-page-size";
 import { useSearchHistory } from "@/features/search/hooks/use-search-history";
 import { useMessages } from "@/i18n";
+import { SearchIcon } from "@/lib/icons";
 import { type PageObservation, pageOutcome, pagerStateOf } from "@/lib/pagination";
 import { usePageFrontier, useRecordPage } from "@/lib/query/page-frontier";
 import { scrollAppToTop } from "@/lib/scroll";
@@ -254,10 +256,8 @@ function SearchResults({ keyword }: SearchResultsProps) {
         pushHistory(keyword);
     }, [keyword, activeQuery.isSuccess, pushHistory]);
 
-    const onTabChange = (v: string) => {
-        if (v !== "illust" && v !== "user") return;
-        patch({ type: v === "illust" ? undefined : "user" });
-    };
+    const onTabChange = (v: "illust" | "user") => patch({ type: v === "illust" ? undefined : "user" });
+    const noResults = <EmptyState icon={SearchIcon} title={m.search_no_results_title({ word: keyword })} />;
 
     const onJumpPage = (p: number) => {
         patch({ page: p === 1 ? undefined : String(p) }, false);
@@ -278,38 +278,25 @@ function SearchResults({ keyword }: SearchResultsProps) {
 
     return (
         <>
-            <Tabs value={type} onValueChange={onTabChange}>
-                <div
-                    data-app-controls=""
-                    className="flex flex-wrap items-center justify-between gap-2 border-muted/60 border-b"
-                >
-                    <TabsList variant="line" className="h-12 gap-0">
-                        <TabsTrigger
-                            value="illust"
-                            className="h-full px-4 text-sm data-active:text-primary data-active:after:h-[3px] data-active:after:bg-primary"
-                        >
-                            {m.search_results_tab_illust()}
-                        </TabsTrigger>
-                        <TabsTrigger
-                            value="user"
-                            className="h-full px-4 text-sm data-active:text-primary data-active:after:h-[3px] data-active:after:bg-primary"
-                        >
-                            {m.search_results_tab_user()}
-                        </TabsTrigger>
-                    </TabsList>
-                </div>
-            </Tabs>
+            <LineTabs
+                value={type}
+                onValueChange={onTabChange}
+                items={[
+                    { value: "illust", label: m.search_results_tab_illust() },
+                    { value: "user", label: m.search_results_tab_user() },
+                ]}
+            />
 
             <ListLoadingOverlay active={activeQuery.isPlaceholderData}>
                 {type === "illust" ? (
                     illustQuery.isPending ? (
                         <IllustGridSkeleton />
                     ) : illustQuery.isError ? (
-                        <SearchError error={illustQuery.error} />
+                        <ErrorState error={illustQuery.error} onRetry={() => void illustQuery.refetch()} />
                     ) : beyondEnd ? (
                         <PageBeyondEnd target={pagerState.knownMax} onJump={onJumpPage} />
                     ) : illustQuery.data.illusts.length === 0 ? (
-                        <SearchNoResults word={keyword} />
+                        noResults
                     ) : filtered.length === 0 ? (
                         <FilteredEmpty totalBefore={totalBefore} />
                     ) : (
@@ -324,11 +311,11 @@ function SearchResults({ keyword }: SearchResultsProps) {
                 ) : userQuery.isPending ? (
                     <UserListSkeleton />
                 ) : userQuery.isError ? (
-                    <SearchError error={userQuery.error} />
+                    <ErrorState error={userQuery.error} onRetry={() => void userQuery.refetch()} />
                 ) : beyondEnd ? (
                     <PageBeyondEnd target={pagerState.knownMax} onJump={onJumpPage} />
                 ) : userQuery.data.user_previews.length === 0 ? (
-                    <SearchNoResults word={keyword} />
+                    noResults
                 ) : (
                     <UserList previews={userQuery.data.user_previews} />
                 )}

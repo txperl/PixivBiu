@@ -29,7 +29,7 @@ function DiscoveryRecent() {
                 )}
             </div>
             {items.length === 0 ? (
-                <div className="text-lg text-muted-foreground">{m.common_empty()}</div>
+                <div className="flex h-7 items-center text-muted-foreground text-sm">{m.common_empty()}</div>
             ) : (
                 <div className="flex flex-wrap gap-2">
                     {items.map((keyword) => (

@@ -85,13 +85,13 @@ export function Segmented({ items, value, labelId, describedBy, onChange }: Segm
             <span
                 ref={pillRef}
                 aria-hidden
-                className="pointer-events-none absolute top-0.5 left-0 h-7 w-0 rounded-full bg-background opacity-0 shadow-sm ring-1 ring-foreground/5 transition-[transform,width] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[transform,width] motion-reduce:transition-none"
+                className="pointer-events-none absolute top-0.5 left-0 h-7 w-0 rounded-full bg-background opacity-0 shadow-sm ring-1 ring-foreground/5 transition-[transform,width] duration-200 ease-emphasized will-change-[transform,width] motion-reduce:transition-none"
             />
             {items.map((item) => (
                 <Toggle
                     key={item.value}
                     value={item.value}
-                    className="relative z-10 h-7 min-w-9 cursor-pointer whitespace-nowrap rounded-full px-2.5 text-muted-foreground text-sm tabular-nums outline-none transition-colors duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 aria-pressed:text-foreground motion-reduce:transition-none"
+                    className="relative z-10 h-7 min-w-9 cursor-pointer whitespace-nowrap rounded-full px-2.5 text-muted-foreground text-sm tabular-nums outline-none transition-colors duration-200 ease-emphasized hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 aria-pressed:text-foreground motion-reduce:transition-none"
                 >
                     {item.label}
                 </Toggle>

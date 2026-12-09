@@ -1,9 +1,11 @@
 import { HugeiconsIcon } from "@hugeicons/react";
 import { keepPreviousData, useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useCallback, useMemo, useState } from "react";
+import EmptyState from "@/components/empty-state";
+import ErrorState from "@/components/error-state";
+import LineTabs from "@/components/line-tabs";
 import LeapyLoading from "@/components/series-leapy/leapy-loading";
 import { Button } from "@/components/ui/button";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useFilterPanel } from "@/features/activity-bar";
 import { useIllustSelection } from "@/features/downloads";
 import { FilteredEmpty, useFilteredIllusts } from "@/features/filter";
@@ -17,9 +19,8 @@ import FollowingSpecialFilters from "@/features/illusts/components/following-spe
 import RecommendedSpecialFilters from "@/features/illusts/components/recommended-special-filters";
 import { weekRankingInfiniteQueryOptions } from "@/features/ranking/api";
 import IllustGrid, { IllustGridSkeleton } from "@/features/search/components/illust-grid";
-import { SearchError } from "@/features/search/components/search-states";
 import { useMessages } from "@/i18n";
-import { RefreshIcon } from "@/lib/icons";
+import { ImageIcon, RefreshIcon } from "@/lib/icons";
 import { usePageRefresh } from "@/lib/page-refresh";
 import { cn } from "@/lib/utils";
 
@@ -155,9 +156,9 @@ function HomeIllustTabs({ activeTab, onActiveTabChange }: HomeIllustTabsProps) {
         totalAfter,
     });
 
-    const handleTabChange = (v: string) => {
+    const handleTabChange = (v: TabId) => {
         if (v === activeTab) return;
-        onActiveTabChange(v as TabId);
+        onActiveTabChange(v);
     };
 
     // Refresh: drop the active tab to page 1 and refetch fresh (replaces the old replaceAll).
@@ -172,36 +173,27 @@ function HomeIllustTabs({ activeTab, onActiveTabChange }: HomeIllustTabsProps) {
     const refreshSpinning = query.isFetching && !query.isFetchingNextPage;
 
     return (
-        <section>
-            <div data-app-controls="" className="mb-4 flex items-center border-muted/60 border-b">
-                <Tabs value={activeTab} onValueChange={handleTabChange} className="flex-1">
-                    <TabsList variant="line" className="h-12 gap-0">
-                        {TAB_IDS.map((id) => (
-                            <TabsTrigger
-                                key={id}
-                                value={id}
-                                className="h-full px-4 text-sm data-active:text-primary data-active:after:h-[3px] data-active:after:bg-primary"
-                            >
-                                {tabLabel(m, id)}
-                            </TabsTrigger>
-                        ))}
-                    </TabsList>
-                </Tabs>
-                <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    className="mb-1.5"
-                    onClick={handleRefresh}
-                    disabled={query.isFetching}
-                    aria-label={m.common_refresh()}
-                >
-                    <HugeiconsIcon
-                        icon={RefreshIcon}
-                        strokeWidth={2.5}
-                        className={cn(refreshSpinning && "animate-spin")}
-                    />
-                </Button>
-            </div>
+        <section className="flex flex-col gap-4">
+            <LineTabs
+                value={activeTab}
+                onValueChange={handleTabChange}
+                items={TAB_IDS.map((id) => ({ value: id, label: tabLabel(m, id) }))}
+                trailing={
+                    <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        onClick={handleRefresh}
+                        disabled={query.isFetching}
+                        aria-label={m.common_refresh()}
+                    >
+                        <HugeiconsIcon
+                            icon={RefreshIcon}
+                            strokeWidth={1.5}
+                            className={cn(refreshSpinning && "animate-spin motion-reduce:animate-none")}
+                        />
+                    </Button>
+                }
+            />
 
             {query.isPending ? (
                 <IllustGridSkeleton />
@@ -210,11 +202,9 @@ function HomeIllustTabs({ activeTab, onActiveTabChange }: HomeIllustTabsProps) {
                 // later fetchNextPage() error keeps query.data (the loaded pages) populated
                 // while flipping isError — fall through so the feed stays visible and the
                 // load-more button returns to a retry state instead of the feed vanishing.
-                <SearchError error={query.error} />
+                <ErrorState error={query.error} onRetry={() => void query.refetch()} />
             ) : illusts.length === 0 ? (
-                <div className="flex flex-col items-center gap-2 py-20 text-center">
-                    <div className="font-medium text-foreground text-lg">{m.common_no_data()}</div>
-                </div>
+                <EmptyState icon={ImageIcon} title={m.common_no_data()} />
             ) : filtered.length === 0 ? (
                 <FilteredEmpty totalBefore={totalBefore} />
             ) : (

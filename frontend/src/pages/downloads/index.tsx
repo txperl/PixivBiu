@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 import ConfirmPopover from "@/components/confirm-popover";
 import ListLoadingOverlay from "@/components/list-loading-overlay";
+import Page from "@/components/page";
 import PageColumns from "@/components/page-columns";
 import PageHeader from "@/components/page-header";
 import Pager from "@/components/pager";
@@ -171,7 +172,7 @@ function DownloadsPage() {
     }
 
     return (
-        <div data-app-controls="" className="relative flex flex-col gap-4 px-7 pt-7 pb-7">
+        <Page data-app-controls="">
             <PageHeader
                 title={m.downloads_title()}
                 actions={
@@ -218,7 +219,7 @@ function DownloadsPage() {
                     />
                 )}
             </PageColumns>
-        </div>
+        </Page>
     );
 }
 

@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 // Overshooting ease gives the glyph swap a little bounce; static under
 // reduced motion.
 const ICON_MOTION =
-    "absolute inset-0 size-5 transition-[rotate,scale,opacity] duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] motion-reduce:transition-none";
+    "absolute inset-0 size-5 transition-[rotate,scale,opacity] duration-500 ease-spring motion-reduce:transition-none";
 
 // ColorModeToggle is a one-click light ⇄ dark switch for page headers. The
 // icon shows the current mode and the button reads as pressed (tinted) in
