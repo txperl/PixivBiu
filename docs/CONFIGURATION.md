@@ -60,7 +60,7 @@ The resolver uses known schema keys to distinguish separators from literal under
 | restart | API writes persist now and apply after restart; pending changes appear in `pending_restart` |
 | internal | API PATCH and keyed reset reject the key; change through file/env and restart; UI is read-only |
 | sensitive | Stored in cleartext on disk, masked as `***` in API views; PATCH of `***` or an empty string is a no-op |
-| advanced | De-prioritized/folded in the Settings UI |
+| advanced | Listed in the Settings page's Advanced section |
 | hidden | Omitted from the UI schema; remains accessible through API, file, and env |
 
 A keyed reset removes that key's file override so env/defaults win. Reset-all preserves internal and hidden overrides. Hidden keys can be reset explicitly; internal keys cannot. Reset does not remove environment overrides.

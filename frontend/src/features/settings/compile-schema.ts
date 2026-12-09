@@ -1,4 +1,4 @@
-import { CONTROL_OVERRIDE, FALLBACK_SECTION_ICON, isAdvanced, SECTION_ICONS } from "./presentation";
+import { CONTROL_OVERRIDE, FALLBACK_SECTION_ICON, SECTION_ICONS } from "./presentation";
 import type { CfgType, ConfigSchema, ControlKind, FieldSpec, JsonSchemaNode, SectionSpec } from "./types";
 
 function deriveControl(node: JsonSchemaNode, key: string, type: CfgType, isDuration: boolean): ControlKind {
@@ -58,37 +58,16 @@ export function compileSchema(schema: ConfigSchema): SectionSpec[] {
         else byCategory.set(field.category, [field]);
     }
 
-    const sections: SectionSpec[] = [];
+    // Fields follow x-cfg-order, the Go struct declaration order, rather than
+    // the alphabetical order the schema's properties map serializes to. A
+    // category sits where its earliest field does, so section order stays in
+    // lockstep with the backend without a hand-maintained list. Which fields
+    // are everyday and which advanced is the page's split (splitSections).
     const byOrder = (a: FieldSpec, b: FieldSpec) => a.order - b.order;
-    // A category's position mirrors its earliest field: x-cfg-order is a
-    // monotonic struct-declaration index, so a category's minimum field order
-    // is where it sits in the Go config struct. Deriving section order this way
-    // keeps it in lockstep with the backend — no hand-maintained order list.
-    const minOrder = new Map<string, number>();
-    for (const [category, sectionFields] of byCategory) {
-        // Within a section, the advanced/internal tier sinks below the everyday
-        // fields. Each group is sorted by x-cfg-order so it follows the Go
-        // struct declaration order rather than the alphabetical order the
-        // schema's properties map serializes to.
-        const fields = [
-            ...sectionFields.filter((f) => !isAdvanced(f)).sort(byOrder),
-            ...sectionFields.filter((f) => isAdvanced(f)).sort(byOrder),
-        ];
-        minOrder.set(category, Math.min(...sectionFields.map((f) => f.order)));
-        sections.push({
-            category,
-            icon: SECTION_ICONS[category] ?? FALLBACK_SECTION_ICON,
-            fields,
-        });
-    }
-
-    // A wholly advanced/internal section sinks below the rest; same-tier ties
-    // order by the category's earliest field (struct declaration order).
-    sections.sort((a, b) => {
-        const advA = a.fields.every(isAdvanced);
-        const advB = b.fields.every(isAdvanced);
-        if (advA !== advB) return advA ? 1 : -1;
-        return (minOrder.get(a.category) ?? 0) - (minOrder.get(b.category) ?? 0);
-    });
-    return sections;
+    const sections: SectionSpec[] = [...byCategory].map(([category, sectionFields]) => ({
+        category,
+        icon: SECTION_ICONS[category] ?? FALLBACK_SECTION_ICON,
+        fields: [...sectionFields].sort(byOrder),
+    }));
+    return sections.sort((a, b) => a.fields[0].order - b.fields[0].order);
 }

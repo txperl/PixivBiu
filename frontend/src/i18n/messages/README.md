@@ -25,6 +25,18 @@ cd frontend && bun run paraglide:compile
 
 - Use ICU-lite `{param}` syntax, e.g. `{count}`.
 
+## Typography
+
+- `zh-CN`, `zh-TW`, `ja`: one space between CJK and Latin letters or digits
+  (`Referer 请求头`, `2 ページ目`), none beside full-width punctuation. Use
+  full-width `（）：；，。` in CJK sentences; quotes are `“”` in `zh-CN` and
+  `「」` in `zh-TW`/`ja`.
+- Units are spaced (`300 MB`); the ellipsis is a single `…` in every locale.
+- `en`: sentence case for labels and buttons.
+- Labels name the thing. A setting gets a one-line description
+  (`cfg_<key>_hint`) only when its name alone doesn't say what it does; keep
+  it to one short line, without a trailing full stop in `en`.
+
 ## Key-completeness
 
 - Every key MUST exist in all four files (`en`, `zh-CN`, `zh-TW`, `ja`) with
