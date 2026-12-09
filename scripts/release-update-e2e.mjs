@@ -477,7 +477,7 @@ function seedFeeds() {
 }
 
 function seedBeta() {
-  createRelease(MAIN, { tag: `v${BETA}`, title: `PixivBiu v${BETA} (Beta)`, body: "<!-- pixivbiu:changelog:start -->\n\n- Beta only\n\n<!-- pixivbiu:changelog:end -->\n", draft: false, prerelease: true });
+  createRelease(MAIN, { tag: `v${BETA}`, body: "<!-- pixivbiu:changelog:start -->\n\n- Beta only\n\n<!-- pixivbiu:changelog:end -->\n", draft: false, prerelease: true });
   for (const name of [`PixivBiu_${BETA}_darwin_arm64.tar.gz`, "checksums.txt"]) putAsset(MAIN, `v${BETA}`, name, "beta placeholder");
 }
 
@@ -582,10 +582,10 @@ async function cutRelease(tag) {
 
   const release = findRelease(MAIN, tag);
   assert.equal(release.draft, false);
-  assert.equal(release.name, `PixivBiu v${version}`);
+  assert.equal(release.name, tag);
   assert.equal(repoState(MAIN).latest, tag);
   assert.ok(release.body.startsWith("<!-- pixivbiu:changelog:start -->"));
-  assert.match(release.body, /## Download\n\n\| Platform \| Download \|/);
+  assert.match(release.body, /## Download\n\n\| Platform \| Desktop \| Core \|/);
   const bridged = findRelease(LEGACY, tag);
   assert.equal(bridged.draft, false);
   assert.equal(repoState(LEGACY).latest, tag);
@@ -671,15 +671,28 @@ async function connect(debugPort) {
   }, "app window", 90000);
   const socket = new WebSocket(target.webSocketDebuggerUrl);
   await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
+  // A call settles on its reply, the window closing, cancellation, or a deadline,
+  // so a window that goes away mid-call fails the run instead of hanging it.
   let next = 0;
   const pending = new Map();
+  const failAll = (error) => { for (const { reject } of pending.values()) reject(error); pending.clear(); };
+  const cancel = () => failAll(abort.signal.reason);
+  abort.signal.addEventListener("abort", cancel, { once: true });
+  socket.onclose = () => { abort.signal.removeEventListener("abort", cancel); failAll(new Error("the app window closed")); };
   socket.onmessage = (event) => {
     const message = JSON.parse(event.data);
-    if (message.id && pending.has(message.id)) { pending.get(message.id)(message); pending.delete(message.id); }
+    if (message.id && pending.has(message.id)) { pending.get(message.id).resolve(message); pending.delete(message.id); }
   };
-  const evaluate = async (expression) => {
+  const evaluate = async (expression, timeout = 180000) => {
+    checkpoint();
+    if (socket.readyState !== WebSocket.OPEN) throw new Error("the app window closed");
     const messageId = ++next;
-    const reply = await new Promise((resolve) => { pending.set(messageId, resolve); socket.send(JSON.stringify({ id: messageId, method: "Runtime.evaluate", params: { expression, awaitPromise: true, returnByValue: true } })); });
+    let timer;
+    const reply = await new Promise((resolve, reject) => {
+      timer = setTimeout(() => { pending.delete(messageId); reject(new Error(`app call timed out: ${expression.slice(0, 80)}`)); }, timeout);
+      pending.set(messageId, { resolve, reject });
+      socket.send(JSON.stringify({ id: messageId, method: "Runtime.evaluate", params: { expression, awaitPromise: true, returnByValue: true } }));
+    }).finally(() => clearTimeout(timer));
     if (reply.error) throw new Error(reply.error.message);
     if (reply.result.exceptionDetails) throw new Error(reply.result.exceptionDetails.exception?.description ?? reply.result.exceptionDetails.text);
     return reply.result.result.value;
