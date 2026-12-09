@@ -7,6 +7,7 @@ import {
     getColorMode,
     persistColorModePreference,
     useColorMode,
+    whenSystemMode,
 } from "./color-mode";
 
 // The light/dark toggle's reveal, via the View Transitions API.
@@ -57,9 +58,16 @@ const SWITCHING_ATTR = "data-theme-switching";
 // ahead of the circle. So the theme is persisted (which is what moves the
 // material, desktop/src/theme.ts) only once a reveal has landed, and while it
 // plays the sidebars are painted opaque (--frost-cover: 1) on both sides of
-// the circle; afterwards the cover fades out onto the real frost.
+// the circle; afterwards the cover fades out onto the real frost, but only
+// once the material has switched: fading onto it in its old appearance shows
+// the wrong frost for a moment and then snaps (a flash).
 const COVER_PROPERTY = "--frost-cover";
-const COVER_FADE_MS = 250;
+const COVER_FADE_MS = 350;
+// The material's switch is signalled by prefers-color-scheme (see
+// whenSystemMode); this bounds a signal that never comes.
+const MATERIAL_WAIT_MS = 1500;
+// After the signal, time for the window server to repaint the material.
+const MATERIAL_SETTLE_MS = 100;
 
 interface Reveal {
     // What the page goes back to if the reveal ends where it began: the
@@ -142,15 +150,21 @@ function switchTheme(update: () => void): void {
 
 const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
-async function liftFrostCover(): Promise<void> {
+// liftFrostCover fades the cover onto the frost once the native material
+// shows `mode`, the page's settled mode.
+async function liftFrostCover(mode: ColorMode): Promise<void> {
     const root = document.documentElement;
-    // Give the native material a few frames to repaint in its new appearance.
-    for (let i = 0; i < 3; i++) await nextFrame();
-    // Not frosted, or a newer reveal has taken the cover over.
+    // Not frosted (browsers): nothing to wait for.
+    if (!root.style.getPropertyValue(COVER_PROPERTY)) return;
+    await whenSystemMode(mode, MATERIAL_WAIT_MS);
+    await nextFrame();
+    await nextFrame();
+    await new Promise((resolve) => window.setTimeout(resolve, MATERIAL_SETTLE_MS));
+    // A newer reveal has taken the cover over.
     if (active || !root.style.getPropertyValue(COVER_PROPERTY)) return;
     // The animation holds the cover while the underlying value is already back
     // to the registered initial 0, so nothing lingers when it ends.
-    root.animate({ [COVER_PROPERTY]: ["1", "0"] }, { duration: COVER_FADE_MS, easing: "ease-out" });
+    root.animate({ [COVER_PROPERTY]: ["1", "0"] }, { duration: COVER_FADE_MS, easing: "ease-in-out" });
     root.style.removeProperty(COVER_PROPERTY);
 }
 
@@ -233,7 +247,7 @@ async function finish(reveal: Reveal): Promise<void> {
     if (reveal.queued) toggleColorMode(reveal.trigger);
     // Turned around all the way, the native material never moved.
     if (reveal.heading === reveal.to) await persistColorModePreference(reveal.to);
-    await liftFrostCover();
+    await liftFrostCover(reveal.heading);
 }
 
 // toggleColorMode switches light ⇄ dark with the circle around `trigger`
