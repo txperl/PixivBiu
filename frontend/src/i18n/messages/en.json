@@ -485,7 +485,6 @@
     "bookmark_save": "Save bookmark",
     "bookmark_editor_description": "Organize this bookmark with your own tags. Changes apply when you save.",
     "bookmark_edit": "Edit bookmark",
-    "bookmark_choose_tag": "Bookmark tags: {tag}",
     "bookmark_close": "Close",
     "bookmark_edit_tags": "Tags",
     "bookmark_load_more": "Load more tags",

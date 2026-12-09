@@ -217,23 +217,22 @@ function HomeIllustTabs({ activeTab, onActiveTabChange }: HomeIllustTabsProps) {
                         selectionDisabled={selection.disabled}
                     />
                     {query.hasNextPage && (
-                        <div className="flex h-12 items-center justify-center">
-                            {query.isFetchingNextPage ? (
-                                <LeapyLoading size={12} />
-                            ) : (
-                                <Button
-                                    variant={query.isFetchNextPageError ? "outline" : "ghost"}
-                                    size="sm"
-                                    className="text-muted-foreground"
-                                    onClick={() => void query.fetchNextPage()}
-                                    // Disable during ANY active fetch, not just next-page fetches: a load-more
-                                    // click while the feed is refetching (stale revalidation / invalidation /
-                                    // refresh) would overlap that refresh and append from the stale pages' offset.
-                                    disabled={query.isFetching}
-                                >
-                                    {query.isFetchNextPageError ? m.common_retry() : m.common_load_more()}
-                                </Button>
-                            )}
+                        <div className="flex justify-end pt-6 pb-2">
+                            <button
+                                type="button"
+                                className="font-semibold text-4xl text-muted-foreground hover:underline"
+                                onClick={() => query.fetchNextPage()}
+                                // Disable during ANY active fetch, not just next-page fetches: a load-more
+                                // click while the feed is refetching (stale revalidation / invalidation /
+                                // refresh) would overlap that refresh and append from the stale pages' offset.
+                                disabled={query.isFetching}
+                            >
+                                {query.isFetchingNextPage ? (
+                                    <LeapyLoading className="px-3" size={16} />
+                                ) : (
+                                    m.common_load_more()
+                                )}
+                            </button>
                         </div>
                     )}
                 </>

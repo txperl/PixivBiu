@@ -485,7 +485,6 @@
     "bookmark_save": "儲存收藏",
     "bookmark_editor_description": "用自己的標籤整理這件收藏，儲存後生效。",
     "bookmark_edit": "編輯收藏",
-    "bookmark_choose_tag": "收藏標籤：{tag}",
     "bookmark_close": "關閉",
     "bookmark_edit_tags": "標籤",
     "bookmark_load_more": "載入更多標籤",

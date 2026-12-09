@@ -498,25 +498,22 @@ function UserPage() {
                     items={visibleTabs.map((t) => ({ value: t, label: tabLabel(m, t), icon: TAB_ICONS[t] }))}
                     data-bookmark-tag-bar={isMe && isBookmarkTab(tab) ? "" : undefined}
                     className={cn(isMe && isBookmarkTab(tab) && "sticky top-0 z-20 bg-background")}
-                    trailing={
-                        isMe &&
-                        isBookmarkTab(tab) && (
-                            <BookmarkTagDirectory
-                                key={restrict}
-                                userId={userId}
-                                restrict={restrict}
-                                selected={bookmarkTag}
-                                total={
-                                    restrict === "public"
-                                        ? profileQuery.data?.profile.total_illust_bookmarks_public
-                                        : undefined
-                                }
-                                onSelect={(tag) => updateParams({ tag: tag || undefined }, true)}
-                            />
-                        )
-                    }
-                />
-
+                >
+                    {isMe && isBookmarkTab(tab) && (
+                        <BookmarkTagDirectory
+                            key={restrict}
+                            userId={userId}
+                            restrict={restrict}
+                            selected={bookmarkTag}
+                            total={
+                                restrict === "public"
+                                    ? profileQuery.data?.profile.total_illust_bookmarks_public
+                                    : undefined
+                            }
+                            onSelect={(tag) => updateParams({ tag: tag || undefined }, true)}
+                        />
+                    )}
+                </LineTabs>
                 <div className="min-w-0 space-y-4">
                     <div className="min-w-0 space-y-4">
                         <ListLoadingOverlay active={list.isPlaceholderData && !isWalking}>

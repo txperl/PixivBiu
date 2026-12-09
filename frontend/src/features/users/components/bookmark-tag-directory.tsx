@@ -1,6 +1,7 @@
 import { Combobox } from "@base-ui/react/combobox";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useRef, useState } from "react";
+import Pill from "@/components/pill";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
@@ -10,8 +11,10 @@ import { useBookmarkTags } from "@/features/illusts/use-bookmark-tags";
 import { useMessages } from "@/i18n";
 import { useApiErrorMessage } from "@/lib/api";
 import { formatCount } from "@/lib/format";
-import { ChevronDownIcon, LoaderIcon, RefreshIcon, SearchIcon, TagIcon } from "@/lib/icons";
+import { LoaderIcon, RefreshIcon, SearchIcon } from "@/lib/icons";
 import { cn } from "@/lib/utils";
+
+const VISIBLE_TAGS = 12;
 
 type TagItem = { name: string; count?: number | null; exact?: boolean };
 
@@ -46,13 +49,35 @@ export default function BookmarkTagDirectory({
           )
         : catalog;
     if (exact && !catalog.some((tag) => tag.name === exact)) items.push({ name: exact, count: null, exact: true });
+    // The first tags sit in the row; the rest are a search away. A selected tag
+    // from further down the list joins the row so the current filter stays visible.
+    const chips = catalog.slice(0, VISIBLE_TAGS + 1);
+    if (selected && !chips.some((tag) => tag.name === selected)) chips.splice(1, 0, current);
     const choose = (name: string) => {
         onSelect(name);
         setOpen(false);
         setSearch("");
     };
     return (
-        <div data-bookmark-tag-picker="" className="min-w-0 shrink-0" data-app-controls="">
+        <div
+            data-bookmark-tag-picker=""
+            className="scrollbar-none flex min-w-0 items-center gap-1 overflow-x-auto py-2"
+            data-app-controls=""
+        >
+            {chips.map((tag) => (
+                <Pill
+                    key={tag.name}
+                    active={tag.name === selected}
+                    className="h-8 shrink-0 gap-2 px-3"
+                    title={tag.name || m.bookmark_all()}
+                    onClick={() => onSelect(tag.name)}
+                >
+                    <span className="max-w-48 truncate">{tag.name || m.bookmark_all()}</span>
+                    {tag.count != null && (
+                        <span className="font-mono text-xs tabular-nums opacity-70">{formatCount(tag.count)}</span>
+                    )}
+                </Pill>
+            ))}
             <Popover
                 open={open}
                 onOpenChange={(next) => {
@@ -62,30 +87,19 @@ export default function BookmarkTagDirectory({
             >
                 <PopoverTrigger
                     render={
-                        // A quiet filter at the end of the tab bar: muted like an idle tab,
-                        // in the accent color once a tag narrows the list.
                         <Button
                             variant="ghost"
-                            size="sm"
-                            className={cn(
-                                "max-w-64 gap-1.5 px-2.5",
-                                selected
-                                    ? "text-primary hover:text-primary aria-expanded:text-primary"
-                                    : "text-foreground/60 hover:text-foreground dark:text-muted-foreground",
-                            )}
-                            aria-label={m.bookmark_choose_tag({ tag: selected || m.bookmark_all() })}
-                            title={selected || m.bookmark_all()}
+                            size="icon-sm"
+                            className="shrink-0 rounded-full text-muted-foreground"
+                            aria-label={m.bookmark_browse_tags()}
                         />
                     }
                 >
-                    <HugeiconsIcon icon={TagIcon} size={16} strokeWidth={1.5} />
-                    <span className="truncate">{selected || m.bookmark_all()}</span>
-                    <span className="text-xs tabular-nums opacity-70">{formatCount(current.count ?? 0)}</span>
-                    <HugeiconsIcon icon={ChevronDownIcon} size={14} strokeWidth={1.5} className="opacity-70" />
+                    <HugeiconsIcon icon={SearchIcon} size={16} strokeWidth={1.5} />
                 </PopoverTrigger>
                 <PopoverContent
                     ref={popupRef}
-                    align="end"
+                    align="start"
                     sideOffset={6}
                     initialFocus={popupRef}
                     tabIndex={-1}
