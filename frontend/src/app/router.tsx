@@ -9,3 +9,8 @@ export const router = createBrowserRouter([
     { path: "/login", element: <LoginPage /> },
     { path: "/*", element: <RootLayout /> },
 ]);
+
+window.addEventListener("pixivbiu:open-settings", (event) => {
+    event.preventDefault();
+    if (router.state.location.pathname !== "/settings") void router.navigate("/settings");
+});

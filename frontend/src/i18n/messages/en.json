@@ -376,6 +376,7 @@
     "settings_value_off": "Off",
     "settings_discard": "Discard changes",
     "settings_saving": "Saving…",
+    "settings_keep_running": "Keep running after the window closes",
     "settings_save_count": "Save ({count})",
     "settings_restarting": "Restarting…",
     "settings_restart_count": "Restart now ({count})",

@@ -1,15 +1,29 @@
-import type {} from "./desktop";
+import { desktopBridge } from "./desktop";
 
 // Mirror the shell's explicit allowlist. localStorage remains the synchronous
 // working copy (and the persistent store in browsers); desktop hydrates it
 // before importing App so module-level readers and Paraglide see saved values.
+export const KEEP_RUNNING_KEY = "pixivbiu.keep-running";
+
 const KEYS = [
     "PARAGLIDE_LOCALE",
     "pixivbiu.general-filters",
     "pixivbiu.search.history.v1",
     "pixivbiu.activity-bar",
     "pixivbiu.theme",
+    KEEP_RUNNING_KEY,
 ] as const;
+
+// A lifecycle preference takes effect only after the shell commits it.
+export async function setKeepRunning(enabled: boolean): Promise<void> {
+    const value = String(enabled);
+    await desktopBridge().preferences.write(KEEP_RUNNING_KEY, value);
+    try {
+        window.localStorage.setItem(KEEP_RUNNING_KEY, value);
+    } catch {
+        /* In-memory storage unavailable. */
+    }
+}
 
 export async function restoreDesktopPreferences(): Promise<void> {
     const bridge = window.pixivbiu;

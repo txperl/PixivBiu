@@ -76,6 +76,7 @@ export interface DesktopBridge {
     };
     platform: {
         os: string;
+        supportsTray?: boolean;
         arch: string;
         // Shell-declared window chrome (desktop/src/window-chrome.ts). Optional
         // because old shells don't send them; absent means framed + opaque, so

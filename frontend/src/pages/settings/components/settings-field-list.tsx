@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Sheet } from "@/components/sheet";
 import type { ConfigSource, FieldSpec } from "@/features/settings";
 import { SettingsField } from "./settings-field";
@@ -19,6 +20,7 @@ export interface FieldRowProps {
 // stack label-over-control by the card's width, not the window's.
 export function SettingsFieldList({
     fields,
+    children,
     values,
     fieldErrors,
     sources,
@@ -26,7 +28,7 @@ export function SettingsFieldList({
     busyKeys,
     onChange,
     onResetField,
-}: FieldRowProps & { fields: FieldSpec[] }) {
+}: FieldRowProps & { fields: FieldSpec[]; children?: ReactNode }) {
     return (
         <Sheet className="@container">
             <div className="divide-y divide-muted/40 px-sheet">
@@ -43,6 +45,7 @@ export function SettingsFieldList({
                         onReset={() => onResetField(field.key)}
                     />
                 ))}
+                {children}
             </div>
         </Sheet>
     );

@@ -376,6 +376,7 @@
     "settings_value_off": "オフ",
     "settings_discard": "変更を破棄",
     "settings_saving": "保存中…",
+    "settings_keep_running": "ウィンドウを閉じても実行を続ける",
     "settings_save_count": "保存（{count} 件）",
     "settings_restarting": "再起動中…",
     "settings_restart_count": "今すぐ再起動（{count} 件）",

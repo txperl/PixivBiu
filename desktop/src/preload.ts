@@ -2,6 +2,13 @@ import { contextBridge, ipcRenderer } from "electron";
 import type { WindowChromeState } from "./window-chrome";
 import type { UpdateSnapshot } from "./update-types";
 
+ipcRenderer.on("pixivbiu:open-settings", () => {
+    // The SPA handles this as an in-app navigation once its router is ready.
+    if (window.dispatchEvent(new Event("pixivbiu:open-settings", { cancelable: true }))) {
+        location.assign("/settings");
+    }
+});
+
 // Authored startup/failure data documents have no SPA and cannot invoke core
 // IPC. They only consume the shell's notification after load/state changes.
 ipcRenderer.on("pixivbiu:window-chrome-state", (_event, state: WindowChromeState) => {
@@ -59,6 +66,7 @@ const pixivbiu = {
 
     platform: {
         os: process.platform,
+        supportsTray: process.platform === "win32",
         arch: process.arch,
         // Shell-declared window chrome (see window-chrome.ts). Absent flags —
         // e.g. an old shell hosting a newer frontend — mean framed + opaque,
