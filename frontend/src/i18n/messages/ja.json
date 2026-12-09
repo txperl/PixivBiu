@@ -485,6 +485,7 @@
     "bookmark_save": "ブックマークを保存",
     "bookmark_editor_description": "自分のタグで整理できます。保存すると変更が適用されます。",
     "bookmark_edit": "ブックマークを編集",
+    "bookmark_choose_tag": "ブックマークタグ：{tag}",
     "bookmark_close": "閉じる",
     "bookmark_edit_tags": "タグ",
     "bookmark_load_more": "タグをさらに読み込む",

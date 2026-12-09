@@ -1,7 +1,6 @@
 import { Combobox } from "@base-ui/react/combobox";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useRef, useState } from "react";
-import Pill from "@/components/pill";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
@@ -11,10 +10,8 @@ import { useBookmarkTags } from "@/features/illusts/use-bookmark-tags";
 import { useMessages } from "@/i18n";
 import { useApiErrorMessage } from "@/lib/api";
 import { formatCount } from "@/lib/format";
-import { LoaderIcon, RefreshIcon, SearchIcon } from "@/lib/icons";
+import { ChevronDownIcon, LoaderIcon, RefreshIcon, SearchIcon } from "@/lib/icons";
 import { cn } from "@/lib/utils";
-
-const VISIBLE_TAGS = 12;
 
 type TagItem = { name: string; count?: number | null; exact?: boolean };
 
@@ -49,35 +46,16 @@ export default function BookmarkTagDirectory({
           )
         : catalog;
     if (exact && !catalog.some((tag) => tag.name === exact)) items.push({ name: exact, count: null, exact: true });
-    // The first tags sit in the row; the rest are a search away. A selected tag
-    // from further down the list joins the row so the current filter stays visible.
-    const chips = catalog.slice(0, VISIBLE_TAGS + 1);
-    if (selected && !chips.some((tag) => tag.name === selected)) chips.splice(1, 0, current);
     const choose = (name: string) => {
         onSelect(name);
         setOpen(false);
         setSearch("");
     };
     return (
-        <div
-            data-bookmark-tag-picker=""
-            className="scrollbar-none flex min-w-0 items-center gap-1 overflow-x-auto py-2"
-            data-app-controls=""
-        >
-            {chips.map((tag) => (
-                <Pill
-                    key={tag.name}
-                    active={tag.name === selected}
-                    className="h-8 shrink-0 gap-2 px-3"
-                    title={tag.name || m.bookmark_all()}
-                    onClick={() => onSelect(tag.name)}
-                >
-                    <span className="max-w-48 truncate">{tag.name || m.bookmark_all()}</span>
-                    {tag.count != null && (
-                        <span className="font-mono text-xs tabular-nums opacity-70">{formatCount(tag.count)}</span>
-                    )}
-                </Pill>
-            ))}
+        // Starts where the tab labels do (20px: the tab list's 3px padding, a 1px
+        // border, then 16px), 16px clear of the tab bar and of the grid. The
+        // trigger mirrors the ranking date picker.
+        <div data-bookmark-tag-picker="" className="flex min-w-0 items-center gap-1.5 px-5 py-4" data-app-controls="">
             <Popover
                 open={open}
                 onOpenChange={(next) => {
@@ -87,15 +65,23 @@ export default function BookmarkTagDirectory({
             >
                 <PopoverTrigger
                     render={
-                        <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            className="shrink-0 rounded-full text-muted-foreground"
-                            aria-label={m.bookmark_browse_tags()}
+                        <button
+                            type="button"
+                            aria-label={m.bookmark_choose_tag({ tag: selected || m.bookmark_all() })}
+                            title={selected || m.bookmark_all()}
+                            className="group/picker -ml-1.5 inline-flex min-w-0 cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 font-medium text-foreground text-sm outline-none transition-colors hover:bg-foreground/4 focus-visible:ring-[3px] focus-visible:ring-ring/50 data-popup-open:bg-foreground/4"
                         />
                     }
                 >
-                    <HugeiconsIcon icon={SearchIcon} size={16} strokeWidth={1.5} />
+                    <span className="-mb-1.5 truncate pb-1.5 underline decoration-1 decoration-foreground/30 decoration-dashed underline-offset-[5px] group-hover/picker:decoration-foreground/60 group-data-popup-open/picker:decoration-foreground/60">
+                        {selected || m.bookmark_all()}
+                    </span>
+                    <HugeiconsIcon
+                        icon={ChevronDownIcon}
+                        size={14}
+                        strokeWidth={1.5}
+                        className="shrink-0 text-muted-foreground transition-transform duration-150 ease-standard group-data-popup-open/picker:rotate-180 motion-reduce:transition-none"
+                    />
                 </PopoverTrigger>
                 <PopoverContent
                     ref={popupRef}
@@ -228,6 +214,9 @@ export default function BookmarkTagDirectory({
                     )}
                 </PopoverContent>
             </Popover>
+            <span className="shrink-0 text-muted-foreground text-sm tabular-nums">
+                {formatCount(current.count ?? 0)}
+            </span>
         </div>
     );
 }

@@ -491,7 +491,8 @@ function UserPage() {
             )}
             {profileQuery.isSuccess && <ProfileHeader data={profileQuery.data} isMe={isMe} onSelectTab={selectTab} />}
 
-            <div className="flex min-w-0 flex-col gap-4">
+            {/* The own-bookmarks tag row brings its own 16px above and below, inside the sticky bar. */}
+            <div className={cn("flex min-w-0 flex-col", !(isMe && isBookmarkTab(tab)) && "gap-4")}>
                 <LineTabs
                     value={tab}
                     onValueChange={selectTab}
