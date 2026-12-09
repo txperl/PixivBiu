@@ -1,4 +1,5 @@
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { WindowDragStrip } from "@/components/window-drag-strip";
 import { WindowContentBoundary } from "@/lib/window-layout";
 
 export default function WindowLayout({ children }: { children: ReactNode }) {
@@ -24,7 +25,8 @@ export default function WindowLayout({ children }: { children: ReactNode }) {
                         <span className="truncate">PixivBiu</span>
                     </div>
                 </div>
-                <div className="mac-window-drag-strip app-drag fixed inset-x-0 top-0 -z-10" aria-hidden="true" />
+                {/* Behind the page: its own chrome and controls take precedence. */}
+                <WindowDragStrip className="-z-10" />
                 <div ref={contentRef} data-window-content="" className="min-h-0 flex-1">
                     {children}
                 </div>

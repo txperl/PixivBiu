@@ -3,6 +3,7 @@ import { Cancel01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import type * as React from "react";
 import { Button } from "@/components/ui/button";
+import { WindowDragStrip } from "@/components/window-drag-strip";
 import { useCloseOnHide } from "@/lib/use-close-on-hide";
 import { cn } from "@/lib/utils";
 
@@ -46,6 +47,11 @@ function DialogContent({
     return (
         <DialogPortal>
             <DialogOverlay />
+            {/* The backdrop opts out of dragging and covers the page's drag
+                band. Restore it between backdrop and popup (later regions win):
+                the window stays movable, the backdrop below still closes on
+                click, and a popup reaching into the band keeps its controls. */}
+            <WindowDragStrip className="z-50" />
             <DialogPrimitive.Popup
                 data-slot="dialog-content"
                 className={cn(

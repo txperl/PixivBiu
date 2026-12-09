@@ -165,6 +165,20 @@ async function checkDragRegions(mode) {
     await win.loadURL('pixivbiu://core/ranking?illust=1');
     await waitFor(`!!document.querySelector('[data-slot="dialog-content"]')`);
     await delay(150);
+    // The backdrop opts out of dragging; on macOS the portal restores the same
+    // 32px title-bar band above it (the backdrop below still closes on click),
+    // and before the popup so overlapping controls stay clickable.
+    const portalStrip = await win.webContents.executeJavaScript(`(() => {
+        const strip = document.querySelector('[data-slot="dialog-overlay"] ~ .mac-window-drag-strip');
+        const popup = document.querySelector('[data-slot="dialog-content"]');
+        const r = strip.getBoundingClientRect();
+        return { height: r.height, pageHeight: document.querySelector('.mac-window-drag-strip').getBoundingClientRect().height,
+            fullWidth: r.width === innerWidth,
+            drag: getComputedStyle(strip).getPropertyValue('app-region') === 'drag',
+            beforePopup: !!(strip.compareDocumentPosition(popup) & Node.DOCUMENT_POSITION_FOLLOWING) };
+    })()`);
+    assert.deepEqual(portalStrip, { height: mac ? 32 : 0, pageHeight: mac ? 32 : 0, fullWidth: true, drag: mac, beforePopup: true },
+        `${mode}: dialog portal restores the macOS title-bar drag band below the popup`);
     if (nativeProbe) {
         const points = await win.webContents.executeJavaScript(`(() => {
             const r = document.querySelector('[data-slot="dialog-content"]').getBoundingClientRect();
