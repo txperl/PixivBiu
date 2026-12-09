@@ -1,15 +1,17 @@
-import { HugeiconsIcon } from "@hugeicons/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useParams, useSearchParams } from "react-router";
 import Avatar from "@/components/avatar";
+import EmptyState from "@/components/empty-state";
+import ErrorState from "@/components/error-state";
+import LineTabs from "@/components/line-tabs";
 import ListLoadingOverlay from "@/components/list-loading-overlay";
+import Page from "@/components/page";
 import PageBeyondEnd from "@/components/page-beyond-end";
 import Pager from "@/components/pager";
 import PximgImage from "@/components/pximg-image";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useFilterPanel } from "@/features/activity-bar";
 import { useAuth } from "@/features/auth";
 import { useIllustSelection } from "@/features/downloads";
@@ -18,7 +20,6 @@ import { bookmarkRevisionKey, cachedStateOptions } from "@/features/illusts/book
 import { useBookmarkTags } from "@/features/illusts/use-bookmark-tags";
 import type { Illust } from "@/features/search/api";
 import IllustGrid, { IllustGridSkeleton } from "@/features/search/components/illust-grid";
-import { SearchError } from "@/features/search/components/search-states";
 import UserList, { UserListSkeleton } from "@/features/search/components/user-list";
 import {
     type IllustPage,
@@ -37,6 +38,7 @@ import FollowButton from "@/features/users/components/follow-button";
 import UserBookmarksSpecialFilters from "@/features/users/components/user-bookmarks-special-filters";
 import { useMessages } from "@/i18n";
 import { formatCount, hueFromId } from "@/lib/format";
+import { TagIcon } from "@/lib/icons";
 import { usePageRefresh } from "@/lib/page-refresh";
 import { cursorFrontier, type PageObservation, pageOutcome, pagerStateOf } from "@/lib/pagination";
 import { resetNumberedList, usePageFrontier, useRecordPage } from "@/lib/query/page-frontier";
@@ -44,7 +46,7 @@ import { scrollAppToTop } from "@/lib/scroll";
 import { patchParams, readPage } from "@/lib/url-params";
 import { useChangeEffect } from "@/lib/use-change-effect";
 import { cn } from "@/lib/utils";
-import { isBookmarkTab, isOwnerOnlyTab, isTab, readTab, TAB_ICONS, TABS, type Tab, tabToParam } from "./tabs";
+import { isBookmarkTab, isOwnerOnlyTab, readTab, TAB_ICONS, TABS, type Tab, tabToParam } from "./tabs";
 
 type TabData = UserIllustsPage | IllustPage | UserPreviewPage;
 
@@ -183,11 +185,7 @@ function ProfileHeaderSkeleton() {
 
 function NoResults({ tab }: { tab: Tab }) {
     const m = useMessages();
-    return (
-        <div className="flex flex-col items-center gap-2 py-20 text-center">
-            <div className="font-medium text-foreground text-lg">{m.user_no_content({ tab: tabLabel(m, tab) })}</div>
-        </div>
-    );
+    return <EmptyState icon={TAB_ICONS[tab]} title={m.user_no_content({ tab: tabLabel(m, tab) })} />;
 }
 
 function tabHasNext(data: TabData): boolean {
@@ -231,6 +229,7 @@ function TabBody({
     filteredIllusts,
     totalBefore,
     loadingCount,
+    onRetry,
 }: {
     tab: Tab;
     isPending: boolean;
@@ -244,11 +243,12 @@ function TabBody({
     filteredIllusts: Illust[];
     totalBefore: number;
     loadingCount?: number;
+    onRetry: () => void;
 }) {
     if (isPending) {
         return tab === "following" ? <UserListSkeleton /> : <IllustGridSkeleton count={loadingCount} />;
     }
-    if (isError && error) return <SearchError error={error} />;
+    if (isError && error) return <ErrorState error={error} onRetry={onRetry} />;
     if (!data) return null;
 
     if ("user_previews" in data) {
@@ -442,10 +442,6 @@ function UserPage() {
 
     const selectTab = (t: Tab) => updateParams({ tab: tabToParam(t) }, true);
 
-    const onTabChange = (v: string) => {
-        if (isTab(v)) selectTab(v);
-    };
-
     const onJumpPage = (p: number) => {
         updateParams({ page: p === 1 ? undefined : String(p) });
         scrollAppToTop();
@@ -453,9 +449,9 @@ function UserPage() {
 
     if (!validId) {
         return (
-            <div className="px-7 pt-7 pb-7">
-                <SearchError error={{ code: "bad_request", kind: "app", message: m.user_invalid_id() }} />
-            </div>
+            <Page>
+                <ErrorState error={{ code: "bad_request", kind: "app", message: m.user_invalid_id() }} />
+            </Page>
         );
     }
 
@@ -488,50 +484,37 @@ function UserPage() {
     };
 
     return (
-        <div className="relative flex flex-col gap-4 px-4 pt-5 pb-7 sm:px-7 sm:pt-7">
+        <Page>
             {profileQuery.isPending && <ProfileHeaderSkeleton />}
-            {profileQuery.isError && <SearchError error={profileQuery.error} />}
+            {profileQuery.isError && (
+                <ErrorState error={profileQuery.error} onRetry={() => void profileQuery.refetch()} />
+            )}
             {profileQuery.isSuccess && <ProfileHeader data={profileQuery.data} isMe={isMe} onSelectTab={selectTab} />}
 
+            {/* The own-bookmarks tag row brings its own 16px above and below, inside the sticky bar. */}
             <div className={cn("flex min-w-0 flex-col", !(isMe && isBookmarkTab(tab)) && "gap-4")}>
-                <Tabs
+                <LineTabs
                     value={tab}
-                    onValueChange={onTabChange}
+                    onValueChange={selectTab}
+                    items={visibleTabs.map((t) => ({ value: t, label: tabLabel(m, t), icon: TAB_ICONS[t] }))}
                     data-bookmark-tag-bar={isMe && isBookmarkTab(tab) ? "" : undefined}
-                    className={cn("gap-0", isMe && isBookmarkTab(tab) && "sticky top-0 z-20 bg-background")}
+                    className={cn(isMe && isBookmarkTab(tab) && "sticky top-0 z-20 bg-background")}
                 >
-                    <div data-app-controls="" className="min-w-0 border-muted/60 border-b">
-                        <TabsList variant="line" className="scrollbar-none h-12 max-w-full gap-1 overflow-x-auto">
-                            {visibleTabs.map((t) => (
-                                <TabsTrigger
-                                    key={t}
-                                    value={t}
-                                    className="flex h-full flex-none items-center gap-1.5 px-2.5 text-sm data-active:text-primary data-active:after:h-[3px] data-active:after:bg-primary"
-                                >
-                                    <HugeiconsIcon icon={TAB_ICONS[t]} size={16} strokeWidth={2} />
-                                    {tabLabel(m, t)}
-                                </TabsTrigger>
-                            ))}
-                        </TabsList>
-                    </div>
                     {isMe && isBookmarkTab(tab) && (
-                        <div className="flex min-w-0 items-center py-2">
-                            <BookmarkTagDirectory
-                                key={restrict}
-                                userId={userId}
-                                restrict={restrict}
-                                selected={bookmarkTag}
-                                total={
-                                    restrict === "public"
-                                        ? profileQuery.data?.profile.total_illust_bookmarks_public
-                                        : undefined
-                                }
-                                onSelect={(tag) => updateParams({ tag: tag || undefined }, true)}
-                            />
-                        </div>
+                        <BookmarkTagDirectory
+                            key={restrict}
+                            userId={userId}
+                            restrict={restrict}
+                            selected={bookmarkTag}
+                            total={
+                                restrict === "public"
+                                    ? profileQuery.data?.profile.total_illust_bookmarks_public
+                                    : undefined
+                            }
+                            onSelect={(tag) => updateParams({ tag: tag || undefined }, true)}
+                        />
                     )}
-                </Tabs>
-
+                </LineTabs>
                 <div className="min-w-0 space-y-4">
                     <div className="min-w-0 space-y-4">
                         <ListLoadingOverlay active={list.isPlaceholderData && !isWalking}>
@@ -543,14 +526,19 @@ function UserPage() {
                               !isWalking &&
                               "illusts" in list.data &&
                               list.data.illusts.length === 0 ? (
-                                <div className="flex flex-col items-center gap-3 py-20 text-center">
-                                    <p className="text-muted-foreground text-sm">
-                                        {m.bookmark_empty_tag({ tag: bookmarkTag })}
-                                    </p>
-                                    <Button variant="outline" onClick={() => updateParams({ tag: undefined }, true)}>
-                                        {m.bookmark_all()}
-                                    </Button>
-                                </div>
+                                <EmptyState
+                                    icon={TagIcon}
+                                    title={m.bookmark_empty_tag({ tag: bookmarkTag })}
+                                    action={
+                                        <Button
+                                            variant="outline"
+                                            size="sm"
+                                            onClick={() => updateParams({ tag: undefined }, true)}
+                                        >
+                                            {m.bookmark_all()}
+                                        </Button>
+                                    }
+                                />
                             ) : (
                                 <TabBody
                                     tab={tab}
@@ -564,6 +552,7 @@ function UserPage() {
                                     selectionDisabled={selection.disabled}
                                     filteredIllusts={filtered}
                                     totalBefore={totalBefore}
+                                    onRetry={() => void list.refetch()}
                                     loadingCount={
                                         isBookmarkTab(tab)
                                             ? Math.min(
@@ -586,7 +575,7 @@ function UserPage() {
                     </div>
                 </div>
             </div>
-        </div>
+        </Page>
     );
 }
 

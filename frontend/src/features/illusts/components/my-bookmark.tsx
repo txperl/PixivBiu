@@ -12,7 +12,7 @@ import { HeartIcon, MagnetIcon } from "@/lib/icons";
 import { cn } from "@/lib/utils";
 import type { Illust } from "../api";
 import { registeredBookmarkTags } from "../bookmark-state";
-import { BookmarkNavigationReset, useIllustBookmark } from "../use-illust-bookmark";
+import { BookmarkNavigationReset, useBookmarkDetailQuery, useIllustBookmark } from "../use-illust-bookmark";
 import { BookmarkEditorContent } from "./bookmark-editor";
 
 export function MyBookmark({ illust }: { illust: Illust }) {
@@ -27,7 +27,7 @@ export function MyBookmark({ illust }: { illust: Illust }) {
         bookmarkCount: illust.total_bookmarks,
         loadDetail: true,
     });
-    const query = bookmark.detailQuery;
+    const query = useBookmarkDetailQuery(bookmark);
     const tags = registeredBookmarkTags(query.data);
     const visibility = bookmark.currentRestrict;
     const visibilityLabel = visibility === "private" ? m.bookmark_private() : m.bookmark_public();

@@ -10,7 +10,7 @@ import type { Illust } from "../api";
 import { normalizeBookmarkTags } from "../bookmark-state";
 import { useBookmarkEditor } from "../use-bookmark-editor";
 import { useBookmarkTags } from "../use-bookmark-tags";
-import type { IllustBookmark } from "../use-illust-bookmark";
+import { type IllustBookmark, useBookmarkDetailQuery } from "../use-illust-bookmark";
 import { BookmarkStatusOptions } from "./bookmark-status-options";
 import { BookmarkTagChecklist } from "./bookmark-tag-checklist";
 
@@ -18,7 +18,7 @@ function BookmarkEditorForm({ bookmark, illust }: { bookmark: IllustBookmark; il
     const m = useMessages();
     const { status } = useAuth();
     const resolveError = useApiErrorMessage();
-    const detail = bookmark.detailQuery;
+    const detail = useBookmarkDetailQuery(bookmark);
     const editor = useBookmarkEditor(bookmark);
     const publicTags = useBookmarkTags(status?.user_id, "public");
     const privateTags = useBookmarkTags(status?.user_id, "private");

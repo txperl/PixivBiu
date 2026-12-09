@@ -1,6 +1,6 @@
 import { format, parse, startOfToday } from "date-fns";
+import { LazyCalendar, useCalendarPreload } from "@/components/lazy-calendar";
 import { Button } from "@/components/ui/button";
-import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import FilterRow from "@/features/filter/components/filter-row";
@@ -86,6 +86,7 @@ function DatePickerField({
     inactive?: boolean;
 }) {
     const m = useMessages();
+    useCalendarPreload();
     const selected = parseDate(value);
     return (
         <FilterRow label={label} inactive={inactive}>
@@ -106,7 +107,7 @@ function DatePickerField({
                         }
                     />
                     <PopoverContent className="w-auto p-0" align="start">
-                        <Calendar
+                        <LazyCalendar
                             className="min-w-64"
                             mode="single"
                             selected={selected}

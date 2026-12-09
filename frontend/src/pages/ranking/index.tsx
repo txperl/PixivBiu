@@ -1,7 +1,10 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { useSearchParams } from "react-router";
+import EmptyState from "@/components/empty-state";
+import ErrorState from "@/components/error-state";
 import ListLoadingOverlay from "@/components/list-loading-overlay";
+import Page from "@/components/page";
 import PageBeyondEnd from "@/components/page-beyond-end";
 import PageHeader from "@/components/page-header";
 import Pager from "@/components/pager";
@@ -23,8 +26,8 @@ import {
 import RankingDatePicker from "@/features/ranking/components/ranking-date-picker";
 import RankingFilters from "@/features/ranking/components/ranking-filters";
 import IllustGrid, { IllustGridSkeleton } from "@/features/search/components/illust-grid";
-import { SearchError } from "@/features/search/components/search-states";
 import { useMessages } from "@/i18n";
+import { RankIcon } from "@/lib/icons";
 import { usePageRefresh } from "@/lib/page-refresh";
 import { pageOutcome, pagerStateOf } from "@/lib/pagination";
 import { resetNumberedList, usePageFrontier, useRecordPage } from "@/lib/query/page-frontier";
@@ -39,18 +42,6 @@ function readMode(sp: URLSearchParams): RankingMode {
 function readDate(sp: URLSearchParams): string | undefined {
     const v = sp.get("date");
     return v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined;
-}
-
-function RankingEmpty({ date }: { date?: string }) {
-    const m = useMessages();
-    return (
-        <div className="flex flex-col items-center gap-2 py-20 text-center">
-            <div className="font-medium text-foreground text-lg">
-                {date ? m.ranking_empty_dated({ date }) : m.ranking_empty()}
-            </div>
-            <div className="text-muted-foreground text-sm">{m.ranking_empty_hint()}</div>
-        </div>
-    );
 }
 
 function RankingPage() {
@@ -68,7 +59,7 @@ function RankingPage() {
     // (no skeleton flash) while a mode/date change correctly shows a skeleton for the new
     // list. The skeleton (isPending) otherwise shows only on the first load with an empty
     // cache; returning within gcTime renders cached data instantly, then revalidates.
-    const { data, isPending, isError, error, isPlaceholderData } = useQuery(
+    const { data, isPending, isError, error, isPlaceholderData, refetch } = useQuery(
         rankingQueryOptions({ mode, date, offset }),
     );
 
@@ -131,7 +122,7 @@ function RankingPage() {
     };
 
     return (
-        <div className="relative flex flex-col gap-4 px-7 pt-7 pb-7">
+        <Page>
             <PageHeader title={m.ranking_title()}>
                 <RankingDatePicker date={date} onDateChange={onDateChange} />
             </PageHeader>
@@ -147,11 +138,11 @@ function RankingPage() {
                 {isPending ? (
                     <IllustGridSkeleton />
                 ) : isError ? (
-                    <SearchError error={error} />
+                    <ErrorState error={error} onRetry={() => void refetch()} />
                 ) : beyondEnd ? (
                     <PageBeyondEnd target={pagerState.knownMax} onJump={onJumpPage} />
                 ) : data.illusts.length === 0 ? (
-                    <RankingEmpty date={date} />
+                    <EmptyState icon={RankIcon} title={date ? m.ranking_empty_dated({ date }) : m.ranking_empty()} />
                 ) : filtered.length === 0 ? (
                     <FilteredEmpty totalBefore={totalBefore} />
                 ) : (
@@ -168,7 +159,7 @@ function RankingPage() {
             {!isPending && !isError && (data.illusts.length > 0 || beyondEnd) && (
                 <Pager state={pagerState} onJump={onJumpPage} onIntent={onPageIntent} />
             )}
-        </div>
+        </Page>
     );
 }
 

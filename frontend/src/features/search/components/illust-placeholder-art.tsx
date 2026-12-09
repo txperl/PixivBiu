@@ -12,9 +12,10 @@ type IllustPlaceholderArtProps = {
     children?: React.ReactNode;
 };
 
-// Stripe-and-blur tile that stands in for real artwork. Hue is data-driven, so
-// inline style is unavoidable here; light-dark() retunes it for dark mode via
-// the root color-scheme (see lib/theme/color-mode.ts).
+// Stripe tile with soft colour blobs that stands in for real artwork. One
+// element of layered gradients: no blur filter to paint per card. Hue is
+// data-driven, so inline style is unavoidable here; light-dark() retunes it for
+// dark mode via the root color-scheme (see lib/theme/color-mode.ts).
 function IllustPlaceholderArt({
     hue,
     ratio = "1/1",
@@ -25,38 +26,22 @@ function IllustPlaceholderArt({
 }: IllustPlaceholderArtProps) {
     const a = `light-dark(oklch(0.88 0.05 ${hue}), oklch(0.34 0.04 ${hue}))`;
     const b = `light-dark(oklch(0.93 0.035 ${hue}), oklch(0.3 0.03 ${hue}))`;
+    const outer = `light-dark(oklch(0.78 0.09 ${hue} / 0.55), oklch(0.48 0.08 ${hue} / 0.55))`;
+    const inner = `light-dark(oklch(0.65 0.12 ${hue} / 0.55), oklch(0.58 0.11 ${hue} / 0.45))`;
     return (
         <div
             className={cn("relative overflow-hidden", fill ? "size-full" : "w-full", className)}
             style={{
                 aspectRatio: fill ? undefined : ratio,
                 borderRadius: rounded,
-                background: `repeating-linear-gradient(135deg, ${a} 0 10px, ${b} 10px 20px)`,
+                background: [
+                    `radial-gradient(22% 18% at 45% 45%, ${inner}, transparent)`,
+                    `radial-gradient(38% 32% at 46% 47%, ${outer}, transparent)`,
+                    "linear-gradient(to bottom, transparent 40%, rgb(40 30 25 / 0.08))",
+                    `repeating-linear-gradient(135deg, ${a} 0 10px, ${b} 10px 20px)`,
+                ].join(", "),
             }}
         >
-            <div className="absolute inset-0 bg-gradient-to-b from-40% from-white/0 to-[rgba(40,30,25,0.08)]" />
-            <div
-                className="absolute rounded-md"
-                style={{
-                    left: "18%",
-                    top: "24%",
-                    right: "22%",
-                    bottom: "28%",
-                    background: `light-dark(oklch(0.78 0.09 ${hue} / 0.55), oklch(0.48 0.08 ${hue} / 0.55))`,
-                    filter: "blur(6px)",
-                }}
-            />
-            <div
-                className="absolute rounded-md"
-                style={{
-                    left: "26%",
-                    top: "34%",
-                    right: "34%",
-                    bottom: "40%",
-                    background: `light-dark(oklch(0.65 0.12 ${hue} / 0.55), oklch(0.58 0.11 ${hue} / 0.45))`,
-                    filter: "blur(10px)",
-                }}
-            />
             {children}
         </div>
     );

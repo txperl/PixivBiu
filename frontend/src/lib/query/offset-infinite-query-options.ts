@@ -4,7 +4,7 @@ import { SKIP_LIST_INVALIDATION } from "@/lib/query/use-invalidate-illust-lists"
 
 // Shared builder for offset-paged infinite lists (the home feeds). It centralizes
 // the verbose 5-generic `infiniteQueryOptions` instantiation so callers get a typed
-// `number` pageParam and a typed `ApiError` (which `<SearchError>` consumes), instead
+// `number` pageParam and a typed `ApiError` (which `<ErrorState>` consumes), instead
 // of the `unknown` pageParam you'd get from pinning only <T, ApiError>.
 //
 // Every offset-paged response exposes `next_offset` (null = no further page). offset=0

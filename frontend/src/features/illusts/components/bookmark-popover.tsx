@@ -5,7 +5,7 @@ import { useMessages } from "@/i18n";
 import { TagIcon } from "@/lib/icons";
 import { cn } from "@/lib/utils";
 import type { Illust } from "../api";
-import type { IllustBookmark } from "../use-illust-bookmark";
+import { type IllustBookmark, useBookmarkDetailQuery } from "../use-illust-bookmark";
 import { BookmarkEditorContent } from "./bookmark-editor";
 import { BookmarkRestrictOptions } from "./bookmark-restrict-options";
 
@@ -26,6 +26,7 @@ export function BookmarkPopover({
 }) {
     const m = useMessages();
     const [pinned, setPinned] = useState(false);
+    const detail = useBookmarkDetailQuery(bookmark);
     return (
         <Popover
             open={bookmark.popoverOpen}
@@ -107,7 +108,7 @@ export function BookmarkPopover({
                 <div className="mx-1 my-0.5 h-px bg-border/60" />
                 <BookmarkRestrictOptions
                     currentRestrict={bookmark.currentRestrict}
-                    restrictLoading={bookmark.restrictLoading}
+                    restrictLoading={bookmark.bookmarked && detail.isFetching}
                     pending={bookmark.pending}
                     onPick={bookmark.pickRestrict}
                 />

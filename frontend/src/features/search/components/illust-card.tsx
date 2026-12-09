@@ -1,5 +1,5 @@
 import { HugeiconsIcon } from "@hugeicons/react";
-import { type MouseEvent, memo, useRef, useState } from "react";
+import { type MouseEvent, memo, useEffect, useRef, useState } from "react";
 import Avatar from "@/components/avatar";
 import PximgImage from "@/components/pximg-image";
 import { Popover, PopoverContent } from "@/components/ui/popover";
@@ -9,6 +9,7 @@ import { useIllustViewer } from "@/features/illusts/illust-viewer";
 import type { Illust } from "@/features/search/api";
 import IllustBookmarkButton from "@/features/search/components/illust-bookmark-button";
 import IllustPlaceholderArt from "@/features/search/components/illust-placeholder-art";
+import { notePreviewOpen, previewOpenDelay } from "@/features/search/preview-intent";
 import UserLink from "@/features/users/components/user-link";
 import { useMessages } from "@/i18n";
 import { hueFromId } from "@/lib/format";
@@ -46,6 +47,9 @@ function IllustCard({
     const displayedDots = Math.min(totalPages, MAX_DOTS);
 
     const [open, setOpen] = useState(false);
+    // The dots respond on the first frame of hover; the popup waits for intent.
+    const [hovering, setHovering] = useState(false);
+    const openTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
     // The preview popover root mounts on intent and unmounts after closing; one
     // per card was a large share of a long feed's JS heap.
     const [previewArmed, setPreviewArmed] = useState(false);
@@ -72,7 +76,13 @@ function IllustCard({
 
     const activeDot = Math.min(displayedDots - 1, Math.floor((activePage / totalPages) * displayedDots));
 
+    useEffect(() => {
+        if (open) return notePreviewOpen();
+    }, [open]);
+    useEffect(() => () => clearTimeout(openTimer.current), []);
+
     const togglePreview = () => {
+        clearTimeout(openTimer.current);
         setPreviewArmed(true);
         setOpen((value) => !value);
     };
@@ -87,9 +97,8 @@ function IllustCard({
     return (
         <div
             className={cn(
-                // Off-screen cards skip rendering; IllustGrid supplies the height they
-                // reserve until first rendered, after which `auto` remembers the real one.
-                "group relative cursor-pointer overflow-hidden rounded-2xl bg-card transition-colors [contain-intrinsic-block-size:auto_var(--illust-card-h,285px)] [content-visibility:auto]",
+                // Fixed-height text rows keep the card at IllustGrid's row height.
+                "group relative h-full cursor-pointer overflow-hidden rounded-2xl bg-card transition-colors",
                 selectable && selected && "outline outline-2 outline-primary -outline-offset-2",
             )}
         >
@@ -126,7 +135,7 @@ function IllustCard({
                             selected
                                 ? "bg-primary text-primary-foreground opacity-100"
                                 : cn(
-                                      "border-2 border-white/95 bg-black/45 text-white",
+                                      "border-2 border-white/95 bg-scrim text-white",
                                       selectActive
                                           ? "opacity-100"
                                           : "opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100",
@@ -155,7 +164,7 @@ function IllustCard({
 
                 <div className="pointer-events-none absolute top-3.5 right-3.5">
                     {illust.page_count > 1 && (
-                        <div className="flex items-center gap-1 rounded-full bg-[rgba(30,20,15,0.8)] px-2 py-[3px] font-mono text-[10.5px] text-white transition-opacity duration-150 group-hover:opacity-0">
+                        <div className="flex items-center gap-1 rounded-full bg-chip px-2 py-[3px] font-mono text-[10.5px] text-white transition-opacity duration-150 group-hover:opacity-0">
                             <HugeiconsIcon icon={PagesIcon} size={11} strokeWidth={1.5} />
                             {illust.page_count}
                         </div>
@@ -167,11 +176,13 @@ function IllustCard({
                             ref={previewTriggerRef}
                             role="button"
                             tabIndex={0}
-                            aria-label={totalPages > 1 ? `Preview (${totalPages} pages)` : "Preview"}
+                            aria-label={
+                                totalPages > 1 ? m.illust_preview_pages({ count: totalPages }) : m.illust_preview()
+                            }
                             aria-haspopup="dialog"
                             aria-expanded={open}
                             className={cn(
-                                "flex cursor-default items-center rounded-full bg-[rgba(30,20,15,0.8)] px-2.5 py-2 outline-none",
+                                "flex cursor-default items-center rounded-full bg-chip px-2.5 py-2 outline-none",
                                 illust.page_count <= 1 && "px-2",
                             )}
                             onPointerEnter={() => setPreviewArmed(true)}
@@ -182,9 +193,17 @@ function IllustCard({
                             onMouseEnter={(e) => {
                                 updateActivePage(e);
                                 setPreviewArmed(true);
-                                setOpen(true);
+                                setHovering(true);
+                                clearTimeout(openTimer.current);
+                                const delay = previewOpenDelay();
+                                if (delay === 0) setOpen(true);
+                                else openTimer.current = setTimeout(() => setOpen(true), delay);
                             }}
-                            onMouseLeave={() => setOpen(false)}
+                            onMouseLeave={() => {
+                                clearTimeout(openTimer.current);
+                                setHovering(false);
+                                setOpen(false);
+                            }}
                             onMouseMove={updateActivePage}
                             onClick={togglePreview}
                             onKeyDown={(e) => {
@@ -199,7 +218,7 @@ function IllustCard({
                                         key={page.key}
                                         className={cn(
                                             "block h-1.5 w-1.5 rounded-full transition-colors",
-                                            open && i === activeDot ? "bg-white" : "bg-white/55",
+                                            (open || hovering) && i === activeDot ? "bg-white" : "bg-white/55",
                                         )}
                                     />
                                 ))}
@@ -256,7 +275,7 @@ function IllustCard({
                                             }}
                                         />
                                         {totalPages > 1 && (
-                                            <div className="absolute top-2 right-2 rounded-full bg-[rgba(30,20,15,0.8)] px-2 py-[3px] font-mono text-[10.5px] text-white">
+                                            <div className="absolute top-2 right-2 rounded-full bg-chip px-2 py-[3px] font-mono text-[10.5px] text-white">
                                                 {activePage + 1}/{totalPages}
                                             </div>
                                         )}
@@ -271,8 +290,8 @@ function IllustCard({
             </div>
 
             <div className="px-3.5 pt-1 pb-3.5">
-                <div className="truncate font-medium text-foreground text-sm">{illust.title}</div>
-                <div className="mt-1.5 flex items-center gap-1.5 text-muted-foreground text-xs">
+                <div className="h-5 truncate font-medium text-foreground text-sm">{illust.title}</div>
+                <div className="mt-1.5 flex h-5 items-center gap-1.5 text-muted-foreground text-xs">
                     <UserLink userId={illust.user.id} className="flex min-w-0 flex-1 items-center gap-1.5">
                         <Avatar hue={hueFromId(illust.user.id)} initial={illust.user.name[0] ?? "?"} size={18} />
                         <span className="truncate hover:underline">{illust.user.name}</span>

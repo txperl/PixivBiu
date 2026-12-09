@@ -10,7 +10,7 @@ import { useBookmarkTags } from "@/features/illusts/use-bookmark-tags";
 import { useMessages } from "@/i18n";
 import { useApiErrorMessage } from "@/lib/api";
 import { formatCount } from "@/lib/format";
-import { ChevronDownIcon, LoaderIcon, RefreshIcon, SearchIcon, TagIcon } from "@/lib/icons";
+import { ChevronDownIcon, LoaderIcon, RefreshIcon, SearchIcon } from "@/lib/icons";
 import { cn } from "@/lib/utils";
 
 type TagItem = { name: string; count?: number | null; exact?: boolean };
@@ -52,7 +52,10 @@ export default function BookmarkTagDirectory({
         setSearch("");
     };
     return (
-        <div data-bookmark-tag-picker="" className="min-w-0" data-app-controls="">
+        // Starts where the tab labels do (20px: the tab list's 3px padding, a 1px
+        // border, then 16px), 16px clear of the tab bar and of the grid. The
+        // trigger mirrors the ranking date picker.
+        <div data-bookmark-tag-picker="" className="flex min-w-0 items-center gap-1.5 px-5 py-4" data-app-controls="">
             <Popover
                 open={open}
                 onOpenChange={(next) => {
@@ -62,21 +65,23 @@ export default function BookmarkTagDirectory({
             >
                 <PopoverTrigger
                     render={
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            className="max-w-full gap-2"
+                        <button
+                            type="button"
                             aria-label={m.bookmark_choose_tag({ tag: selected || m.bookmark_all() })}
                             title={selected || m.bookmark_all()}
+                            className="group/picker -ml-1.5 inline-flex min-w-0 cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 font-medium text-foreground text-sm outline-none transition-colors hover:bg-foreground/4 focus-visible:ring-[3px] focus-visible:ring-ring/50 data-popup-open:bg-foreground/4"
                         />
                     }
                 >
-                    <HugeiconsIcon icon={TagIcon} size={14} className="text-muted-foreground" />
-                    <span className="max-w-40 truncate">{selected || m.bookmark_all()}</span>
-                    <span className="min-w-[2ch] text-right text-muted-foreground text-xs tabular-nums">
-                        {formatCount(current.count ?? 0)}
+                    <span className="-mb-1.5 truncate pb-1.5 underline decoration-1 decoration-foreground/30 decoration-dashed underline-offset-[5px] group-hover/picker:decoration-foreground/60 group-data-popup-open/picker:decoration-foreground/60">
+                        {selected || m.bookmark_all()}
                     </span>
-                    <HugeiconsIcon icon={ChevronDownIcon} size={14} className="text-muted-foreground" />
+                    <HugeiconsIcon
+                        icon={ChevronDownIcon}
+                        size={14}
+                        strokeWidth={1.5}
+                        className="shrink-0 text-muted-foreground transition-transform duration-150 ease-standard group-data-popup-open/picker:rotate-180 motion-reduce:transition-none"
+                    />
                 </PopoverTrigger>
                 <PopoverContent
                     ref={popupRef}
@@ -209,6 +214,9 @@ export default function BookmarkTagDirectory({
                     )}
                 </PopoverContent>
             </Popover>
+            <span className="shrink-0 text-muted-foreground text-sm tabular-nums">
+                {formatCount(current.count ?? 0)}
+            </span>
         </div>
     );
 }

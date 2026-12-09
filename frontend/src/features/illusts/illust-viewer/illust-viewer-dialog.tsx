@@ -24,7 +24,7 @@ function controlClass(fullscreen: boolean) {
         "flex size-8 items-center justify-center rounded-full transition-[color,background-color,opacity]",
         fullscreen
             ? "text-white/70 hover:bg-white/10 hover:text-white"
-            : "bg-black/55 text-white hover:bg-black/70 md:bg-transparent md:text-muted-foreground md:hover:bg-muted md:hover:text-foreground",
+            : "bg-scrim text-white hover:bg-black/70 md:bg-transparent md:text-muted-foreground md:hover:bg-muted md:hover:text-foreground",
     );
 }
 
@@ -255,7 +255,9 @@ function IllustViewerDialog({
                     </button>
                     {!fullscreen && (
                         <DialogClose
-                            render={<button type="button" aria-label="Close" className={controlClass(false)} />}
+                            render={
+                                <button type="button" aria-label={m.common_close()} className={controlClass(false)} />
+                            }
                         >
                             <HugeiconsIcon icon={CloseIcon} size={16} strokeWidth={2} />
                         </DialogClose>

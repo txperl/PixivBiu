@@ -1,6 +1,6 @@
 import { format, parse, startOfToday } from "date-fns";
+import { LazyCalendar, useCalendarPreload } from "@/components/lazy-calendar";
 import { Button } from "@/components/ui/button";
-import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useMessages } from "@/i18n";
 
@@ -19,6 +19,7 @@ type RankingDatePickerProps = {
 
 function RankingDatePicker({ date, onDateChange }: RankingDatePickerProps) {
     const m = useMessages();
+    useCalendarPreload();
     const selectedDate = parseDate(date);
     const today = startOfToday();
     const label = date ?? m.common_today();
@@ -37,7 +38,7 @@ function RankingDatePicker({ date, onDateChange }: RankingDatePickerProps) {
                 }
             />
             <PopoverContent className="w-auto p-0" align="start">
-                <Calendar
+                <LazyCalendar
                     className="min-w-64"
                     mode="single"
                     selected={selectedDate}

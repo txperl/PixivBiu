@@ -6,11 +6,11 @@ import {
     registeredBookmarkTags,
 } from "./bookmark-state";
 import { createBookmarkTagWriter } from "./bookmark-tag-writer";
-import type { IllustBookmark } from "./use-illust-bookmark";
+import { type IllustBookmark, useBookmarkDetailQuery } from "./use-illust-bookmark";
 
 // Query owns saved metadata. Local selection exists only for an accepted tag batch.
 export function useBookmarkEditor(bookmark: IllustBookmark) {
-    const detail = bookmark.detailQuery;
+    const detail = useBookmarkDetailQuery(bookmark);
     const registered = useMemo(() => registeredBookmarkTags(detail.data), [detail.data]);
     const [ready, setReady] = useState(false);
     const [selection, setSelection] = useState<string[]>([]);

@@ -40,10 +40,10 @@ type NavGroupDef = {
     items: NavItemDef[];
 };
 
-function ItemBody({ item, active }: { item: NavItemDef; active: boolean }) {
+function ItemBody({ item }: { item: NavItemDef }) {
     return (
         <>
-            <HugeiconsIcon icon={item.icon} size={18} strokeWidth={active ? 1.5 : 1.5} />
+            <HugeiconsIcon icon={item.icon} size={18} strokeWidth={1.5} />
             <span className="flex-1">{item.label}</span>
             {item.badge !== undefined && <Badge variant="destructive">{item.badge}</Badge>}
             {item.badge === undefined && item.dot && (
@@ -82,7 +82,7 @@ function NavItem({ item, active, selfUserId }: NavItemProps) {
     if (!to) {
         return (
             <button type="button" disabled className={cn(baseClass, disabledClass)} aria-disabled="true">
-                <ItemBody item={item} active={false} />
+                <ItemBody item={item} />
             </button>
         );
     }
@@ -108,7 +108,7 @@ function NavItem({ item, active, selfUserId }: NavItemProps) {
             aria-current={active ? "page" : undefined}
             className={cn(baseClass, active ? activeClass : inactiveClass)}
         >
-            <ItemBody item={item} active={active} />
+            <ItemBody item={item} />
         </Link>
     );
 }

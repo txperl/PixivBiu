@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
 import { ColorModeToggle } from "@/components/color-mode-toggle";
+import Page from "@/components/page";
 import RecentDownloads from "@/features/downloads/components/recent-downloads";
 import SearchBar from "@/features/search/components/search-bar";
 import FollowedAuthors from "@/features/users/components/followed-authors";
@@ -15,7 +16,7 @@ function Home() {
     }, []);
 
     return (
-        <div className="relative flex flex-col gap-6 px-7 pt-4 pb-7">
+        <Page className="gap-6">
             <div className="flex items-center gap-3">
                 <div className="min-w-0 flex-1">
                     <SearchBar />
@@ -30,7 +31,7 @@ function Home() {
                 <FollowedAuthors onView={handleViewFollow} />
             </section>
             <HomeIllustTabs activeTab={activeTab} onActiveTabChange={setActiveTab} />
-        </div>
+        </Page>
     );
 }
 
