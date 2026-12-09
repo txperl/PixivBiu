@@ -66,7 +66,7 @@ const pixivbiu = {
 
     platform: {
         os: process.platform,
-        supportsTray: process.platform === "win32",
+        supportsTray: process.platform === "win32" || process.platform === "darwin",
         arch: process.arch,
         // Shell-declared window chrome (see window-chrome.ts). Absent flags —
         // e.g. an old shell hosting a newer frontend — mean framed + opaque,

@@ -1,4 +1,4 @@
-// Run with Windows Electron after building desktop and the host core.
+// Run with Windows or macOS Electron after building desktop and the host core.
 const assert = require('node:assert/strict');
 const { once } = require('node:events');
 const fs = require('node:fs');
@@ -8,7 +8,8 @@ const path = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
 const { app, BrowserWindow, dialog, Tray } = require('electron');
 
-assert.equal(process.platform, 'win32');
+assert.ok(['win32', 'darwin'].includes(process.platform));
+const mac = process.platform === 'darwin';
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pixivbiu-tray-'));
 app.setPath('appData', root);
 app.setPath('sessionData', root);
@@ -56,7 +57,8 @@ const createCore = coreModule.createCore;
 coreModule.createCore = (...args) => {
     core = createCore(...args);
     const start = core.start.bind(core);
-    core.start = async () => { await seedDownload(); return start(); };
+    let seeded;
+    core.start = async () => { await (seeded ??= seedDownload()); return start(); };
     return core;
 };
 require('../desktop/dist/main');
@@ -81,7 +83,7 @@ app.on('will-quit', () => {
     assert.equal(core.pid, null);
     assert.throws(() => process.kill(quittingPid, 0), { code: 'ESRCH' });
     clearTimeout(deadline);
-    console.log('Windows tray smoke passed: enable, disable, menu language, background download, window recreation, same core, quit');
+    console.log(`${mac ? 'macOS menu bar' : 'Windows tray'} smoke passed: enable, disable, menu language, background download, window recreation, same core, quit`);
 });
 
 app.whenReady().then(async () => {
@@ -111,14 +113,17 @@ app.whenReady().then(async () => {
     await write('PARAGLIDE_LOCALE', 'ja');
     assert.deepEqual(menu.items.map(item => item.type), ['normal', 'separator', 'normal', 'normal']);
     assert.equal(menu.items[0].label, 'PixivBiu を開く');
-    assert.equal(menu.items[2].label, '設定');
-    assert.equal(menu.items[3].label, '終了');
+    assert.equal(menu.items[2].label, mac ? '設定…' : '設定');
+    assert.equal(menu.items[3].label, mac ? 'PixivBiu を終了' : '終了');
+    // A macOS status item opens its menu on click; Windows opens the window.
+    assert.equal(tray.listenerCount('click') > 0, !mac);
     const pid = core.pid;
     assert.ok(pid);
     const [req, res] = await request;
     assert.equal(req.url, 'http://fixture.invalid/page.png');
     await closeWindow(win);
     assert.ok(win.isDestroyed());
+    if (mac) assert.ok(app.dock.isVisible());
     res.writeHead(200, { 'Content-Type': 'image/png' });
     res.end(payload);
     for (let i = 0; i < 100 && !fs.existsSync(output); i++) await delay(50);
@@ -129,11 +134,16 @@ app.whenReady().then(async () => {
     const reopened = await openWindow();
     assert.equal(core.pid, pid);
     await closeWindow(reopened);
-    tray.emit('click');
-    const shown = await openWindow();
-    tray.emit('double-click');
-    assert.deepEqual(BrowserWindow.getAllWindows(), [shown]);
-    await closeWindow(shown);
+    if (mac) {
+        app.emit('activate', {}, false);
+        await closeWindow(await openWindow());
+    } else {
+        tray.emit('click');
+        const shown = await openWindow();
+        tray.emit('double-click');
+        assert.deepEqual(BrowserWindow.getAllWindows(), [shown]);
+        await closeWindow(shown);
+    }
     menu.items[0].click();
     const current = await openWindow();
     await current.webContents.executeJavaScript('window.traySmoke = true');

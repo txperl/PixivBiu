@@ -18,7 +18,7 @@ import {
 import { THEME_PREFERENCE_KEY, themeSourceFromPreference } from "./theme";
 import { applyWindowTheme, chromeArgs, chromeOptions, trackWindowChrome, type WindowChromeState } from "./window-chrome";
 import { PreferenceStore, TRAY_KEY } from "./preferences";
-import { createWindowsTray, setTrayMenu } from "./windows-tray";
+import { createTray, setTrayMenu, supportsTray, trayLocale } from "./tray";
 import { restoreWindowState, trackWindowState } from "./window-state";
 
 // Keep this in sync with electron-builder.yml::appId. NSIS assigns the same
@@ -53,9 +53,11 @@ let core: CoreSupervisor | null = null;
 let failureURL: string | null = null;
 let mainDocumentURL: string | null = null;
 const SETTINGS_URL = CORE_BASE_URL + "settings";
-let initialURL = CORE_BASE_URL;
+// A one-shot route for the next SPA load (Settings opened without a live SPA).
+let pendingURL: string | null = null;
+let preferences: PreferenceStore | null = null;
+let keepRunning = false;
 let tray: Tray | null = null;
-let createTray: (() => Tray) | undefined;
 let quitting = false;
 let quitReady = false;
 let quitOperation: Promise<void> | null = null;
@@ -63,12 +65,17 @@ let cancelUpdateQuit: (() => void) | undefined;
 let beginUpdateQuit: (() => void) | undefined;
 let ordinaryQuitPending = false;
 
-const keepsCoreRunning = () => process.platform === "darwin" || tray !== null;
+// Closing the window keeps the core running when there is a way back: the
+// Dock on macOS, the tray on Windows. Otherwise closing the window quits.
+const keepsCoreRunning = () => keepRunning && (process.platform === "darwin" || tray !== null);
 
+// Every reopen path (Dock, tray, second launch) lands here. A new window also
+// retries a core that failed while no window was open.
 function openMainWindow(): void {
     if (quitting) return;
     if (!mainWindow) {
         createMainWindow();
+        void core?.start();
         return;
     }
     if (mainWindow.isMinimized()) mainWindow.restore();
@@ -76,23 +83,57 @@ function openMainWindow(): void {
     mainWindow.focus();
 }
 
+// A mounted SPA navigates in place; otherwise the next SPA load opens Settings.
 function openSettings(): void {
     if (quitting) return;
-    initialURL = SETTINGS_URL;
     const existing = mainWindow;
+    pendingURL = SETTINGS_URL;
     openMainWindow();
     if (!existing || core?.state !== "ready") return;
     const contents = existing.webContents;
-    if (contents.getURL() === SETTINGS_URL) return;
-    if (contents.isLoadingMainFrame() || !isTrustedCoreURL(contents.getURL())) loadMainURL(SETTINGS_URL);
-    else contents.send("pixivbiu:open-settings");
+    const url = contents.getURL();
+    if (contents.isLoadingMainFrame() || !isTrustedCoreURL(url)) {
+        loadMainURL(takeEntryURL());
+        return;
+    }
+    pendingURL = null;
+    if (url !== SETTINGS_URL) contents.send("pixivbiu:open-settings");
+}
+
+function takeEntryURL(): string {
+    const url = pendingURL ?? CORE_BASE_URL;
+    pendingURL = null;
+    return url;
+}
+
+const trayActions = { open: openMainWindow, openSettings };
+
+// The tray exists exactly while keep-running is on and the app is not quitting.
+function syncTray(): void {
+    const wanted = keepRunning && !quitting;
+    if (!wanted) {
+        tray?.destroy();
+        tray = null;
+    } else if (!tray) {
+        tray = createTray(TRAY_ICON, trayLocale(preferences?.read().PARAGLIDE_LOCALE), trayActions);
+    }
+}
+
+function trySyncTray(): void {
+    try {
+        syncTray();
+    } catch {
+        console.warn("[desktop] Could not create the tray icon");
+    }
 }
 
 const PRELOAD = path.join(__dirname, "preload.js");
 const APP_ICON_NAME = process.platform === "win32" ? "icon.ico" : "icon.png";
-const APP_ICON = app.isPackaged
-    ? path.join(process.resourcesPath, APP_ICON_NAME)
-    : path.join(__dirname, "..", "build", APP_ICON_NAME);
+const resource = (name: string) => app.isPackaged
+    ? path.join(process.resourcesPath, name)
+    : path.join(__dirname, "..", "build", name);
+const APP_ICON = resource(APP_ICON_NAME);
+const TRAY_ICON = process.platform === "darwin" ? resource("trayTemplate.png") : APP_ICON;
 
 const failureMessages: Record<CoreFailure, string> = {
     start_failed: "The local service could not start. Check the logs, then try again.",
@@ -125,7 +166,7 @@ function showCoreState(state: CoreState, failure?: CoreFailure): void {
         failureURL = null;
         // A settings restart keeps the SPA mounted: its existing REST/SSE
         // reconnect paths pick up the supervisor's new port through the proxy.
-        if (!mainDocumentURL || !isTrustedCoreURL(mainDocumentURL)) loadMainURL(initialURL);
+        if (!mainDocumentURL || !isTrustedCoreURL(mainDocumentURL)) loadMainURL(takeEntryURL());
     }
 }
 
@@ -134,6 +175,7 @@ function resumeAfterFailedUpdate(): void {
     quitting = false;
     quitReady = false;
     core = createCore(showCoreState);
+    trySyncTray();
     if (!mainWindow) createMainWindow();
     void core.start();
 }
@@ -141,15 +183,22 @@ function resumeAfterFailedUpdate(): void {
 async function prepareQuit(): Promise<void> {
     if (quitReady) return;
     if (quitOperation) return quitOperation;
+    // In the background mode the app disappears at once while the core drains;
+    // otherwise the window stays available during cleanup.
+    const background = keepsCoreRunning();
     quitting = true;
+    syncTray();
+    if (background) mainWindow?.hide();
     quitOperation = (async () => {
         await core?.stop();
         if (core?.state === "failed") throw new Error("The local service could not be stopped. Please try closing PixivBiu again.");
         quitReady = true;
     })().catch(error => {
+        // Bring back a way to retry.
         quitting = false;
-        if (tray && !mainWindow) openMainWindow();
-        else if (core?.state === "failed") showCoreState(core.state, core.failure);
+        trySyncTray();
+        if (core?.state === "failed") showCoreState(core.state, core.failure);
+        if (background) openMainWindow();
         throw error;
     }).finally(() => { quitOperation = null; });
     return quitOperation;
@@ -225,12 +274,12 @@ function createMainWindow(): void {
             mainWindow = null;
             readWindowChrome = null;
             mainDocumentURL = null;
-            initialURL = CORE_BASE_URL;
+            pendingURL = null;
         }
     });
 
     if (core?.state === "failed") showCoreState("failed", core.failure);
-    else loadMainURL(core?.port != null ? initialURL : startingPage());
+    else loadMainURL(core?.port != null ? takeEntryURL() : startingPage());
 }
 
 // Spawn the core now instead of after app.whenReady(): it needs only child
@@ -240,23 +289,17 @@ function createMainWindow(): void {
 if (gotInstanceLock) {
     core = createCore(showCoreState);
     void core.start();
+    app.on("second-instance", () => void app.whenReady().then(openMainWindow));
 
     app.whenReady().then(async () => {
         if (quitting) return;
-        installMenu();
+        installMenu({ openSettings });
         installCoreProtocol(mainSession(), () => core?.port ?? null);
-        const preferences = new PreferenceStore(path.join(app.getPath("userData"), "ui-preferences.json"));
-        app.on("second-instance", openMainWindow);
-        const saved = preferences.read();
-        const makeWindowsTray = () => createWindowsTray(APP_ICON, preferences.read().PARAGLIDE_LOCALE ?? "en", openMainWindow, openSettings);
-        createTray = makeWindowsTray;
-        if (process.platform === "win32" && (saved[TRAY_KEY] ?? "true") === "true") {
-            try {
-                tray = makeWindowsTray();
-            } catch {
-                console.warn("[desktop] Could not restore Windows tray");
-            }
-        }
+        const store = new PreferenceStore(path.join(app.getPath("userData"), "ui-preferences.json"));
+        preferences = store;
+        const saved = store.read();
+        keepRunning = supportsTray && saved[TRAY_KEY] !== "false";
+        trySyncTray();
         // Follow the SPA's appearance preference natively (theme.ts), before
         // the first window is created so it opens in the right colors.
         nativeTheme.themeSource = themeSourceFromPreference(saved[THEME_PREFERENCE_KEY]);
@@ -269,29 +312,28 @@ if (gotInstanceLock) {
         });
         ipcMain.handle("pixivbiu:preferences-read", (event) => {
             if (!isTrustedIPCEvent(event, mainWindow)) throw new Error("unauthorized_ipc");
-            return { ...preferences.read(), [TRAY_KEY]: String(tray !== null) };
+            return { ...store.read(), [TRAY_KEY]: String(keepsCoreRunning()) };
         });
         ipcMain.handle("pixivbiu:preferences-write", (event, key: unknown, value: unknown) => {
             if (!isTrustedIPCEvent(event, mainWindow)) throw new Error("unauthorized_ipc");
             if (key === TRAY_KEY) {
                 if (quitting) throw new Error("quit_pending");
-                if (process.platform !== "win32" || (value !== "true" && value !== "false")) throw new Error("invalid_preference");
-                const created = value === "true" && !tray ? makeWindowsTray() : null;
+                if (!supportsTray || (value !== "true" && value !== "false")) throw new Error("invalid_preference");
+                // The lifecycle change commits only once the tray matches it.
+                const previous = keepRunning;
+                keepRunning = value === "true";
                 try {
-                    preferences.write(key, value);
+                    syncTray();
+                    store.write(key, value);
                 } catch (error) {
-                    created?.destroy();
+                    keepRunning = previous;
+                    trySyncTray();
                     throw error;
-                }
-                if (created) tray = created;
-                if (value === "false") {
-                    tray?.destroy();
-                    tray = null;
                 }
                 return;
             }
-            preferences.write(key, value);
-            if (tray && key === "PARAGLIDE_LOCALE" && typeof value === "string") setTrayMenu(tray, value, openMainWindow, openSettings);
+            store.write(key, value);
+            if (tray && key === "PARAGLIDE_LOCALE" && typeof value === "string") setTrayMenu(tray, trayLocale(value), trayActions);
             if (key === THEME_PREFERENCE_KEY) nativeTheme.themeSource = themeSourceFromPreference(value);
         });
 
@@ -337,17 +379,13 @@ if (gotInstanceLock) {
         cancelUpdateQuit = updateLifecycle?.cancelQuit;
         beginUpdateQuit = updateLifecycle?.beginQuit;
 
-        app.on("activate", () => {
-            if (BrowserWindow.getAllWindows().length === 0) {
-                if (quitting) return;
-                createMainWindow();
-                void core?.start();
-            }
+        // macOS focuses visible windows itself; recreate or restore otherwise.
+        app.on("activate", (_event, hasVisibleWindows) => {
+            if (!hasVisibleWindows) openMainWindow();
         });
     });
 }
 
-// A live tray or the macOS Dock provides a way back to the running core.
 app.on("window-all-closed", () => {
     if (!keepsCoreRunning()) app.quit();
 });
@@ -359,20 +397,9 @@ app.on("before-quit", (event) => {
     event.preventDefault();
     if (ordinaryQuitPending) return;
     ordinaryQuitPending = true;
-    const hadTray = tray !== null;
-    if (hadTray) {
-        tray?.destroy();
-        tray = null;
-        mainWindow?.hide();
-    }
     void prepareQuit().then(() => app.quit()).catch(error => {
         ordinaryQuitPending = false;
         cancelUpdateQuit?.();
-        if (hadTray) {
-            try { tray = createTray?.() ?? null; }
-            catch { console.warn("[desktop] Could not restore Windows tray"); }
-            openMainWindow();
-        }
         dialog.showErrorBox("PixivBiu could not close", String(error.message));
     });
 });

@@ -25,7 +25,7 @@ function fixture(t, platform = "linux") {
   for (const locale of ["en-US", "zh-CN", "zh-TW", "ja"]) {
     write(path.join(locales, platform === "darwin" ? `${locale.replaceAll("-", "_")}.lproj/locale.pak` : `${locale}.pak`));
   }
-  for (const name of ["icon.png", "icon.ico", "app-update.yml"]) write(path.join(resources, name));
+  for (const name of ["icon.png", "icon.ico", "trayTemplate.png", "trayTemplate@2x.png", "app-update.yml"]) write(path.join(resources, name));
   for (const name of ["LICENSE.electron.txt", "LICENSES.chromium.html"]) write(path.join(platform === "darwin" ? resources : appRoot, name));
   const core = Buffer.alloc(128);
   core.write("pixivbiu-desktop/1", 96);

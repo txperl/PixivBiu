@@ -102,6 +102,8 @@ test("shipped icons are the packaged Figma exports", () => {
   assert.deepEqual(read("desktop/build/icon.png"), read(`${source}/icon-512.png`));
   assert.deepEqual(read("frontend/public/favicon.png"), read(`${source}/web-favicon-64.png`));
   assert.deepEqual(read("frontend/src/assets/logo.png"), read(`${source}/web-logo-120.png`));
+  assert.deepEqual(read("desktop/build/trayTemplate.png"), read(`${source}/tray-template-18.png`));
+  assert.deepEqual(read("desktop/build/trayTemplate@2x.png"), read(`${source}/tray-template-36.png`));
 
   const ico = read("desktop/build/icon.ico");
   const sizes = Array.from({ length: ico.readUInt16LE(4) }, (_, index) => ico[6 + index * 16] || 256);

@@ -66,6 +66,11 @@ extraResources:
     to: icon.png
   - from: build/icon.ico
     to: icon.ico
+  # macOS menu bar icon (a monochrome template image and its @2x variant).
+  - from: build/trayTemplate.png
+    to: trayTemplate.png
+  - from: build/trayTemplate@2x.png
+    to: trayTemplate@2x.png
 
 # electron-updater's feed and electron-builder's upload target: this repository's
 # releases, which hold the core archives and the desktop files of one version
