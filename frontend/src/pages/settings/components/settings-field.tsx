@@ -7,6 +7,7 @@ import { LockIcon, UndoIcon } from "@/lib/icons";
 import { cn } from "@/lib/utils";
 import { fieldId } from "../field-id";
 import { ControlNote, FieldControl, LABELABLE_CONTROLS } from "./controls";
+import { FieldLabel, SettingsRow } from "./settings-row";
 
 interface SettingsFieldProps {
     field: FieldSpec;
@@ -21,12 +22,8 @@ interface SettingsFieldProps {
     onReset: () => void;
 }
 
-// One settings row: the label (and, where the name alone isn't enough, a
-// one-line description) on the left, the control on the right, so every
-// control in a card shares one trailing edge. Below the card's @lg container
-// width the label stacks above the control (switches stay inline). An
-// override adds a reset button before the control; an error or a control's
-// own note appears under it.
+// A backend setting's row (SettingsRow): an override adds a reset button
+// before the control; an error or a control's own note appears under it.
 export function SettingsField({
     field,
     value,
@@ -64,102 +61,55 @@ export function SettingsField({
     const hintId = `${id}-hint`;
     const errorId = `${id}-error`;
     const describedBy = [hint && hintId, error && errorId].filter(Boolean).join(" ") || undefined;
-    const inline = field.control === "switch";
     const resetLabel = m.settings_reset_field();
 
     return (
-        <div
-            className={cn(
-                "flex gap-x-6 gap-y-2 py-3",
-                inline ? "items-center justify-between" : "@lg:flex-row flex-col @lg:items-start @lg:justify-between",
-            )}
-        >
-            <FieldLabel
-                label={label}
-                labelId={labelId}
-                htmlFor={LABELABLE_CONTROLS.has(field.control) ? id : undefined}
-                hint={hint}
-                hintId={hintId}
-                className={cn(!inline && "@lg:pt-1.5")}
-            />
-            <div
-                className={cn(
-                    "flex min-w-0 flex-col @lg:items-end gap-1.5",
-                    inline ? "shrink-0" : "@lg:w-auto w-full @lg:shrink-0",
-                )}
-            >
-                <div className="flex min-h-8 items-center @lg:justify-end gap-1">
-                    {overridden && (
-                        <Tooltip>
-                            <TooltipTrigger
-                                render={
-                                    <Button
-                                        type="button"
-                                        variant="ghost"
-                                        size="icon-sm"
-                                        disabled={busy}
-                                        aria-label={resetLabel}
-                                        className="shrink-0 text-muted-foreground hover:text-foreground"
-                                        onClick={onReset}
-                                    >
-                                        <HugeiconsIcon icon={UndoIcon} />
-                                    </Button>
-                                }
-                            />
-                            <TooltipContent>{resetLabel}</TooltipContent>
-                        </Tooltip>
-                    )}
-                    <FieldControl
-                        field={field}
-                        id={id}
-                        labelId={labelId}
-                        value={value}
-                        invalid={!!error}
-                        secretSet={field.sensitive && overridden}
-                        describedBy={describedBy}
-                        onChange={onChange}
-                    />
-                </div>
-                {error && (
+        <SettingsRow
+            label={label}
+            labelId={labelId}
+            htmlFor={LABELABLE_CONTROLS.has(field.control) ? id : undefined}
+            hint={hint}
+            hintId={hintId}
+            inline={field.control === "switch"}
+            note={
+                error && (
                     <ControlNote id={errorId} tone="error">
                         {error}
                     </ControlNote>
-                )}
-            </div>
-        </div>
-    );
-}
-
-// The left column: the field's name, and its description when it has one.
-// A <label for> only for controls a label may act on (see LABELABLE_CONTROLS);
-// the rest are named through aria-labelledby={labelId}.
-function FieldLabel({
-    label,
-    labelId,
-    htmlFor,
-    hint,
-    hintId,
-    className,
-}: {
-    label: string;
-    labelId: string;
-    htmlFor?: string;
-    hint?: string;
-    hintId: string;
-    className?: string;
-}) {
-    const Name = htmlFor ? "label" : "span";
-    return (
-        <div className={cn("flex min-w-0 flex-1 flex-col gap-0.5", className)}>
-            <Name id={labelId} htmlFor={htmlFor} className="font-medium text-foreground text-sm">
-                {label}
-            </Name>
-            {hint && (
-                <p id={hintId} className="m-0 text-muted-foreground text-xs leading-relaxed">
-                    {hint}
-                </p>
+                )
+            }
+        >
+            {overridden && (
+                <Tooltip>
+                    <TooltipTrigger
+                        render={
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon-sm"
+                                disabled={busy}
+                                aria-label={resetLabel}
+                                className="shrink-0 text-muted-foreground hover:text-foreground"
+                                onClick={onReset}
+                            >
+                                <HugeiconsIcon icon={UndoIcon} />
+                            </Button>
+                        }
+                    />
+                    <TooltipContent>{resetLabel}</TooltipContent>
+                </Tooltip>
             )}
-        </div>
+            <FieldControl
+                field={field}
+                id={id}
+                labelId={labelId}
+                value={value}
+                invalid={!!error}
+                secretSet={field.sensitive && overridden}
+                describedBy={describedBy}
+                onChange={onChange}
+            />
+        </SettingsRow>
     );
 }
 

@@ -2,6 +2,8 @@ import { useState } from "react";
 import { Switch } from "@/components/ui/switch";
 import { useMessages } from "@/i18n";
 import { KEEP_RUNNING_KEY, setKeepRunning } from "@/lib/preferences";
+import { ControlNote } from "./controls";
+import { SettingsRow } from "./settings-row";
 
 export function KeepRunningSetting() {
     const m = useMessages();
@@ -23,18 +25,20 @@ export function KeepRunningSetting() {
     }
 
     return (
-        <div className="py-3">
-            <div className="flex items-center justify-between gap-6">
-                <label htmlFor="keep-running" className="py-1.5 font-medium text-sm">
-                    {m.settings_keep_running()}
-                </label>
-                <Switch id="keep-running" checked={enabled} disabled={saving} onCheckedChange={change} />
-            </div>
-            {failed && (
-                <p role="alert" className="text-destructive text-xs">
-                    {m.settings_save_error_title()}
-                </p>
-            )}
-        </div>
+        <SettingsRow
+            label={m.settings_keep_running()}
+            labelId="keep-running-label"
+            htmlFor="keep-running"
+            inline
+            note={
+                failed && (
+                    <ControlNote role="alert" tone="error">
+                        {m.settings_save_error_title()}
+                    </ControlNote>
+                )
+            }
+        >
+            <Switch id="keep-running" checked={enabled} disabled={saving} onCheckedChange={change} />
+        </SettingsRow>
     );
 }

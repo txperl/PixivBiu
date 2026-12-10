@@ -31,16 +31,19 @@ export const WIDE_WIDTH = "w-full @lg:w-72";
 // the trailing edge; wrapped lines stay left-aligned inside it.
 export function ControlNote({
     id,
+    role,
     children,
     tone = "muted",
 }: {
     id?: string;
+    role?: "alert";
     children: string;
     tone?: "muted" | "error";
 }) {
     return (
         <p
             id={id}
+            role={role}
             className={cn(
                 "m-0 @lg:max-w-80 text-xs leading-relaxed",
                 tone === "error" ? "text-destructive" : "text-muted-foreground",
