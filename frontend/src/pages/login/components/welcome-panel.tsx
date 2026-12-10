@@ -1,9 +1,12 @@
+import { BrandIcon } from "@/components/brand";
+import Notice from "@/components/notice";
 import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
 import { useReveal } from "./use-reveal";
 
 export function WelcomePanel({ onContinue, sessionExpired }: { onContinue: () => void; sessionExpired?: boolean }) {
     const m = useMessages();
+    const iconRef = useReveal<HTMLImageElement>(150);
     const titleRef = useReveal<HTMLHeadingElement>(300);
     const subtitleRef = useReveal<HTMLParagraphElement>(300);
     const v3BrandRef = useReveal<HTMLSpanElement>(100);
@@ -11,11 +14,8 @@ export function WelcomePanel({ onContinue, sessionExpired }: { onContinue: () =>
 
     return (
         <div className="flex flex-col gap-5">
-            {sessionExpired && (
-                <div className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-amber-700 text-sm dark:text-amber-400">
-                    {m.login_session_expired()}
-                </div>
-            )}
+            <BrandIcon ref={iconRef} size={56} className="self-start" />
+            {sessionExpired && <Notice tone="warning">{m.login_session_expired()}</Notice>}
             <h1 ref={titleRef} className="font-heading font-normal text-3xl text-foreground leading-tight">
                 {m.login_welcome_greeting()}
             </h1>

@@ -293,7 +293,7 @@ export function TemplateEditDialog({ field, value, trigger, onChange }: Template
                         <p
                             key={code}
                             role="status"
-                            className="flex items-start gap-1.5 text-amber-700 text-xs leading-5 dark:text-amber-400"
+                            className="flex items-start gap-1.5 text-tertiary text-xs leading-5"
                         >
                             <HugeiconsIcon icon={AlertIcon} className="mt-0.75 size-3.5 shrink-0" />
                             {warningText(code)}

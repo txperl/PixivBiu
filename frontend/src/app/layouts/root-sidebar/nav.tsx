@@ -43,8 +43,8 @@ type NavGroupDef = {
 function ItemBody({ item }: { item: NavItemDef }) {
     return (
         <>
-            <HugeiconsIcon icon={item.icon} size={18} strokeWidth={1.5} />
-            <span className="flex-1">{item.label}</span>
+            <HugeiconsIcon icon={item.icon} size={18} strokeWidth={1.5} className="shrink-0" />
+            <span className="min-w-0 flex-1 truncate">{item.label}</span>
             {item.badge !== undefined && <Badge variant="destructive">{item.badge}</Badge>}
             {item.badge === undefined && item.dot && (
                 <span aria-hidden className="size-1.5 rounded-full bg-destructive" />
@@ -153,7 +153,7 @@ function Nav() {
         },
         {
             id: "self",
-            label: m.nav_my_works(),
+            label: m.nav_works(),
             icon: ImageIcon,
         },
     ];
@@ -168,7 +168,7 @@ function Nav() {
     const groups: NavGroupDef[] = [
         browseGroup,
         { id: "personal", label: m.nav_group_personal(), items: personalItems },
-        { id: "tools", label: m.nav_group_tools(), items: [downloadsItem, settingsItem] },
+        { id: "app", label: m.nav_group_app(), items: [downloadsItem, settingsItem] },
     ];
 
     return (

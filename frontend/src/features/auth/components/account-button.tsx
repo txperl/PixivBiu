@@ -4,6 +4,7 @@ import {
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/features/auth/use-auth";
 import { useMessages } from "@/i18n";
 
@@ -18,11 +19,12 @@ function AccountButton() {
     // signed-in view here.
     if (status === null || !status.authenticated) {
         return (
-            <div className="flex items-center gap-3" aria-busy="true">
-                <div className="size-8 shrink-0 animate-pulse rounded-full bg-muted" />
+            // Same box as the button below, so nothing moves when it loads.
+            <div className="flex items-center gap-3 px-2 py-1.5" aria-busy="true">
+                <Skeleton className="size-8 shrink-0 rounded-full" />
                 <div className="min-w-0 flex-1 space-y-1">
-                    <div className="h-3.5 w-20 animate-pulse rounded bg-muted" />
-                    <div className="h-2.5 w-12 animate-pulse rounded bg-muted" />
+                    <Skeleton className="h-3.5 w-20 rounded" />
+                    <Skeleton className="h-2.5 w-12 rounded" />
                 </div>
             </div>
         );
@@ -49,7 +51,7 @@ function AccountButton() {
                 </div>
                 <div className="min-w-0 flex-1">
                     <div className="truncate text-foreground text-sm">{status.user_name ?? "—"}</div>
-                    <div className="font-mono text-[11px] text-muted-foreground">
+                    <div className="truncate font-mono text-[11px] text-muted-foreground">
                         {status.user_id != null ? `#${status.user_id}` : "—"}
                     </div>
                 </div>

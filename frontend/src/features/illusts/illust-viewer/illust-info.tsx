@@ -44,7 +44,7 @@ function Badges({ illust }: { illust: Illust }) {
                 <Tooltip>
                     <TooltipTrigger
                         render={
-                            <Badge className="cursor-default bg-amber-500/15 text-amber-600 dark:text-amber-400">
+                            <Badge className="cursor-default bg-tertiary/10 text-tertiary">
                                 {m.illust_type_ugoira()}
                             </Badge>
                         }

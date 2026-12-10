@@ -1,3 +1,4 @@
+import type { Ref } from "react";
 import logo from "@/assets/logo.png";
 import { cn } from "@/lib/utils";
 
@@ -16,17 +17,32 @@ function Wordmark({ className }: { className?: string }) {
     );
 }
 
+// The app icon alone, the full artwork (the brand keeps it at 48px and up).
+// Decorative: the wordmark or the page names the app.
+function BrandIcon({ size, className, ref }: { size: number; className?: string; ref?: Ref<HTMLImageElement> }) {
+    return (
+        <img
+            ref={ref}
+            src={logo}
+            alt=""
+            width={size}
+            height={size}
+            draggable={false}
+            className={cn("shrink-0 select-none", className)}
+        />
+    );
+}
+
 function BrandLockup({ size, className }: { size: number; className?: string }) {
     return (
         <div
             className={cn("flex items-center", className)}
             style={{ gap: size * GAP_RATIO, fontSize: size * WORDMARK_RATIO }}
         >
-            {/* The full artwork; the brand keeps it at 48px and up. */}
-            <img src={logo} alt="" width={size} height={size} draggable={false} className="shrink-0 select-none" />
+            <BrandIcon size={size} />
             <Wordmark />
         </div>
     );
 }
 
-export { BrandLockup, Wordmark };
+export { BrandIcon, BrandLockup, Wordmark };

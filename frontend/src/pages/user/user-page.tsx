@@ -93,7 +93,7 @@ function ProfileHeader({
                         <div className="flex items-center gap-2">
                             <h1 className="truncate font-semibold text-2xl text-foreground">{user.name}</h1>
                             {profile.is_premium && (
-                                <span className="rounded-full bg-amber-500/15 px-2 py-0.5 font-medium text-[10px] text-amber-600">
+                                <span className="rounded-full bg-tertiary/10 px-2 py-0.5 font-medium text-[10px] text-tertiary">
                                     Premium
                                 </span>
                             )}
@@ -164,7 +164,7 @@ function Stat({ label, value, onClick }: { label: string; value?: number; onClic
 
 function ProfileHeaderSkeleton() {
     return (
-        <header className="flex flex-col gap-4 rounded-2xl bg-card p-6">
+        <header className="flex flex-col gap-4 rounded-2xl bg-card p-5 px-6">
             <div className="flex items-start gap-5">
                 <Skeleton className="size-20 shrink-0 rounded-full" />
                 <div className="flex min-w-0 flex-1 flex-col gap-2">

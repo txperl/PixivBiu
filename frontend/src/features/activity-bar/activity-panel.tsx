@@ -15,9 +15,7 @@ function ActivityPanel() {
     return (
         <aside className="flex h-full flex-col bg-sidebar">
             <header className="flex h-10 shrink-0 items-center justify-between border-border border-b px-3">
-                <span className="font-medium text-[11px] text-muted-foreground uppercase tracking-wider">
-                    {def.label}
-                </span>
+                <span className="font-medium text-[11px] text-muted-foreground tracking-wider">{def.label}</span>
                 <Button variant="ghost" size="icon-xs" onClick={close} aria-label={m.common_collapse()}>
                     <HugeiconsIcon icon={CloseIcon} strokeWidth={2} />
                 </Button>
