@@ -118,12 +118,13 @@ export function SettingsAbout() {
     return (
         <>
             <Sheet>
-                {/* The brand sits on its own white tile; beside it, what you
-                    run, where it stands, and what to do about it. An offered
-                    update extends the version itself: 1.0.0 → 1.1.0. */}
+                {/* The brand sits on its own tile (white, or near-black in
+                    dark mode); beside it, what you run, where it stands, and
+                    what to do about it. An offered update extends the version
+                    itself: 1.0.0 → 1.1.0. */}
                 <div className="p-sheet">
                     <div className="flex flex-wrap items-stretch gap-x-5 gap-y-4">
-                        <div className="flex items-center rounded-xl bg-white px-6 py-5 text-brand-ink">
+                        <div className="flex items-center rounded-xl bg-brand-tile px-6 py-5 text-brand-tile-foreground dark:ring-1 dark:ring-white/10">
                             <BrandLockup size={48} />
                         </div>
                         <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-4 gap-y-3">

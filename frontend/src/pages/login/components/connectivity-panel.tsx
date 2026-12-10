@@ -1,5 +1,6 @@
 import { animate } from "animejs";
 import { type SyntheticEvent, useCallback, useEffect, useState } from "react";
+import Notice from "@/components/notice";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { type AuthApiError, checkConnectivity, detectProxies } from "@/features/auth/api";
@@ -198,7 +199,7 @@ function CheckingView() {
         <div ref={ref} className="flex items-center gap-2.5 text-muted-foreground text-xl">
             <span
                 ref={dotRef}
-                className="inline-block size-2 shrink-0 rounded-full bg-emerald-500 shadow-[0_0_8px_#10b981]"
+                className="inline-block size-2 shrink-0 rounded-full bg-emerald-500 shadow-[0_0_8px_var(--color-emerald-500)]"
             />
             <span>{m.login_connectivity_checking()}</span>
         </div>
@@ -294,11 +295,7 @@ function FailedView({
                     />
                 </div>
 
-                {proxyMiss && (
-                    <p className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-amber-700 text-xs dark:text-amber-300">
-                        {m.login_connectivity_proxy_failed()}
-                    </p>
-                )}
+                {proxyMiss && <Notice tone="warning">{m.login_connectivity_proxy_failed()}</Notice>}
                 {probeError && <ErrorBlock error={probeError} />}
 
                 <div className="flex">

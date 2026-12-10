@@ -8,8 +8,10 @@ import type { BrowserWindow, BrowserWindowConstructorOptions } from "electron";
 
 // Fallbacks matching the SPA's pre-JS surface tokens for each scheme
 // (frontend/src/styles/material-you.css --md-sys-color-surface / on-surface).
-const SOLID_BG = { light: "#fdf7ff", dark: "#1a110f" } as const;
-const WCO_SYMBOL = { light: "#1c1b20", dark: "#f1dfdb" } as const;
+// The shell pages below take the rest of their colours from the same scheme
+// (seed #C8553D): on-surface-variant, outline-variant and primary.
+const SOLID_BG = { light: "#fff8f6", dark: "#1a110f" } as const;
+const WCO_SYMBOL = { light: "#231917", dark: "#f1dfdb" } as const;
 const TRANSPARENT = "#00000000";
 
 type Scheme = keyof typeof SOLID_BG;
@@ -131,9 +133,9 @@ export function shellPageChrome({ nativeBackdrop = false }: { nativeBackdrop?: b
             --chrome-height: ${height}px;
             --shell-page-background: ${frost ? "transparent" : SOLID_BG.light};
             --shell-page-foreground: ${WCO_SYMBOL.light};
-            --shell-page-muted: #625d68;
-            --shell-page-matrix-base: #c4becf;
-            --shell-page-accent: #65558f;
+            --shell-page-muted: #534340;
+            --shell-page-matrix-base: #d8c2bd;
+            --shell-page-accent: #904b3c;
             color-scheme: light dark;
             background: transparent;
         }
@@ -143,9 +145,9 @@ export function shellPageChrome({ nativeBackdrop = false }: { nativeBackdrop?: b
             :root {
                 ${frost ? "" : `--shell-page-background: ${SOLID_BG.dark};`}
                 --shell-page-foreground: ${WCO_SYMBOL.dark};
-                --shell-page-muted: #e6e1e9;
-                --shell-page-matrix-base: #696270;
-                --shell-page-accent: #d0bcff;
+                --shell-page-muted: #d8c2bd;
+                --shell-page-matrix-base: #534340;
+                --shell-page-accent: #ffb4a4;
             }
         }
         @media (forced-colors: active) {

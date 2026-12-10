@@ -271,8 +271,8 @@ test('window chrome preserves native Linux frames and Windows caption controls a
         const options = chromeOptions();
         assert.equal(chromeArgs().includes('--pixivbiu-frost'), frost);
         assert.equal(chromeArgs().includes('--pixivbiu-frameless'), platform !== 'linux');
-        assert.ok(shellPageChrome({ nativeBackdrop: true }).includes(`--shell-page-background: ${frost ? 'transparent' : '#fdf7ff'}`));
-        assert.match(shellPageChrome(), /--shell-page-background: #fdf7ff/);
+        assert.ok(shellPageChrome({ nativeBackdrop: true }).includes(`--shell-page-background: ${frost ? 'transparent' : '#fff8f6'}`));
+        assert.match(shellPageChrome(), /--shell-page-background: #fff8f6/);
         if (platform === 'linux') {
             assert.equal(options.titleBarStyle, undefined);
             assert.equal(options.titleBarOverlay, undefined);

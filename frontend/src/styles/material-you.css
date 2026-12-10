@@ -1,19 +1,3 @@
-@import "@fontsource-variable/google-sans";
-/* Brand wordmark only: Outfit SemiBold, Latin subset (the Figma brand typeface). */
-@import "@fontsource/outfit/latin-600.css";
-
-@theme inline {
-    --font-heading: var(--font-sans);
-    --font-sans: "Google Sans Variable", sans-serif;
-    --radius-sm: calc(var(--radius) * 0.6);
-    --radius-md: calc(var(--radius) * 0.8);
-    --radius-lg: var(--radius);
-    --radius-xl: calc(var(--radius) * 1.4);
-    --radius-2xl: calc(var(--radius) * 1.8);
-    --radius-3xl: calc(var(--radius) * 2.2);
-    --radius-4xl: calc(var(--radius) * 2.6);
-}
-
 /*
  * Colors are driven by Material You (M3). At runtime,
  * setColorScheme(hex) in src/lib/theme/dynamic-color.ts injects a
@@ -27,8 +11,9 @@
  * root <div> is still empty at that point.
  */
 :root {
-    --md-sys-color-surface: #fdf7ff;
-    --md-sys-color-on-surface: #1c1b20;
+    --md-sys-color-surface: #fff8f6;
+    --md-sys-color-on-surface: #231917;
+    --radius: 0.625rem;
 
     --background: var(--md-sys-color-surface);
     --foreground: var(--md-sys-color-on-surface);
@@ -44,6 +29,10 @@
     --muted-foreground: var(--md-sys-color-on-surface-variant);
     --accent: var(--md-sys-color-tertiary-container);
     --accent-foreground: var(--md-sys-color-on-tertiary-container);
+    /* The scheme's gold: notices and highlights, akin to the brand's star. */
+    --tertiary: var(--md-sys-color-tertiary);
+    --brand-tile: #ffffff;
+    --brand-tile-foreground: #14161c;
     --destructive: var(--md-sys-color-error);
     --border: var(--md-sys-color-outline-variant);
     --input: var(--md-sys-color-outline-variant);
@@ -63,16 +52,12 @@
     --sidebar-ring: var(--md-sys-color-primary);
 }
 
-/* Dark pre-JS fallback: the default seed's dark surface/on-surface, so the
- * swap to the generated scheme is seamless (desktop/src/window-chrome.ts
+/* Pre-JS fallbacks are the default seed's surface/on-surface in each scheme,
+ * so the swap to the generated scheme is seamless (desktop/src/window-chrome.ts
  * uses the same surface for the native window background). */
 .dark {
     --md-sys-color-surface: #1a110f;
     --md-sys-color-on-surface: #f1dfdb;
-}
-
-@layer base {
-    html {
-        @apply font-sans;
-    }
+    --brand-tile: var(--md-sys-color-surface-container-lowest);
+    --brand-tile-foreground: #ffffff;
 }

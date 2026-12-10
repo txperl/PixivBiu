@@ -1,5 +1,6 @@
 import { HugeiconsIcon } from "@hugeicons/react";
 import { type ReactNode, type SyntheticEvent, useState } from "react";
+import Notice from "@/components/notice";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -53,7 +54,7 @@ export function LoginPanel({
     // subtitle copy differs), so build the header once and reuse it in both.
     const header = (
         <div className="space-y-1">
-            <h1 ref={titleRef} className="font-heading font-normal text-2xl text-foreground leading-tight">
+            <h1 ref={titleRef} className="font-heading font-normal text-3xl text-foreground leading-tight">
                 {m.login_title()}
             </h1>
             <p ref={subtitleRef} className="max-w-lg text-muted-foreground">
@@ -139,9 +140,9 @@ export function LoginPanel({
                         </Tooltip>
                     </div>
                     {pasteHint && (
-                        <p className="mt-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-1.5 text-amber-700 text-xs dark:text-amber-300">
+                        <Notice tone="warning" className="mt-2">
                             {pasteHint}
-                        </p>
+                        </Notice>
                     )}
                 </div>
 
@@ -221,9 +222,7 @@ function PopupSteps() {
                         <Kbd>{m.login_step5_copy()}</Kbd> → <Kbd>{m.login_step5_copy_url()}</Kbd>
                     </div>
                     <div className="flex items-center gap-2.5 rounded-md bg-background px-2.5 py-2 font-mono text-xs ring-1 ring-border">
-                        <span className="rounded bg-amber-500/15 px-1.5 py-0.5 font-semibold text-amber-700 dark:text-amber-400">
-                            302
-                        </span>
+                        <span className="rounded bg-tertiary/10 px-1.5 py-0.5 font-semibold text-tertiary">302</span>
                         <span className="min-w-0 truncate">
                             <span className="text-muted-foreground">callback?state=xxx&amp;code=xxx</span>
                         </span>
