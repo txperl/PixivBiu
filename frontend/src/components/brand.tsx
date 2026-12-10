@@ -6,11 +6,13 @@ import { cn } from "@/lib/utils";
 const WORDMARK_RATIO = 0.625;
 const GAP_RATIO = 0.25;
 
-// The product name is brand copy, so it is never translated. It takes its
-// colour from where it sits.
+// The product name is brand copy, so it is never translated or selected. It
+// takes its colour from where it sits.
 function Wordmark({ className }: { className?: string }) {
     return (
-        <span className={cn("font-brand font-semibold leading-none tracking-[-0.0125em]", className)}>PixivBiu</span>
+        <span className={cn("select-none font-brand font-semibold leading-none tracking-[-0.0125em]", className)}>
+            PixivBiu
+        </span>
     );
 }
 
@@ -21,7 +23,7 @@ function BrandLockup({ size, className }: { size: number; className?: string }) 
             style={{ gap: size * GAP_RATIO, fontSize: size * WORDMARK_RATIO }}
         >
             {/* The full artwork; the brand keeps it at 48px and up. */}
-            <img src={logo} alt="" width={size} height={size} className="shrink-0" />
+            <img src={logo} alt="" width={size} height={size} draggable={false} className="shrink-0 select-none" />
             <Wordmark />
         </div>
     );
