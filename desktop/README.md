@@ -275,12 +275,12 @@ Windows uses the configured **Azure Trusted Signing** integration for cloud code
 
 ### Icons
 
-The icon is designed in Figma, which is the source of truth: a pale serif "P" on a light pink diagonal gradient (`#FFC3D7` → `#FF9CC0` → `#FF7BAB`), with a yellow star shooting out of the bowl on a short trail, in a glass style. The Figma file holds six components and one export frame per shipped file:
+The icon is designed in Figma, which is the source of truth; the current design is on the file's `Icon` page. One mark is used everywhere: a bold serif "P" with a yellow star, separated from the bowl by a knockout gap. The app icon sets it in white on a diagonal gradient of the brand's Pink 500 → 600 → 700 (`#FF7BAB` → `#F2558F` → `#D63A78`); the menu bar sets it in black. Colors are bound to the file's `Brand` variables. Each part is defined once and placed by instance:
 
-- `PixivBiu Icon` is the full artwork on a rounded square, and `PixivBiu Icon / Small` is the small-size variant, which drops the trail, thickens the letter, and enlarges the star.
+- `PixivBiu Icon / Glyph` is the mark's shape. `PixivBiu Icon / Mark` gives it the app icon's colors and shading, and `PixivBiu Icon / Tile` is the gradient rounded square behind it.
+- `PixivBiu Icon` places the Mark on the Tile at 73% of its width, centered. `PixivBiu Icon / Small`, for small sizes, enlarges the Mark to 84%; scaling the instance scales its shading with it.
 - `PixivBiu Icon / macOS` and `PixivBiu Icon / macOS Small` place those on the macOS app icon grid: an 824×824 continuous-corner squircle inset 100 px on a 1024×1024 canvas, with the standard drop shadow and a rim light. The system does not add a backing plate, so the artwork must keep that shape and inset.
-- `PixivBiu Icon / Background` is the gradient and lighting shared by the full and small artwork, so the tile is edited in one place.
-- `PixivBiu Icon / Menu Bar` is the macOS menu bar glyph: the small variant's letter and star in solid black on a transparent canvas, slightly emboldened, with a knockout gap where the star meets the bowl.
+- `PixivBiu Icon / Menu Bar` is the macOS menu bar glyph: the Glyph in solid black on a transparent canvas.
 - The `Icon exports` frame contains one frame per file in `build/icon-src/`, named after it (`icns-512`, `ico-32`, `icon-512`, `web-logo-120`), each set to export as PNG at 1x.
 
 `build/icon-src/` holds those exports unmodified. To change the icon, edit the components in Figma, export the frames in `Icon exports` over the files in `build/icon-src/`, and run `node scripts/build-icons.mjs` from the repository root. The script only packages the exports; it does not redraw or resize them, and `scripts/release.test.mjs` fails when its outputs are stale:
