@@ -153,7 +153,7 @@ function Nav() {
         },
         {
             id: "self",
-            label: m.nav_my_works(),
+            label: m.nav_works(),
             icon: ImageIcon,
         },
     ];
@@ -168,7 +168,7 @@ function Nav() {
     const groups: NavGroupDef[] = [
         browseGroup,
         { id: "personal", label: m.nav_group_personal(), items: personalItems },
-        { id: "tools", label: m.nav_group_tools(), items: [downloadsItem, settingsItem] },
+        { id: "app", label: m.nav_group_app(), items: [downloadsItem, settingsItem] },
     ];
 
     return (
