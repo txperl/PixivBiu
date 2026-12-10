@@ -160,6 +160,37 @@
 }
 
 /*
+ * Theme crossfade (lib/theme/theme-transition.ts): light/dark or the seed
+ * colour picked in Settings. The browser's root crossfade, short and easing in
+ * and out, so the page's brightness never jumps.
+ */
+:root[data-theme-crossfade]::view-transition-old(root),
+:root[data-theme-crossfade]::view-transition-new(root) {
+    animation-duration: 280ms;
+    animation-timing-function: --theme(--ease-in-out);
+}
+/* The theme controls stay live, drawn over the crossfading page with no
+   snapshot of their own, so their motion (the segmented pill, the swatch
+   ring) plays as it does anywhere else and their colours fade by their own
+   transitions. */
+:root[data-theme-crossfade] [data-theme-control="mode"] {
+    view-transition-name: theme-control-mode;
+}
+:root[data-theme-crossfade] [data-theme-control="seed"] {
+    view-transition-name: theme-control-seed;
+}
+:root[data-theme-crossfade]::view-transition-group(theme-control-mode),
+:root[data-theme-crossfade]::view-transition-group(theme-control-seed),
+:root[data-theme-crossfade]::view-transition-new(theme-control-mode),
+:root[data-theme-crossfade]::view-transition-new(theme-control-seed) {
+    animation: none;
+}
+:root[data-theme-crossfade]::view-transition-old(theme-control-mode),
+:root[data-theme-crossfade]::view-transition-old(theme-control-seed) {
+    display: none;
+}
+
+/*
  * For the one style pass in which the theme flips, colors change at once
  * instead of each element fading at its own pace (and the reveal shows the
  * final palette). [data-theme-motion] opts a subtree out, e.g. the toggle's

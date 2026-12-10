@@ -23,6 +23,7 @@ import { useApiErrorMessage } from "@/lib/api";
 import { AlertIcon } from "@/lib/icons";
 import { APP_SCROLLER_SELECTOR } from "@/lib/scroll";
 import { useDelayedFlag } from "@/lib/use-delayed-flag";
+import { AppearanceSettings } from "./components/appearance-settings";
 import { KeepRunningSetting } from "./components/keep-running-setting";
 import { SettingsSaveBar } from "./components/save-bar";
 import { SettingsAbout } from "./components/settings-about";
@@ -136,6 +137,7 @@ function SettingsPage() {
                                         title={sectionTitle(section.category)}
                                     >
                                         <SettingsFieldList fields={section.fields} {...rowProps}>
+                                            {section.category === "app" && <AppearanceSettings />}
                                             {section.category === "app" && window.pixivbiu?.platform.supportsTray && (
                                                 <KeepRunningSetting />
                                             )}

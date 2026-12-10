@@ -11,6 +11,7 @@ const KEYS = [
     "pixivbiu.search.history.v1",
     "pixivbiu.activity-bar",
     "pixivbiu.theme",
+    "pixivbiu.seed-color",
     KEEP_RUNNING_KEY,
 ] as const;
 

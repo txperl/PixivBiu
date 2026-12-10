@@ -3,6 +3,7 @@ import { flushSync } from "react-dom";
 import {
     applyColorModePreference,
     type ColorMode,
+    type ColorModePreference,
     type ColorModeState,
     getColorMode,
     persistColorModePreference,
@@ -150,6 +151,144 @@ function switchTheme(update: () => void): void {
 
 const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
 
+// While a view transition runs, the document element takes every pointer
+// event (pointer-events on the pseudo-elements doesn't change that), so the
+// controls under the pointer never see one; a press that starts during the
+// transition and ends after it gets no click at all, the click going to the
+// element both share. The page doesn't move meanwhile, so a press inside one
+// of `targets` belongs to it: claimPresses runs its action at the press, at
+// once, and drops the click that ends it. Keyboard activation reaches the
+// focused control directly.
+interface PressTarget {
+    box: DOMRect;
+    press: () => void;
+}
+
+function claimPresses(targets: PressTarget[], signal: AbortSignal): void {
+    const root = document.documentElement;
+    document.addEventListener(
+        "pointerdown",
+        (event) => {
+            if (event.target !== root || event.button !== 0) return;
+            const hit = targets.find(
+                ({ box }) =>
+                    event.clientX >= box.left &&
+                    event.clientX <= box.right &&
+                    event.clientY >= box.top &&
+                    event.clientY <= box.bottom,
+            );
+            if (!hit) return;
+            event.stopPropagation();
+            dropClick(event.pointerId);
+            hit.press();
+        },
+        { capture: true, signal },
+    );
+}
+
+// dropClick swallows the click that ends a claimed press, whether that comes
+// during the transition or after it (it targets the document element either
+// way). The click follows the release in the same task.
+function dropClick(pointerId: number): void {
+    const root = document.documentElement;
+    const listening = new AbortController();
+    const options = { capture: true, signal: listening.signal };
+    document.addEventListener(
+        "click",
+        (event) => {
+            if (event.target === root) event.stopPropagation();
+            listening.abort();
+        },
+        options,
+    );
+    const released = (event: PointerEvent) => {
+        if (event.pointerId === pointerId) window.setTimeout(() => listening.abort());
+    };
+    document.addEventListener("pointerup", released, options);
+    document.addEventListener("pointercancel", released, options);
+}
+
+// Marks <html> while a crossfade runs: globals.css times it and keeps the
+// theme controls ([data-theme-control]) out of it.
+const CROSSFADE_ATTR = "data-theme-crossfade";
+
+// The running crossfade, and what to run once it has played.
+let crossfading: { done: (() => void)[] } | null = null;
+
+// The Settings controls that change the theme; presses on them mid-crossfade
+// are theirs.
+function themeControls(): PressTarget[] {
+    return Array.from(
+        document.querySelectorAll<HTMLElement>("[data-theme-control] :is(button, [role='radio'])"),
+        (element) => ({ box: element.getBoundingClientRect(), press: () => element.click() }),
+    );
+}
+
+// crossfade runs `update` behind a short crossfade of the whole page. The
+// browser blends a snapshot of the page before and after on the compositor,
+// so the motion costs the main thread nothing and keeps its frame rate; the
+// colours flip once underneath (switchTheme). The incoming page is live, so a
+// change made while it plays goes straight into it, without restarting the
+// crossfade (which would first snap to the change before). `done` runs once
+// the crossfade has played. Instant with reduced motion, without the API, or
+// while a reveal plays (one view transition at a time).
+function crossfade(update: () => void, done?: () => void): void {
+    if (crossfading) {
+        switchTheme(update);
+        if (done) crossfading.done.push(done);
+        return;
+    }
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (!document.startViewTransition || reduced || active) {
+        switchTheme(update);
+        done?.();
+        return;
+    }
+    const root = document.documentElement;
+    const running = { done: done ? [done] : [] };
+    crossfading = running;
+    const presses = new AbortController();
+    claimPresses(themeControls(), presses.signal);
+    root.setAttribute(CROSSFADE_ATTR, "");
+    const transition = document.startViewTransition(() => switchTheme(update));
+    const settle = () => {
+        presses.abort();
+        root.removeAttribute(CROSSFADE_ATTR);
+        crossfading = null;
+        for (const callback of running.done) callback();
+    };
+    transition.finished.then(settle, settle);
+}
+
+// crossfadeTheme crossfades to a colour change other than light/dark, such as
+// the seed colour.
+export function crossfadeTheme(update: () => void): void {
+    crossfade(update);
+}
+
+// crossfadeColorMode crossfades between light and dark (Settings; the home
+// toggle has its reveal). As in the reveal, the frost sidebars are painted
+// opaque in the new snapshot and the preference, which is what switches
+// their native material (desktop/src/theme.ts), is stored only once the
+// crossfade has played; then the cover lifts onto the new material.
+export function crossfadeColorMode(preference: ColorModePreference): void {
+    const root = document.documentElement;
+    const from = getColorMode().mode;
+    crossfade(
+        () => {
+            applyColorModePreference(preference);
+            if (root.hasAttribute("data-frost") && getColorMode().mode !== from) {
+                root.style.setProperty(COVER_PROPERTY, "1");
+            }
+        },
+        () => {
+            // A later choice has replaced this one; it stores itself.
+            if (getColorMode().preference !== preference) return;
+            void persistColorModePreference(preference).then(() => liftFrostCover(getColorMode().mode));
+        },
+    );
+}
+
 // liftFrostCover fades the cover onto the frost once the native material
 // shows `mode`, the page's settled mode.
 async function liftFrostCover(mode: ColorMode): Promise<void> {
@@ -291,26 +430,8 @@ export function toggleColorMode(trigger: Element): void {
     active = reveal;
     notify();
 
-    // While a view transition runs, the document element takes every pointer
-    // event (pointer-events on the pseudo-elements doesn't change that), so
-    // the toggle itself never sees a click. The page doesn't move during a
-    // reveal: a click inside the toggle's box is the toggle's. Keyboard
-    // activation still reaches the focused button directly.
-    document.addEventListener(
-        "click",
-        (event) => {
-            if (event.target !== root) return;
-            const inside =
-                event.clientX >= box.left &&
-                event.clientX <= box.right &&
-                event.clientY >= box.top &&
-                event.clientY <= box.bottom;
-            if (!inside) return;
-            event.stopPropagation();
-            turnAround(reveal);
-        },
-        { capture: true, signal: reveal.listening.signal },
-    );
+    // A press on the toggle while the reveal plays turns it around.
+    claimPresses([{ box, press: () => turnAround(reveal) }], reveal.listening.signal);
 
     root.style.setProperty("--theme-reveal-x", `${x}px`);
     root.style.setProperty("--theme-reveal-y", `${y}px`);

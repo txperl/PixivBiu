@@ -10,6 +10,7 @@ export const PREFERENCE_KEYS = [
     "pixivbiu.search.history.v1",
     "pixivbiu.activity-bar",
     "pixivbiu.theme",
+    "pixivbiu.seed-color",
     TRAY_KEY,
 ] as const;
 const MAX_VALUE_BYTES = 64 * 1024;

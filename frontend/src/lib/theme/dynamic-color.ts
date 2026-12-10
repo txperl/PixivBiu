@@ -57,18 +57,26 @@ type TokenKey = (typeof TOKENS)[number];
 
 const camelToKebab = (s: string) => s.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
 
+const colors = new MaterialDynamicColors();
+
+function tokenHex(scheme: SchemeTonalSpot, key: TokenKey): string {
+    const color = (colors[key] as () => { getArgb(s: SchemeTonalSpot): number }).call(colors);
+    return hexFromArgb(color.getArgb(scheme));
+}
+
+function schemeFor(sourceHex: string, isDark: boolean): SchemeTonalSpot {
+    return new SchemeTonalSpot(Hct.fromInt(argbFromHex(sourceHex)), isDark, 0);
+}
+
 function buildScheme(sourceHex: string, isDark: boolean): string {
-    const hct = Hct.fromInt(argbFromHex(sourceHex));
-    const scheme = new SchemeTonalSpot(hct, isDark, 0);
-    const colors = new MaterialDynamicColors();
-    const lines: string[] = [];
-    for (const key of TOKENS) {
-        const argb = (colors[key as TokenKey] as () => { getArgb(s: SchemeTonalSpot): number })
-            .call(colors)
-            .getArgb(scheme);
-        lines.push(`    --md-sys-color-${camelToKebab(key)}: ${hexFromArgb(argb)};`);
-    }
-    return lines.join("\n");
+    const scheme = schemeFor(sourceHex, isDark);
+    return TOKENS.map((key) => `    --md-sys-color-${camelToKebab(key)}: ${tokenHex(scheme, key)};`).join("\n");
+}
+
+// The primary colour a seed produces: what a seed swatch shows, so it matches
+// the scheme it would apply rather than the raw seed.
+export function schemePrimary(sourceHex: string, isDark: boolean): string {
+    return tokenHex(schemeFor(sourceHex, isDark), "primary");
 }
 
 export function setColorScheme(sourceHex: string): void {

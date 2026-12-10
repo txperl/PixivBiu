@@ -73,7 +73,7 @@ export function Segmented({ items, value, labelId, describedBy, onChange }: Segm
             value={[value]}
             aria-labelledby={labelId}
             aria-describedby={describedBy}
-            className="relative grid @lg:inline-grid @lg:w-auto w-full auto-cols-fr grid-flow-col rounded-full bg-muted p-0.5"
+            className="relative grid @lg:inline-grid @lg:w-auto w-full auto-cols-fr grid-flow-col rounded-full bg-muted p-0.5 transition-colors duration-200 ease-emphasized motion-reduce:transition-none"
             onValueChange={(next, details) => {
                 if (!next[0]) {
                     details.cancel();
@@ -85,7 +85,7 @@ export function Segmented({ items, value, labelId, describedBy, onChange }: Segm
             <span
                 ref={pillRef}
                 aria-hidden
-                className="pointer-events-none absolute top-0.5 left-0 h-7 w-0 rounded-full bg-background opacity-0 shadow-sm ring-1 ring-foreground/5 transition-[transform,width] duration-200 ease-emphasized will-change-[transform,width] motion-reduce:transition-none"
+                className="pointer-events-none absolute top-0.5 left-0 h-7 w-0 rounded-full bg-background opacity-0 shadow-sm ring-1 ring-foreground/5 transition-[transform,width,background-color] duration-200 ease-emphasized will-change-[transform,width] motion-reduce:transition-none"
             />
             {items.map((item) => (
                 <Toggle
