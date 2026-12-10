@@ -51,7 +51,7 @@ function AccountButton() {
                 </div>
                 <div className="min-w-0 flex-1">
                     <div className="truncate text-foreground text-sm">{status.user_name ?? "—"}</div>
-                    <div className="font-mono text-[11px] text-muted-foreground">
+                    <div className="truncate font-mono text-[11px] text-muted-foreground">
                         {status.user_id != null ? `#${status.user_id}` : "—"}
                     </div>
                 </div>
