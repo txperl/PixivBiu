@@ -1,4 +1,4 @@
-import { queryOptions } from "@tanstack/react-query";
+import { type Query, queryOptions } from "@tanstack/react-query";
 import { api, type components, unwrap } from "@/lib/api";
 import { keepPreviousPage } from "@/lib/query/keep-previous-page";
 
@@ -121,11 +121,15 @@ export async function searchUsers(
 // Query factories (see AGENTS.md "Data fetching"). Both are offset-paged. keepPreviousPage is
 // baked in here (the factory owns the key shape): a page jump keeps the prior page on screen,
 // but a new keyword/filter shows a skeleton instead of the old results lingering as "success".
-export function searchIllustsQueryOptions(params: SearchIllustsParams) {
+//
+// The backend sizes illust windows from search.sample.pages, so `windowSize` is not sent; it
+// keys the cache so that changing the setting never serves windows cut at the old size.
+export function searchIllustsQueryOptions(params: SearchIllustsParams, windowSize: number) {
+    const key = { ...params, windowSize };
     return queryOptions<IllustPage, SearchApiError>({
-        queryKey: ["search-illusts", params],
+        queryKey: ["search-illusts", key],
         queryFn: () => searchIllusts(params).then(unwrap),
-        placeholderData: keepPreviousPage(params, ["offset"]),
+        placeholderData: keepPreviousPage(key, ["offset"]),
     });
 }
 
@@ -135,4 +139,13 @@ export function searchUsersQueryOptions(params: SearchUsersParams) {
         queryFn: () => searchUsers(params).then(unwrap),
         placeholderData: keepPreviousPage(params, ["offset"]),
     });
+}
+
+// Every cached result for one keyword: both modes, all filters and pages.
+export function searchQueriesOf(word: string) {
+    return {
+        predicate: (q: Query) =>
+            (q.queryKey[0] === "search-illusts" || q.queryKey[0] === "search-users") &&
+            (q.queryKey[1] as { word?: string } | undefined)?.word === word,
+    };
 }

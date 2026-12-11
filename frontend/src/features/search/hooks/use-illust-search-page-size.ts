@@ -3,7 +3,7 @@ import { SEARCH_PAGE_SIZE } from "@/features/search/api";
 import { configQueryOptions } from "@/features/settings/api";
 
 // Mirrors the backend default for search.sample.pages (internal/config/config.go).
-// Used while config loads and when the value is missing/invalid.
+// Used when the config can't be read or the value is missing/invalid.
 export const DEFAULT_SEARCH_SAMPLE_PAGES = 5;
 
 function readSamplePages(effective: unknown): number {
@@ -15,10 +15,14 @@ function readSamplePages(effective: unknown): number {
 // Every illust search sort pages in windows of SEARCH_PAGE_SIZE * sample.pages,
 // matching how many upstream pages the backend fetches per response, so the
 // frontend's offset stepping lines up with the server's windows. Reads the live
-// config so a settings change re-sizes the window; the default matches the backend
-// default, so page 1 (offset 0) is always correct even before config resolves.
+// config so a settings change re-sizes the window. The size keys the search cache,
+// so wait for `ready` before searching: a guessed size would file the backend's
+// window under the wrong key.
 // Pass `enabled: false` to skip the fetch when the illust tab isn't active.
-export function useIllustSearchPageSize(enabled = true): number {
-    const { data } = useQuery({ ...configQueryOptions(), enabled });
-    return SEARCH_PAGE_SIZE * readSamplePages(data?.effective);
+export function useIllustSearchPageSize(enabled = true): { pageSize: number; ready: boolean } {
+    const { data, isError } = useQuery({ ...configQueryOptions(), enabled });
+    return {
+        pageSize: SEARCH_PAGE_SIZE * readSamplePages(data?.effective),
+        ready: data !== undefined || isError,
+    };
 }

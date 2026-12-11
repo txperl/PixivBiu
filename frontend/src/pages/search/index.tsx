@@ -10,7 +10,7 @@ function SearchPage() {
 
     return (
         <Page>
-            <SearchBar defaultValue={keyword} autoFocus={!keyword} />
+            <SearchBar keyword={keyword} autoFocus={!keyword} />
             {keyword ? <SearchResults keyword={keyword} /> : <SearchDiscovery />}
         </Page>
     );
