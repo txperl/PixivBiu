@@ -1,7 +1,7 @@
 // JS-side motion timings. CSS durations and easings live in styles/globals.css
 // (`ease-standard`, `ease-emphasized`, `ease-spring`); durations stay on the
 // 100 (popups) / 150 (hover, color) / 200 (state, overlays) / 300 (morph,
-// image reveal) scale.
+// image reveal) scale, plus 400 for the `ease-spring-soft` travel spring.
 
 /** Image fade-in after decode; matches PximgImage's `duration-300`. */
 export const IMAGE_REVEAL_MS = 300;

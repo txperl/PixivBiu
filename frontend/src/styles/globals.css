@@ -57,11 +57,40 @@
     /* Horizontal inset shared by every Sheet row (px-sheet / -mx-sheet). */
     --spacing-sheet: 18px;
     /* Motion: standard for state changes, emphasized for entrances and morphs,
-       spring for playful overshoot. Durations: 100 popups, 150 hover/colour,
-       200 state/overlays, 300 morph/image reveal (JS timings: lib/motion.ts). */
+       spring for playful overshoot, spring-soft for things that travel (a real
+       spring, damping 0.72, ~4% overshoot; pair it with 400). Durations: 100
+       popups, 150 hover/colour, 200 state/overlays, 300 morph/image reveal,
+       400 spring-soft (JS timings: lib/motion.ts). */
     --ease-standard: cubic-bezier(0.2, 0, 0, 1);
     --ease-emphasized: cubic-bezier(0.32, 0.72, 0, 1);
     --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+    --ease-spring-soft: linear(
+        0,
+        0.061,
+        0.2,
+        0.369,
+        0.536,
+        0.684,
+        0.805,
+        0.896,
+        0.96,
+        1.001,
+        1.025,
+        1.036,
+        1.038,
+        1.035,
+        1.03,
+        1.023,
+        1.017,
+        1.011,
+        1.007,
+        1.004,
+        1.001,
+        1,
+        0.999,
+        0.999,
+        1
+    );
     /* Fills on top of artwork: chips (counts, page dots) and control scrims. */
     --color-chip: rgb(30 20 15 / 0.8);
     --color-scrim: rgb(0 0 0 / 0.55);
