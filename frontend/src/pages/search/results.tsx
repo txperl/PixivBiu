@@ -3,10 +3,10 @@ import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useSearchParams } from "react-router";
 import EmptyState from "@/components/empty-state";
 import ErrorState from "@/components/error-state";
-import LineTabs from "@/components/line-tabs";
 import ListLoadingOverlay from "@/components/list-loading-overlay";
 import PageBeyondEnd from "@/components/page-beyond-end";
 import Pager from "@/components/pager";
+import SectionTabs from "@/components/section-tabs";
 import { useFilterPanel } from "@/features/activity-bar";
 import { useIllustSelection } from "@/features/downloads";
 import { FilteredEmpty, useFilteredIllusts } from "@/features/filter";
@@ -278,7 +278,7 @@ function SearchResults({ keyword }: SearchResultsProps) {
 
     return (
         <>
-            <LineTabs
+            <SectionTabs
                 value={type}
                 onValueChange={onTabChange}
                 items={[

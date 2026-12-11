@@ -52,10 +52,14 @@ export default function BookmarkTagDirectory({
         setSearch("");
     };
     return (
-        // Starts where the tab labels do (20px: the tab list's 3px padding, a 1px
-        // border, then 16px), 16px clear of the tab bar and of the grid. The
-        // trigger mirrors the ranking date picker.
-        <div data-bookmark-tag-picker="" className="flex min-w-0 items-center gap-1.5 px-5 py-4" data-app-controls="">
+        // Starts where the tab labels do (14px: a tab's inline padding), 16px
+        // clear of the tab bar and of the grid. The trigger mirrors the ranking
+        // date picker.
+        <div
+            data-bookmark-tag-picker=""
+            className="flex min-w-0 items-center gap-1.5 py-4 pr-5 pl-3.5"
+            data-app-controls=""
+        >
             <Popover
                 open={open}
                 onOpenChange={(next) => {

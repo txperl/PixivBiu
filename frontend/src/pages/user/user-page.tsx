@@ -4,12 +4,12 @@ import { useParams, useSearchParams } from "react-router";
 import Avatar from "@/components/avatar";
 import EmptyState from "@/components/empty-state";
 import ErrorState from "@/components/error-state";
-import LineTabs from "@/components/line-tabs";
 import ListLoadingOverlay from "@/components/list-loading-overlay";
 import Page from "@/components/page";
 import PageBeyondEnd from "@/components/page-beyond-end";
 import Pager from "@/components/pager";
 import PximgImage from "@/components/pximg-image";
+import SectionTabs from "@/components/section-tabs";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useFilterPanel } from "@/features/activity-bar";
@@ -493,12 +493,15 @@ function UserPage() {
 
             {/* The own-bookmarks tag row brings its own 16px above and below, inside the sticky bar. */}
             <div className={cn("flex min-w-0 flex-col", !(isMe && isBookmarkTab(tab)) && "gap-4")}>
-                <LineTabs
+                <SectionTabs
                     value={tab}
                     onValueChange={selectTab}
-                    items={visibleTabs.map((t) => ({ value: t, label: tabLabel(m, t), icon: TAB_ICONS[t] }))}
+                    items={visibleTabs.map((t) => ({ value: t, label: tabLabel(m, t) }))}
                     data-bookmark-tag-bar={isMe && isBookmarkTab(tab) ? "" : undefined}
-                    className={cn(isMe && isBookmarkTab(tab) && "sticky top-0 z-20 bg-background")}
+                    handoffKey={`user-tabs:${userId}`}
+                    // Stuck, the bar keeps 16px above the tabs; the negative margin
+                    // lays that over the page gap, so nothing moves before it sticks.
+                    className={cn(isMe && isBookmarkTab(tab) && "sticky top-0 z-20 -mt-4 bg-background pt-4")}
                 >
                     {isMe && isBookmarkTab(tab) && (
                         <BookmarkTagDirectory
@@ -514,7 +517,7 @@ function UserPage() {
                             onSelect={(tag) => updateParams({ tag: tag || undefined }, true)}
                         />
                     )}
-                </LineTabs>
+                </SectionTabs>
                 <div className="min-w-0 space-y-4">
                     <div className="min-w-0 space-y-4">
                         <ListLoadingOverlay active={list.isPlaceholderData && !isWalking}>

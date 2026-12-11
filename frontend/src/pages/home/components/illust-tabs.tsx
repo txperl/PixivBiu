@@ -3,7 +3,7 @@ import { keepPreviousData, useInfiniteQuery, useQueryClient } from "@tanstack/re
 import { type ReactNode, useCallback, useMemo, useState } from "react";
 import EmptyState from "@/components/empty-state";
 import ErrorState from "@/components/error-state";
-import LineTabs from "@/components/line-tabs";
+import SectionTabs from "@/components/section-tabs";
 import LeapyLoading from "@/components/series-leapy/leapy-loading";
 import { Button } from "@/components/ui/button";
 import { useFilterPanel } from "@/features/activity-bar";
@@ -174,7 +174,7 @@ function HomeIllustTabs({ activeTab, onActiveTabChange }: HomeIllustTabsProps) {
 
     return (
         <section className="flex flex-col gap-4">
-            <LineTabs
+            <SectionTabs
                 value={activeTab}
                 onValueChange={handleTabChange}
                 items={TAB_IDS.map((id) => ({ value: id, label: tabLabel(m, id) }))}
