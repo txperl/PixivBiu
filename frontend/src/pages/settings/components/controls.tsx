@@ -1,6 +1,6 @@
 import { PencilEdit02Icon, ViewIcon, ViewOffSlashIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { type ReactNode, useState } from "react";
+import { type FocusEvent, type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -66,7 +66,28 @@ export interface ControlProps {
     // A sensitive field already holds a value; the form never echoes it.
     secretSet: boolean;
     describedBy?: string;
+    // A text edit in progress; nothing is saved until onCommit.
     onChange: (value: string) => void;
+    // Save the given value, or the edit in progress. Choices commit as they're
+    // picked; text commits on blur or Enter.
+    onCommit: (value?: string) => void;
+    // Drop the edit in progress (Esc).
+    onRevert: () => void;
+}
+
+// Keys for text entry: Enter saves (Mod+Enter in a multi-line field, where
+// Enter is a newline) and Esc puts the saved value back. An Enter that
+// confirms an IME composition belongs to the input method.
+function textKeys(onCommit: () => void, onRevert: () => void, multiline = false) {
+    return (e: KeyboardEvent) => {
+        if (e.nativeEvent.isComposing) return;
+        if (e.key === "Enter" && (!multiline || e.metaKey || e.ctrlKey)) {
+            e.preventDefault();
+            onCommit();
+        } else if (e.key === "Escape") {
+            onRevert();
+        }
+    };
 }
 
 // The kinds a <label for> may point at: text entry, where a label click
@@ -83,7 +104,7 @@ export const LABELABLE_CONTROLS: ReadonlySet<FieldSpec["control"]> = new Set([
 
 // Backs the text, number, and duration kinds: single-line <Input>s that
 // differ only in type, width, and placeholder.
-function InputControl({ field, id, value, invalid, describedBy, onChange }: ControlProps) {
+function InputControl({ field, id, value, invalid, describedBy, onChange, onCommit, onRevert }: ControlProps) {
     const m = useMessages();
     const isNumber = field.control === "number";
     const isDuration = field.control === "duration";
@@ -111,17 +132,19 @@ function InputControl({ field, id, value, invalid, describedBy, onChange }: Cont
                 (isNumber || isDuration) && value !== "" && "font-mono tabular-nums",
             )}
             onChange={(e) => onChange(e.target.value)}
+            onBlur={() => onCommit()}
+            onKeyDown={textKeys(onCommit, onRevert)}
         />
     );
 }
 
-function SwitchControl({ id, value, describedBy, onChange }: ControlProps) {
+function SwitchControl({ id, value, describedBy, onCommit }: ControlProps) {
     return (
         <Switch
             id={id}
             checked={value === "true"}
             aria-describedby={describedBy}
-            onCheckedChange={(checked) => onChange(checked ? "true" : "false")}
+            onCheckedChange={(checked) => onCommit(checked ? "true" : "false")}
         />
     );
 }
@@ -136,15 +159,15 @@ function useChoices(field: FieldSpec, value: string) {
     return { items, selected: choiceValue(field, value) };
 }
 
-function SegmentedControl({ field, labelId, value, describedBy, onChange }: ControlProps) {
+function SegmentedControl({ field, labelId, value, describedBy, onCommit }: ControlProps) {
     const { items, selected } = useChoices(field, value);
-    return <Segmented items={items} value={selected} labelId={labelId} describedBy={describedBy} onChange={onChange} />;
+    return <Segmented items={items} value={selected} labelId={labelId} describedBy={describedBy} onChange={onCommit} />;
 }
 
-function SelectControl({ field, id, labelId, value, invalid, describedBy, onChange }: ControlProps) {
+function SelectControl({ field, id, labelId, value, invalid, describedBy, onCommit }: ControlProps) {
     const { items, selected } = useChoices(field, value);
     return (
-        <Select items={items} value={selected} onValueChange={(v) => onChange(String(v))}>
+        <Select items={items} value={selected} onValueChange={(v) => onCommit(String(v))}>
             <SelectTrigger
                 id={id}
                 aria-labelledby={labelId}
@@ -190,6 +213,8 @@ function InlineIconButton({
                         disabled={disabled}
                         aria-label={label}
                         className="cursor-pointer text-muted-foreground hover:bg-transparent hover:text-foreground"
+                        // Keep focus in the input: pressing the button isn't leaving the field.
+                        onMouseDown={(e) => e.preventDefault()}
                         onClick={onClick}
                     >
                         <HugeiconsIcon icon={icon} strokeWidth={2} />
@@ -203,7 +228,8 @@ function InlineIconButton({
 
 // A masked input with its actions inside the trailing edge: the reveal toggle,
 // plus any `actions` before it (the proxy's detect button). The reveal state
-// is uncontrolled unless `revealed` + `onRevealedChange` are passed.
+// is uncontrolled unless `revealed` + `onRevealedChange` are passed. Focus
+// moving onto those actions isn't leaving the field, so it doesn't save.
 function SecretControl({
     id,
     value,
@@ -211,6 +237,8 @@ function SecretControl({
     secretSet,
     describedBy,
     onChange,
+    onCommit,
+    onRevert,
     placeholder,
     actions,
     revealed: revealedProp,
@@ -229,8 +257,12 @@ function SecretControl({
         if (revealedProp === undefined) setInternalRevealed(next);
         onRevealedChange?.(next);
     };
+    const onBlur = (e: FocusEvent<HTMLDivElement>) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) onCommit();
+    };
     return (
-        <div className={cn("relative", WIDE_WIDTH)}>
+        // biome-ignore lint/a11y/noStaticElementInteractions: observes focus leaving the input and its inline actions; it handles no input itself.
+        <div className={cn("relative", WIDE_WIDTH)} onBlur={onBlur}>
             <Input
                 id={id}
                 type={revealed ? "text" : "password"}
@@ -242,6 +274,7 @@ function SecretControl({
                 placeholder={secretSet ? m.settings_secret_set() : placeholder}
                 className={cn(value && "font-mono", actions ? "pr-16" : "pr-9")}
                 onChange={(e) => onChange(e.target.value)}
+                onKeyDown={textKeys(onCommit, onRevert)}
             />
             <div className="absolute inset-y-0 right-1 flex items-center">
                 {actions}
@@ -255,7 +288,7 @@ function SecretControl({
     );
 }
 
-function TextareaControl({ field, id, value, invalid, describedBy, onChange }: ControlProps) {
+function TextareaControl({ field, id, value, invalid, describedBy, onChange, onCommit, onRevert }: ControlProps) {
     return (
         <Textarea
             id={id}
@@ -265,20 +298,22 @@ function TextareaControl({ field, id, value, invalid, describedBy, onChange }: C
             placeholder={field.default != null ? String(field.default) : undefined}
             className={cn("font-mono", WIDE_WIDTH)}
             onChange={(e) => onChange(e.target.value)}
+            onBlur={() => onCommit()}
+            onKeyDown={textKeys(onCommit, onRevert, true)}
         />
     );
 }
 
 // Template fields (output_dir / file_template / file_group_template): the
 // current template is itself the button that opens the token editor. The
-// dialog keeps a draft and writes it back to the form on "Done".
-function TemplateControl({ field, id, labelId, value, invalid, describedBy, onChange }: ControlProps) {
+// dialog keeps a draft and saves it on "Done".
+function TemplateControl({ field, id, labelId, value, invalid, describedBy, onCommit }: ControlProps) {
     const placeholder = field.default != null ? String(field.default) : "";
     return (
         <TemplateEditDialog
             field={field}
             value={value}
-            onChange={onChange}
+            onChange={onCommit}
             trigger={
                 <Button
                     id={id}
@@ -300,11 +335,10 @@ function TemplateControl({ field, id, labelId, value, invalid, describedBy, onCh
 
 // Backs the "proxy" control kind (pixiv.proxy): the secret input with a
 // detect button beside the reveal toggle. Detect reads the OS system-proxy
-// configuration (the endpoint login onboarding uses) and fills the address in;
-// the value is applied the normal way (Save → PATCH /config).
+// configuration (the endpoint login onboarding uses) and saves what it finds.
 function ProxyControl(props: ControlProps) {
     const m = useMessages();
-    const { onChange } = props;
+    const { onCommit } = props;
     const [busy, setBusy] = useState(false);
     const [note, setNote] = useState<string | null>(null);
     const [revealed, setRevealed] = useState(false);
@@ -320,7 +354,7 @@ function ProxyControl(props: ControlProps) {
             setNote(m.settings_proxy_detect_none());
             return;
         }
-        onChange(candidate);
+        onCommit(candidate);
         setRevealed(true); // show the freshly detected address rather than dots
         setNote(m.settings_proxy_detect_found());
     };
@@ -355,11 +389,20 @@ const UPSTREAM_CUSTOM_ITEM = "custom";
 // custom mode. The saved value is always a plain base URL ("" = official), so
 // the backend stays preset-agnostic; a value matching no preset shows as
 // custom. Any non-official choice notes what a mirror can see.
-function ImageUpstreamControl({ id, labelId, value, invalid, describedBy, onChange }: ControlProps) {
+function ImageUpstreamControl({
+    id,
+    labelId,
+    value,
+    invalid,
+    describedBy,
+    onChange,
+    onCommit,
+    onRevert,
+}: ControlProps) {
     const m = useMessages();
     const preset = matchImageUpstreamPreset(value);
-    // Choosing "custom" with an empty/preset value must keep the input open
-    // even though the value alone would map back to a preset.
+    // Choosing "custom" opens the input even though the value still maps to
+    // a preset; nothing is saved until a URL is entered.
     const [customChosen, setCustomChosen] = useState(false);
     const custom = customChosen || preset === null;
     const selected = custom
@@ -367,6 +410,17 @@ function ImageUpstreamControl({ id, labelId, value, invalid, describedBy, onChan
         : preset === IMAGE_UPSTREAM_OFFICIAL
           ? UPSTREAM_OFFICIAL_ITEM
           : (preset as string);
+
+    // Focus the input once the picker opens it, its text selected so typing
+    // replaces a preset address instead of appending to it.
+    const inputRef = useRef<HTMLInputElement>(null);
+    const [focusInput, setFocusInput] = useState(false);
+    useEffect(() => {
+        if (!focusInput) return;
+        setFocusInput(false);
+        inputRef.current?.focus();
+        inputRef.current?.select();
+    }, [focusInput]);
 
     const items = [
         { value: UPSTREAM_OFFICIAL_ITEM, label: m.settings_image_upstream_official() },
@@ -377,12 +431,27 @@ function ImageUpstreamControl({ id, labelId, value, invalid, describedBy, onChan
     const onSelect = (next: string) => {
         if (next === UPSTREAM_CUSTOM_ITEM) {
             setCustomChosen(true);
-            // Start from a blank URL rather than echoing the preset address.
-            if (preset !== null) onChange("");
+            setFocusInput(true);
             return;
         }
         setCustomChosen(false);
-        onChange(next === UPSTREAM_OFFICIAL_ITEM ? IMAGE_UPSTREAM_OFFICIAL : next);
+        onCommit(next === UPSTREAM_OFFICIAL_ITEM ? IMAGE_UPSTREAM_OFFICIAL : next);
+    };
+
+    // An empty URL isn't a choice: the saved value comes back and the input
+    // closes. A URL that turns out to be a preset shows as that preset.
+    const leave = () => {
+        if (value.trim() === "") {
+            onRevert();
+            setCustomChosen(false);
+            return;
+        }
+        onCommit();
+        if (matchImageUpstreamPreset(value) !== null) setCustomChosen(false);
+    };
+    const cancel = () => {
+        onRevert();
+        setCustomChosen(false);
     };
 
     return (
@@ -409,6 +478,7 @@ function ImageUpstreamControl({ id, labelId, value, invalid, describedBy, onChan
             </Select>
             {custom && (
                 <Input
+                    ref={inputRef}
                     type="url"
                     inputMode="url"
                     spellCheck={false}
@@ -420,6 +490,8 @@ function ImageUpstreamControl({ id, labelId, value, invalid, describedBy, onChan
                     placeholder="https://example.com"
                     className={cn("font-mono", WIDE_WIDTH)}
                     onChange={(e) => onChange(e.target.value)}
+                    onBlur={leave}
+                    onKeyDown={textKeys(leave, cancel)}
                 />
             )}
             {selected !== UPSTREAM_OFFICIAL_ITEM && (

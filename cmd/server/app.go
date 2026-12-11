@@ -97,12 +97,12 @@ func newApp(root, cacheRoot, settingsPath string, openFlag *bool, openFlagSet bo
 			// as the scheme — and http.ProxyURL then silently no-ops at
 			// request time. Require a populated Host so a missing scheme is
 			// rejected at PATCH instead of breaking proxying after restart.
+			// Attributed to the field so Settings shows it inline. The
+			// message never echoes the value: a proxy URL can carry
+			// credentials.
 			u, err := url.Parse(c.Pixiv.Proxy)
-			if err != nil {
-				return fmt.Errorf("pixiv.proxy: %w", err)
-			}
-			if u.Host == "" {
-				return fmt.Errorf("pixiv.proxy: missing scheme://host (got %q)", c.Pixiv.Proxy)
+			if err != nil || u.Host == "" {
+				return &config.PatchError{Errors: map[string]string{"pixiv.proxy": "expected scheme://host[:port]"}}
 			}
 			return nil
 		}),

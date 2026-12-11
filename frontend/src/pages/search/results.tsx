@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef } from "react";
-import { useSearchParams } from "react-router";
+import { useLocation, useSearchParams } from "react-router";
 import EmptyState from "@/components/empty-state";
 import ErrorState from "@/components/error-state";
 import ListLoadingOverlay from "@/components/list-loading-overlay";
@@ -33,6 +33,7 @@ import {
 import UserList, { UserListSkeleton } from "@/features/search/components/user-list";
 import { useIllustSearchPageSize } from "@/features/search/hooks/use-illust-search-page-size";
 import { useSearchHistory } from "@/features/search/hooks/use-search-history";
+import { readRefreshedAt } from "@/features/search/refreshed-at";
 import { useMessages } from "@/i18n";
 import { SearchIcon } from "@/lib/icons";
 import { type PageObservation, pageOutcome, pagerStateOf } from "@/lib/pagination";
@@ -118,8 +119,8 @@ function SearchResults({ keyword }: SearchResultsProps) {
     // Illust search pages in disjoint windows of SEARCH_PAGE_SIZE * sample.pages
     // for every sort (the backend fetches one window per response and returns the
     // next window's offset); user search uses Pixiv's plain page size.
-    const illustPageSize = useIllustSearchPageSize(type === "illust");
-    const pageSize = type === "illust" ? illustPageSize : SEARCH_PAGE_SIZE;
+    const illustWindow = useIllustSearchPageSize(type === "illust");
+    const pageSize = type === "illust" ? illustWindow.pageSize : SEARCH_PAGE_SIZE;
     const offsetOf = (p: number) => (p - 1) * pageSize;
     const illustParams = {
         word: keyword,
@@ -135,14 +136,19 @@ function SearchResults({ keyword }: SearchResultsProps) {
     // in keepPreviousPage, so paging keeps the prior page (no skeleton flash) while a new
     // keyword/filter shows a skeleton instead of stale results.
     const illustQuery = useQuery({
-        ...searchIllustsQueryOptions({ ...illustParams, offset: offsetOf(page) }),
-        enabled: type === "illust",
+        ...searchIllustsQueryOptions({ ...illustParams, offset: offsetOf(page) }, pageSize),
+        enabled: type === "illust" && illustWindow.ready,
     });
     const userQuery = useQuery({
         ...searchUsersQueryOptions({ ...userParams, offset: offsetOf(page) }),
         enabled: type === "user",
     });
     const activeQuery = type === "illust" ? illustQuery : userQuery;
+
+    // Searching what is on screen again refetches it. Until that lands, the shown results
+    // are older than the request, so dim them like a page step.
+    const refreshedAt = readRefreshedAt(useLocation().state);
+    const refreshing = activeQuery.isFetching && refreshedAt !== undefined && activeQuery.dataUpdatedAt < refreshedAt;
 
     // The page stride is part of the list identity: an illust window size change (settings)
     // re-slices the results, so pages learned under the old stride no longer apply.
@@ -287,7 +293,7 @@ function SearchResults({ keyword }: SearchResultsProps) {
                 ]}
             />
 
-            <ListLoadingOverlay active={activeQuery.isPlaceholderData}>
+            <ListLoadingOverlay active={activeQuery.isPlaceholderData || refreshing}>
                 {type === "illust" ? (
                     illustQuery.isPending ? (
                         <IllustGridSkeleton />

@@ -25,7 +25,7 @@ import { APP_SCROLLER_SELECTOR } from "@/lib/scroll";
 import { useDelayedFlag } from "@/lib/use-delayed-flag";
 import { AppearanceSettings } from "./components/appearance-settings";
 import { KeepRunningSetting } from "./components/keep-running-setting";
-import { SettingsSaveBar } from "./components/save-bar";
+import { SettingsRestartBar } from "./components/restart-bar";
 import { SettingsAbout } from "./components/settings-about";
 import { SettingsAdvanced } from "./components/settings-advanced";
 import { SettingsFieldList } from "./components/settings-field-list";
@@ -92,7 +92,9 @@ function SettingsPage() {
         sources: view?.sources ?? {},
         overriddenKeys: form.overriddenKeys,
         busyKeys: form.busyKeys,
-        onChange: form.setValue,
+        onChange: form.setDraft,
+        onCommit: form.commit,
+        onRevert: form.revert,
         onResetField: form.resetField,
     };
 
@@ -158,12 +160,8 @@ function SettingsPage() {
                         </NamingValuesProvider>
                     </PageColumns>
 
-                    <SettingsSaveBar
-                        dirtyCount={form.dirtyKeys.length}
-                        saving={form.saving}
+                    <SettingsRestartBar
                         error={form.generalError}
-                        onSave={form.save}
-                        onDiscard={form.discard}
                         pendingKeys={pendingKeys}
                         restarting={restarting}
                         onRestart={onRestart}

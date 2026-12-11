@@ -2,32 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocale, useMessages } from "@/i18n";
 import { useApiErrorMessage } from "@/lib/api";
 import { type ConfigApiError, type ConfigView, patchConfig, resetConfig } from "./api";
+import { createConfigWriter } from "./config-writer";
 import { nestedGet } from "./flatten";
 import type { SectionSpec } from "./types";
 import { baselineString, type ClientValidationError, type FormValues, toPatchValue, validateClient } from "./values";
-
-// Split a validation error's `fields` map into field-keyed and general
-// parts. The reserved `"_"` key is always general; any field key the
-// UI doesn't render falls back to general so a new backend validator
-// can't silently disappear before the frontend ships its row.
-function splitValidationError(
-    error: ConfigApiError,
-    knownKeys: Set<string>,
-    resolveError: (error: ConfigApiError) => string,
-): { fields: Record<string, string>; general?: string } {
-    const fields: Record<string, string> = {};
-    const leftovers: string[] = [];
-    const entries = error.fields ?? {};
-    for (const [key, msg] of Object.entries(entries)) {
-        if (key !== "_" && knownKeys.has(key)) fields[key] = msg;
-        else leftovers.push(msg);
-    }
-    const general = leftovers.length > 0 ? leftovers.join("；") : undefined;
-    if (Object.keys(fields).length === 0 && !general) {
-        return { fields, general: resolveError(error) };
-    }
-    return { fields, general };
-}
 
 interface UseConfigFormParams {
     view: ConfigView | null;
@@ -38,28 +16,48 @@ interface UseConfigFormParams {
 }
 
 export interface UseConfigFormResult {
+    // The saved values with any edit not yet saved (being typed, on its way,
+    // or rejected) laid over them.
     values: FormValues;
-    dirtyKeys: string[];
     // Keys with a persisted override in the file layer — i.e. those that have
     // something for reset to drop. Derived from `view.file`, not `sources`,
     // because restart-required keys keep a stale (startup) source while their
     // pending value already lives in `file`.
     overriddenKeys: Set<string>;
     fieldErrors: Record<string, string>;
+    // A failure that belongs to no field (Reset all).
     generalError: string | undefined;
-    saving: boolean;
+    // Keys being saved or reset.
     busyKeys: Set<string>;
-    setValue: (key: string, value: string) => void;
-    save: () => Promise<void>;
-    discard: () => void;
+    // Track an edit without saving it (typing in a text field).
+    setDraft: (key: string, value: string) => void;
+    // Save the given value, or the key's current draft. Picking a choice
+    // commits at once; text commits on blur or Enter.
+    commit: (key: string, value?: string) => void;
+    // Drop the key's unsaved edit and its error (Esc).
+    revert: (key: string) => void;
     resetField: (key: string) => Promise<void>;
     resetAll: () => Promise<void>;
 }
 
+const without = <T>(record: Record<string, T>, keys: Iterable<string>): Record<string, T> => {
+    const next = { ...record };
+    let changed = false;
+    for (const key of keys) {
+        if (key in next) {
+            delete next[key];
+            changed = true;
+        }
+    }
+    return changed ? next : record;
+};
+
+// Settings save themselves. The form holds only the edits the server doesn't
+// have yet (drafts); everything else is read straight from the view, so a
+// reconnect or another save can never wipe an edit in progress.
 export function useConfigForm({ view, sections, onView }: UseConfigFormParams): UseConfigFormResult {
     const fields = useMemo(() => sections.flatMap((s) => s.fields), [sections]);
     const fieldByKey = useMemo(() => new Map(fields.map((f) => [f.key, f])), [fields]);
-    const knownKeys = useMemo(() => new Set(fields.map((f) => f.key)), [fields]);
 
     // Locale-aware resolvers. useMessages()/useApiErrorMessage() subscribe this
     // hook (and so its consumer) to locale changes; client-validation results
@@ -85,57 +83,73 @@ export function useConfigForm({ view, sections, onView }: UseConfigFormParams): 
         [m],
     );
 
-    const [baseline, setBaseline] = useState<FormValues>({});
-    const [values, setValues] = useState<FormValues>({});
+    const baseline = useMemo(() => {
+        const out: FormValues = {};
+        if (view) for (const f of fields) out[f.key] = baselineString(f, view);
+        return out;
+    }, [fields, view]);
+
+    const [drafts, setDrafts] = useState<FormValues>({});
     const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
     const [generalError, setGeneralError] = useState<string | undefined>(undefined);
-    const [saving, setSaving] = useState(false);
-    const [busyKeys, setBusyKeys] = useState<Set<string>>(new Set());
+    const [savingKeys, setSavingKeys] = useState<ReadonlySet<string>>(new Set());
+    const [resettingKeys, setResettingKeys] = useState<Set<string>>(new Set());
 
-    const baselineRef = useRef<FormValues>(baseline);
-    // Keys whose pending edits should be dropped (reset to baseline) on the
-    // next reconcile, rather than preserved as user edits.
-    const pendingDiscardRef = useRef<Set<string>>(new Set());
+    // Commits run from event handlers and the writer's callbacks, which need
+    // the latest drafts/errors rather than the render they closed over.
+    const draftsRef = useRef(drafts);
+    const errorsRef = useRef(fieldErrors);
+    const updateDrafts = useCallback((fn: (prev: FormValues) => FormValues) => {
+        draftsRef.current = fn(draftsRef.current);
+        setDrafts(draftsRef.current);
+    }, []);
+    const updateErrors = useCallback((fn: (prev: Record<string, string>) => Record<string, string>) => {
+        errorsRef.current = fn(errorsRef.current);
+        setFieldErrors(errorsRef.current);
+    }, []);
 
-    // Reconcile form state whenever a fresh view arrives (initial load, save,
-    // reset, or post-restart reconnect): adopt the new baseline, keep the
-    // user's unsaved edits, but re-sync untouched/just-reset fields. Only once
-    // per view/fields pair: effects re-run when the kept-alive settings page is
-    // shown again, and reconciling then would wipe in-progress sensitive edits.
-    const reconciledRef = useRef<{ view: ConfigView; fields: typeof fields } | null>(null);
+    // The writer outlives renders; it and commit read the current render's
+    // baseline, locale and loader through one ref.
+    const onSaved = (key: string, value: string, next: ConfigView) => {
+        // Drop the draft only if it is still the value just saved: a newer
+        // edit to the same key stays.
+        if (draftsRef.current[key] === value) {
+            updateDrafts((prev) => without(prev, [key]));
+            updateErrors((prev) => without(prev, [key]));
+        }
+        applyLanguageFromView(next);
+        onView(next);
+    };
+    const onFailed = (key: string, value: string, error: ConfigApiError | null) => {
+        // The value stays in the control with its error; an edit since then
+        // has already replaced it, so its error would be stale.
+        if (draftsRef.current[key] !== value) return;
+        let message: string = m.settings_save_error_title();
+        if (error) {
+            // One key per request, so an unattributed message is this key's too.
+            const all = Object.values(error.fields ?? {});
+            message = error.fields?.[key] ?? (all.length > 0 ? all.join("；") : resolveApiError(error));
+        }
+        updateErrors((prev) => ({ ...prev, [key]: message }));
+    };
+    const latest = useRef({ baseline, fieldByKey, onSaved, onFailed });
     useEffect(() => {
-        if (!view || fields.length === 0) return;
-        const last = reconciledRef.current;
-        if (last?.view === view && last.fields === fields) return;
-        reconciledRef.current = { view, fields };
-        const nextBaseline: FormValues = {};
-        for (const f of fields) nextBaseline[f.key] = baselineString(f, view);
+        latest.current = { baseline, fieldByKey, onSaved, onFailed };
+    });
 
-        const oldBaseline = baselineRef.current;
-        const discard = pendingDiscardRef.current;
-        setValues((prev) => {
-            const next: FormValues = { ...prev };
-            for (const f of fields) {
-                if (f.sensitive) {
-                    next[f.key] = "";
-                    continue;
-                }
-                const wasDirty = prev[f.key] !== undefined && prev[f.key] !== oldBaseline[f.key];
-                if (discard.has(f.key) || prev[f.key] === undefined || !wasDirty) {
-                    next[f.key] = nextBaseline[f.key];
-                }
-            }
-            return next;
-        });
-        pendingDiscardRef.current = new Set();
-        baselineRef.current = nextBaseline;
-        setBaseline(nextBaseline);
-    }, [view, fields]);
-
-    const dirtyKeys = useMemo(
-        () => fields.filter((f) => values[f.key] !== baseline[f.key]).map((f) => f.key),
-        [fields, values, baseline],
+    const [writer] = useState(() =>
+        createConfigWriter<ConfigView, ConfigApiError>({
+            write: (key, value) => {
+                const field = latest.current.fieldByKey.get(key);
+                return patchConfig({ [key]: field ? toPatchValue(field, value) : value });
+            },
+            onSaved: (key, value, next) => latest.current.onSaved(key, value, next),
+            onFailed: (key, value, error) => latest.current.onFailed(key, value, error),
+            onBusy: setSavingKeys,
+        }),
     );
+
+    const values = useMemo(() => ({ ...baseline, ...drafts }), [baseline, drafts]);
 
     const overriddenKeys = useMemo(() => {
         const set = new Set<string>();
@@ -150,125 +164,130 @@ export function useConfigForm({ view, sections, onView }: UseConfigFormParams): 
         return set;
     }, [fields, view]);
 
-    const setValue = useCallback((key: string, value: string) => {
-        setValues((prev) => ({ ...prev, [key]: value }));
-        setFieldErrors((prev) => {
-            if (!prev[key]) return prev;
-            const next = { ...prev };
-            delete next[key];
+    const busyKeys = useMemo(() => new Set([...savingKeys, ...resettingKeys]), [savingKeys, resettingKeys]);
+
+    const setDraft = useCallback(
+        (key: string, value: string) => {
+            updateDrafts((prev) => ({ ...prev, [key]: value }));
+            updateErrors((prev) => without(prev, [key]));
+            setGeneralError(undefined);
+        },
+        [updateDrafts, updateErrors],
+    );
+
+    const revert = useCallback(
+        (key: string) => {
+            updateDrafts((prev) => without(prev, [key]));
+            updateErrors((prev) => without(prev, [key]));
+        },
+        [updateDrafts, updateErrors],
+    );
+
+    const commit = useCallback(
+        (key: string, explicit?: string) => {
+            const field = fieldByKey.get(key);
+            const value = explicit ?? draftsRef.current[key];
+            if (!field || value === undefined) return;
+            setGeneralError(undefined);
+            // Back to the saved value, or a blank secret (which means "keep
+            // it"): nothing to send — unless an earlier value for this key is
+            // still on its way, which this one must then overtake.
+            const unchanged = value === latest.current.baseline[key] || (field.sensitive && value === "");
+            if (unchanged && (field.sensitive || !writer.isBusy(key))) {
+                revert(key);
+                return;
+            }
+            updateDrafts((prev) => ({ ...prev, [key]: value }));
+            const clientError = validateClient(field, value);
+            if (clientError) {
+                updateErrors((prev) => ({ ...prev, [key]: resolveClientError(clientError) }));
+                return;
+            }
+            updateErrors((prev) => without(prev, [key]));
+            writer.enqueue(key, value);
+        },
+        [fieldByKey, writer, revert, updateDrafts, updateErrors, resolveClientError],
+    );
+
+    // Leaving the kept-alive page (effect cleanup) saves what's still being
+    // typed, in case the field never saw a blur. Rejected edits stay put.
+    const commitRef = useRef(commit);
+    useEffect(() => {
+        commitRef.current = commit;
+    }, [commit]);
+    useEffect(
+        () => () => {
+            for (const key of Object.keys(draftsRef.current)) {
+                if (!errorsRef.current[key]) commitRef.current(key);
+            }
+        },
+        [],
+    );
+
+    const markResetting = useCallback((keys: string[], on: boolean) => {
+        setResettingKeys((prev) => {
+            const next = new Set(prev);
+            for (const k of keys) {
+                if (on) next.add(k);
+                else next.delete(k);
+            }
             return next;
         });
-        // A prior save error belongs to the previously submitted state; editing
-        // makes it stale, so drop it (same-ref no-op when already clear).
-        setGeneralError((prev) => (prev === undefined ? prev : undefined));
     }, []);
-
-    const save = useCallback(async () => {
-        const errs: Record<string, string> = {};
-        const body: Record<string, unknown> = {};
-        for (const key of dirtyKeys) {
-            const field = fieldByKey.get(key);
-            if (!field) continue;
-            const clientError = validateClient(field, values[key]);
-            if (clientError) {
-                errs[key] = resolveClientError(clientError);
-                continue;
-            }
-            body[key] = toPatchValue(field, values[key]);
-        }
-        if (Object.keys(errs).length > 0) {
-            setFieldErrors((prev) => ({ ...prev, ...errs }));
-            return;
-        }
-        if (Object.keys(body).length === 0) return;
-
-        setSaving(true);
-        const { data, error } = await patchConfig(body);
-        setSaving(false);
-
-        if (error) {
-            const parsed = splitValidationError(error, knownKeys, resolveApiError);
-            setFieldErrors(parsed.fields);
-            setGeneralError(parsed.general);
-            return;
-        }
-        if (data) {
-            setFieldErrors({});
-            setGeneralError(undefined);
-            applyLanguageFromView(data);
-            onView(data);
-        }
-    }, [dirtyKeys, fieldByKey, knownKeys, values, onView, resolveClientError, resolveApiError, applyLanguageFromView]);
-
-    const discard = useCallback(() => {
-        setValues({ ...baseline });
-        setFieldErrors({});
-        setGeneralError(undefined);
-    }, [baseline]);
 
     const runReset = useCallback(
         async (keys: string[]) => {
             const targets = keys.filter((k) => overriddenKeys.has(k));
             if (targets.length === 0) return;
-            setBusyKeys((prev) => {
-                const next = new Set(prev);
-                for (const k of targets) next.add(k);
-                return next;
-            });
+            markResetting(targets, true);
             const { data, error } = await resetConfig({ keys: targets });
-            setBusyKeys((prev) => {
-                const next = new Set(prev);
-                for (const k of targets) next.delete(k);
-                return next;
-            });
+            markResetting(targets, false);
             if (error) {
-                setGeneralError(resolveApiError(error));
+                updateErrors((prev) => ({
+                    ...prev,
+                    ...Object.fromEntries(targets.map((k) => [k, resolveApiError(error)])),
+                }));
                 return;
             }
             if (data) {
-                for (const k of targets) pendingDiscardRef.current.add(k);
-                setFieldErrors((prev) => {
-                    const next = { ...prev };
-                    for (const k of targets) delete next[k];
-                    return next;
-                });
+                updateDrafts((prev) => without(prev, targets));
+                updateErrors((prev) => without(prev, targets));
                 applyLanguageFromView(data);
                 onView(data);
             }
         },
-        [overriddenKeys, onView, resolveApiError, applyLanguageFromView],
+        [overriddenKeys, markResetting, updateDrafts, updateErrors, onView, resolveApiError, applyLanguageFromView],
     );
 
     const resetField = useCallback((key: string) => runReset([key]), [runReset]);
 
     const resetAll = useCallback(async () => {
-        setBusyKeys(new Set(fields.map((f) => f.key)));
+        const keys = fields.map((f) => f.key);
+        markResetting(keys, true);
         const { data, error } = await resetConfig({ all: true });
-        setBusyKeys(new Set());
+        markResetting(keys, false);
         if (error) {
             setGeneralError(resolveApiError(error));
             return;
         }
         if (data) {
-            for (const f of fields) pendingDiscardRef.current.add(f.key);
-            setFieldErrors({});
+            updateDrafts(() => ({}));
+            updateErrors(() => ({}));
             setGeneralError(undefined);
             applyLanguageFromView(data);
             onView(data);
         }
-    }, [fields, onView, resolveApiError, applyLanguageFromView]);
+    }, [fields, markResetting, updateDrafts, updateErrors, onView, resolveApiError, applyLanguageFromView]);
 
     return {
         values,
-        dirtyKeys,
         overriddenKeys,
         fieldErrors,
         generalError,
-        saving,
         busyKeys,
-        setValue,
-        save,
-        discard,
+        setDraft,
+        commit,
+        revert,
         resetField,
         resetAll,
     };

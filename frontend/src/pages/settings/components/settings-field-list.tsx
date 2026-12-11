@@ -4,7 +4,7 @@ import type { ConfigSource, FieldSpec } from "@/features/settings";
 import { SettingsField } from "./settings-field";
 
 // FieldRowProps is the "form slice" every field row needs: current values,
-// per-field validation/source metadata, and the change/reset callbacks. Shared
+// per-field validation/source metadata, and the edit/save/reset callbacks. Shared
 // by the everyday sections and the Advanced groups so the two never drift.
 export interface FieldRowProps {
     values: Record<string, string>;
@@ -12,7 +12,10 @@ export interface FieldRowProps {
     sources: Record<string, ConfigSource>;
     overriddenKeys: Set<string>;
     busyKeys: Set<string>;
+    // A text edit in progress (a draft); onCommit saves it, onRevert drops it.
     onChange: (key: string, value: string) => void;
+    onCommit: (key: string, value?: string) => void;
+    onRevert: (key: string) => void;
     onResetField: (key: string) => void;
 }
 
@@ -27,6 +30,8 @@ export function SettingsFieldList({
     overriddenKeys,
     busyKeys,
     onChange,
+    onCommit,
+    onRevert,
     onResetField,
 }: FieldRowProps & { fields: FieldSpec[]; children?: ReactNode }) {
     return (
@@ -42,6 +47,8 @@ export function SettingsFieldList({
                         overridden={overriddenKeys.has(field.key)}
                         busy={busyKeys.has(field.key)}
                         onChange={(v) => onChange(field.key, v)}
+                        onCommit={(v) => onCommit(field.key, v)}
+                        onRevert={() => onRevert(field.key)}
                         onReset={() => onResetField(field.key)}
                     />
                 ))}

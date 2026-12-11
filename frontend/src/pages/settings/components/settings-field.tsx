@@ -19,6 +19,8 @@ interface SettingsFieldProps {
     overridden: boolean;
     busy: boolean;
     onChange: (value: string) => void;
+    onCommit: (value?: string) => void;
+    onRevert: () => void;
     onReset: () => void;
 }
 
@@ -32,6 +34,8 @@ export function SettingsField({
     overridden,
     busy,
     onChange,
+    onCommit,
+    onRevert,
     onReset,
 }: SettingsFieldProps) {
     const m = useMessages();
@@ -108,6 +112,8 @@ export function SettingsField({
                 secretSet={field.sensitive && overridden}
                 describedBy={describedBy}
                 onChange={onChange}
+                onCommit={onCommit}
+                onRevert={onRevert}
             />
         </SettingsRow>
     );

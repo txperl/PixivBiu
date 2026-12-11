@@ -162,8 +162,8 @@ interface TemplateEditDialogProps {
 
 // The dialog launched from a template field's value button. Holds a draft of
 // the template; the palette only ever inserts COMPLETE {{...}} tokens, and a
-// live preview renders the full example path. "Done" writes the draft back to
-// the form (page-level Save still commits); "Cancel"/close discards it.
+// live preview renders the full example path. "Done" saves the draft;
+// "Cancel"/close discards it.
 export function TemplateEditDialog({ field, value, trigger, onChange }: TemplateEditDialogProps) {
     const m = useMessages();
     const fieldText = useFieldText();
