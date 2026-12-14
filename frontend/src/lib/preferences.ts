@@ -12,6 +12,7 @@ const KEYS = [
     "pixivbiu.activity-bar",
     "pixivbiu.theme",
     "pixivbiu.seed-color",
+    "pixivbiu.window-material",
     KEEP_RUNNING_KEY,
 ] as const;
 

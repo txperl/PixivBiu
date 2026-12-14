@@ -5,6 +5,7 @@ import { Link, useLocation, useNavigate } from "react-router";
 import { useKeepAliveControl } from "@/app/keep-alive/keep-alive-outlet";
 import { useSectionUrl } from "@/app/layouts/section-memory";
 import { isAtSectionRoot, type SectionId, sectionDefaultUrl, sectionOf } from "@/app/sections";
+import { SIDEBAR_ROW, SIDEBAR_ROW_ACTIVE, SIDEBAR_ROW_IDLE } from "@/components/sidebar-item";
 import { Badge } from "@/components/ui/badge";
 import { useAuth } from "@/features/auth";
 import { useDownloadCounts } from "@/features/downloads";
@@ -56,11 +57,8 @@ function ItemBody({ item }: { item: NavItemDef }) {
     );
 }
 
-const baseClass =
-    "flex h-[38px] w-full cursor-pointer items-center gap-2.5 rounded-xl px-3.5 text-left text-sm outline-none transition-colors duration-150 ease-standard focus-visible:ring-3 focus-visible:ring-ring/50";
-const activeClass = "bg-secondary font-medium text-secondary-foreground";
-// Hover stays a tint, so it never reads as the current section.
-const inactiveClass = "text-muted-foreground hover:bg-foreground/5 hover:text-foreground";
+// 38px tall with the 18px icon 14px in.
+const NAV_ROW = "h-[38px] px-3.5";
 const disabledClass = "text-muted-foreground/60 cursor-not-allowed";
 
 type NavItemProps = {
@@ -82,7 +80,7 @@ function NavItem({ item, active, selfUserId }: NavItemProps) {
 
     if (!to) {
         return (
-            <button type="button" disabled className={cn(baseClass, disabledClass)} aria-disabled="true">
+            <button type="button" disabled className={cn(SIDEBAR_ROW, NAV_ROW, disabledClass)} aria-disabled="true">
                 <ItemBody item={item} />
             </button>
         );
@@ -107,7 +105,7 @@ function NavItem({ item, active, selfUserId }: NavItemProps) {
             to={to}
             onClick={handleClick}
             aria-current={active ? "page" : undefined}
-            className={cn(baseClass, active ? activeClass : inactiveClass)}
+            className={cn(SIDEBAR_ROW, NAV_ROW, active ? SIDEBAR_ROW_ACTIVE : SIDEBAR_ROW_IDLE)}
         >
             <ItemBody item={item} />
         </Link>

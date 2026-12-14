@@ -138,8 +138,17 @@ function SettingsPage() {
                                         id={section.category}
                                         title={sectionTitle(section.category)}
                                     >
-                                        <SettingsFieldList fields={section.fields} {...rowProps}>
-                                            {section.category === "app" && <AppearanceSettings />}
+                                        {/* General: language and the look first, then how the app
+                                            starts and stops. */}
+                                        <SettingsFieldList
+                                            fields={section.fields}
+                                            after={
+                                                section.category === "app"
+                                                    ? { "app.language": <AppearanceSettings /> }
+                                                    : undefined
+                                            }
+                                            {...rowProps}
+                                        >
                                             {section.category === "app" && window.pixivbiu?.platform.supportsTray && (
                                                 <KeepRunningSetting />
                                             )}

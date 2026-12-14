@@ -117,8 +117,6 @@
     --color-outline: var(--outline);
     --color-hairline: var(--hairline);
     --color-stage: var(--stage);
-    --color-sidebar-card: var(--sidebar-card);
-    --color-sidebar-card-hover: var(--sidebar-card-hover);
     --color-inverse-surface: var(--inverse-surface);
     --color-inverse-foreground: var(--inverse-foreground);
     --color-inverse-primary: var(--inverse-primary);
@@ -236,14 +234,20 @@
 :root[data-theme-crossfade] [data-theme-control="seed"] {
     view-transition-name: theme-control-seed;
 }
+:root[data-theme-crossfade] [data-theme-control="material"] {
+    view-transition-name: theme-control-material;
+}
 :root[data-theme-crossfade]::view-transition-group(theme-control-mode),
 :root[data-theme-crossfade]::view-transition-group(theme-control-seed),
+:root[data-theme-crossfade]::view-transition-group(theme-control-material),
 :root[data-theme-crossfade]::view-transition-new(theme-control-mode),
-:root[data-theme-crossfade]::view-transition-new(theme-control-seed) {
+:root[data-theme-crossfade]::view-transition-new(theme-control-seed),
+:root[data-theme-crossfade]::view-transition-new(theme-control-material) {
     animation: none;
 }
 :root[data-theme-crossfade]::view-transition-old(theme-control-mode),
-:root[data-theme-crossfade]::view-transition-old(theme-control-seed) {
+:root[data-theme-crossfade]::view-transition-old(theme-control-seed),
+:root[data-theme-crossfade]::view-transition-old(theme-control-material) {
     display: none;
 }
 

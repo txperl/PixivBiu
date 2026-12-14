@@ -44,7 +44,6 @@ export {
     Tag01Icon as TagIcon,
     Tick02Icon as CheckIcon,
     Undo02Icon as UndoIcon,
-    UnfoldMoreIcon as MenuOpenIcon,
     UserMultiple03Icon as FollowIcon,
     ViewIcon as ViewsIcon,
     ZoomInAreaIcon as ZoomIcon,

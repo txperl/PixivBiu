@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
+import { THEME_PREFERENCE_KEY, WINDOW_MATERIAL_PREFERENCE_KEY } from "./theme";
 
 // This is a UI preference store, never a credential or arbitrary file bridge.
 export const TRAY_KEY = "pixivbiu.keep-running";
@@ -9,8 +10,9 @@ export const PREFERENCE_KEYS = [
     "pixivbiu.general-filters",
     "pixivbiu.search.history.v1",
     "pixivbiu.activity-bar",
-    "pixivbiu.theme",
+    THEME_PREFERENCE_KEY,
     "pixivbiu.seed-color",
+    WINDOW_MATERIAL_PREFERENCE_KEY,
     TRAY_KEY,
 ] as const;
 const MAX_VALUE_BYTES = 64 * 1024;

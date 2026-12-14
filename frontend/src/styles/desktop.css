@@ -176,13 +176,6 @@
         var(--md-sys-color-surface-container) calc(55% + 45% * var(--frost-cover)),
         transparent
     );
-    /* A card on the sidebar (the account) frosts with it: half-clear
-       surface-container-lowest, so the material shows through clean. */
-    --sidebar-card: color-mix(
-        in srgb,
-        var(--md-sys-color-surface-container-lowest) calc(50% + 50% * var(--frost-cover)),
-        transparent
-    );
     background: transparent;
 }
 
@@ -200,11 +193,6 @@
     --sidebar: color-mix(
         in srgb,
         var(--md-sys-color-surface-container) calc(65% + 35% * var(--frost-cover)),
-        transparent
-    );
-    --sidebar-card: color-mix(
-        in srgb,
-        var(--md-sys-color-surface-container-high) calc(50% + 50% * var(--frost-cover)),
         transparent
     );
 }

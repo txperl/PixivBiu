@@ -97,6 +97,18 @@ function DropdownMenuItem({
     );
 }
 
+// A menu item that is a link: an <a>, so it navigates as one (new tab,
+// external). Styled as a default item.
+function DropdownMenuLinkItem({ className, ...props }: MenuPrimitive.LinkItem.Props) {
+    return (
+        <MenuPrimitive.LinkItem
+            data-slot="dropdown-menu-item"
+            className={cn(MENU_ITEM, "group/dropdown-menu-item data-highlighted:**:text-primary-foreground", className)}
+            {...props}
+        />
+    );
+}
+
 function DropdownMenuSub({ ...props }: MenuPrimitive.SubmenuRoot.Props) {
     return <MenuPrimitive.SubmenuRoot data-slot="dropdown-menu-sub" {...props} />;
 }
@@ -233,6 +245,7 @@ export {
     DropdownMenuGroup,
     DropdownMenuItem,
     DropdownMenuLabel,
+    DropdownMenuLinkItem,
     DropdownMenuPortal,
     DropdownMenuRadioGroup,
     DropdownMenuRadioItem,
