@@ -52,7 +52,6 @@ export function illustZoomUrl(illust: Illust, pageIndex: number): string {
 
 export type ListRecommendedParams = {
     type?: IllustType;
-    includeRankingIllusts?: boolean;
     offset?: number;
 };
 
@@ -63,7 +62,6 @@ export async function listRecommended(
         params: {
             query: {
                 type: params.type,
-                include_ranking_illusts: params.includeRankingIllusts,
                 offset: params.offset,
             },
         },

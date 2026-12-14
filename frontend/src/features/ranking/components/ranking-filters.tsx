@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { RANKING_PERIODS, RANKING_VARIANTS, type RankingPeriod, type RankingVariantKey } from "@/features/ranking/api";
 import { useMessages } from "@/i18n";
@@ -46,9 +47,11 @@ type RankingFiltersProps = {
     variantKey: RankingVariantKey;
     onPeriodChange: (next: RankingPeriod) => void;
     onVariantChange: (key: RankingVariantKey) => void;
+    // At the end of the period row, e.g. the filtered count.
+    trailing?: ReactNode;
 };
 
-function RankingFilters({ period, variantKey, onPeriodChange, onVariantChange }: RankingFiltersProps) {
+function RankingFilters({ period, variantKey, onPeriodChange, onVariantChange, trailing }: RankingFiltersProps) {
     const m = useMessages();
     const variants = RANKING_VARIANTS[period];
 
@@ -71,6 +74,7 @@ function RankingFilters({ period, variantKey, onPeriodChange, onVariantChange }:
                         </Button>
                     );
                 })}
+                {trailing && <div className="ml-auto">{trailing}</div>}
             </div>
 
             {variants.length > 1 && (

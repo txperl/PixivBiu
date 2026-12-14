@@ -1,13 +1,13 @@
 import { Radio } from "@base-ui/react/radio";
 import { RadioGroup } from "@base-ui/react/radio-group";
 import { useId } from "react";
+import Segmented from "@/components/segmented";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useMessages } from "@/i18n";
 import { type ColorModePreference, useColorMode } from "@/lib/theme/color-mode";
 import { schemePrimary } from "@/lib/theme/dynamic-color";
 import { SEED_COLORS, type SeedColorId, setSeedColor, useSeedColor } from "@/lib/theme/seed-color";
 import { crossfadeColorMode, crossfadeTheme } from "@/lib/theme/theme-transition";
-import { Segmented } from "./segmented";
 import { SettingsRow } from "./settings-row";
 
 // Appearance: light/dark and the theme colour. Both are local preferences
@@ -41,8 +41,9 @@ function ColorModeRow() {
                 <Segmented
                     items={items}
                     value={preference}
-                    labelId={labelId}
+                    aria-labelledby={labelId}
                     onChange={(next) => crossfadeColorMode(next as ColorModePreference)}
+                    className="grid @lg:inline-grid @lg:w-auto w-full"
                 />
             </div>
         </SettingsRow>

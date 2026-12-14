@@ -1,6 +1,7 @@
 import { HugeiconsIcon } from "@hugeicons/react";
 import { type MouseEvent, memo, useEffect, useRef, useState } from "react";
 import Avatar from "@/components/avatar";
+import PagesIcon from "@/components/pages-icon";
 import PximgImage from "@/components/pximg-image";
 import { Popover, PopoverContent } from "@/components/ui/popover";
 import IllustDownloadButton from "@/features/downloads/components/illust-download-button";
@@ -13,7 +14,7 @@ import { notePreviewOpen, previewOpenDelay } from "@/features/search/preview-int
 import UserLink from "@/features/users/components/user-link";
 import { useMessages } from "@/i18n";
 import { hueFromId } from "@/lib/format";
-import { CheckIcon, PagesIcon } from "@/lib/icons";
+import { CheckIcon } from "@/lib/icons";
 import { cn } from "@/lib/utils";
 
 type IllustCardProps = {
@@ -165,7 +166,7 @@ function IllustCard({
                 <div className="pointer-events-none absolute top-3.5 right-3.5">
                     {illust.page_count > 1 && (
                         <div className="flex items-center gap-1 rounded-full bg-chip px-2 py-[3px] font-mono text-[10.5px] text-white transition-opacity duration-150 group-hover:opacity-0">
-                            <HugeiconsIcon icon={PagesIcon} size={11} strokeWidth={1.5} />
+                            <PagesIcon size={10} />
                             {illust.page_count}
                         </div>
                     )}

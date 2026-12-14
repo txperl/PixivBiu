@@ -1,8 +1,10 @@
+import { HugeiconsIcon } from "@hugeicons/react";
 import { format, parse, startOfToday } from "date-fns";
-import { LazyCalendar, useCalendarPreload } from "@/components/lazy-calendar";
-import { Button } from "@/components/ui/button";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { CalendarPopoverContent, LazyCalendar, useCalendarPreload } from "@/components/lazy-calendar";
+import PillButton from "@/components/pill-button";
+import { Popover, PopoverTrigger } from "@/components/ui/popover";
 import { useMessages } from "@/i18n";
+import { ChevronDownIcon } from "@/lib/icons";
 
 const DATE_FORMAT = "yyyy-MM-dd";
 
@@ -28,16 +30,24 @@ function RankingDatePicker({ date, onDateChange }: RankingDatePickerProps) {
         <Popover>
             <PopoverTrigger
                 render={
+                    // A subheading to the title: on its baseline, in the quiet outline
+                    // colour, with no frame; hover and the open popup bring it forward.
                     <button
                         type="button"
                         aria-label={m.ranking_date_pick_aria({ date: label })}
-                        className="-mx-1.5 cursor-pointer rounded px-1.5 py-0.5 text-foreground text-xl underline decoration-1 decoration-foreground/30 decoration-dashed underline-offset-[6px] transition-colors hover:bg-foreground/4 hover:text-foreground/90 hover:decoration-foreground/60 data-popup-open:bg-foreground/4 data-popup-open:text-foreground/90 data-popup-open:decoration-foreground/60"
+                        className="-mr-2 -ml-0.5 inline-flex cursor-pointer items-baseline gap-1.5 rounded-lg px-2 py-0.5 font-medium text-2xl text-outline tabular-nums outline-none transition-colors duration-150 ease-standard hover:bg-foreground/5 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 data-popup-open:bg-foreground/5 data-popup-open:text-foreground"
                     >
                         {label}
+                        <HugeiconsIcon
+                            icon={ChevronDownIcon}
+                            size={16}
+                            strokeWidth={2}
+                            className="shrink-0 in-data-popup-open:rotate-180 self-center transition-transform duration-150 ease-standard motion-reduce:transition-none"
+                        />
                     </button>
                 }
             />
-            <PopoverContent className="w-auto p-0" align="start">
+            <CalendarPopoverContent>
                 <LazyCalendar
                     className="min-w-64"
                     mode="single"
@@ -46,18 +56,12 @@ function RankingDatePicker({ date, onDateChange }: RankingDatePickerProps) {
                     onSelect={(next) => onDateChange(next ? format(next, DATE_FORMAT) : undefined)}
                     disabled={{ after: today }}
                 />
-                <div className="flex justify-end border-t px-2.5 py-2">
-                    <Button
-                        type="button"
-                        size="sm"
-                        variant="ghost"
-                        disabled={!date}
-                        onClick={() => onDateChange(undefined)}
-                    >
+                <div className="flex justify-end border-hairline border-t px-3 py-2.5">
+                    <PillButton tone="quiet" disabled={!date} onClick={() => onDateChange(undefined)}>
                         {m.common_today()}
-                    </Button>
+                    </PillButton>
                 </div>
-            </PopoverContent>
+            </CalendarPopoverContent>
         </Popover>
     );
 }

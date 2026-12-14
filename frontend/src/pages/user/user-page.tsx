@@ -15,7 +15,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useFilterPanel } from "@/features/activity-bar";
 import { useAuth } from "@/features/auth";
 import { useIllustSelection } from "@/features/downloads";
-import { FilteredEmpty, useFilteredIllusts } from "@/features/filter";
+import { FilteredCount, FilteredEmpty, useFilteredIllusts } from "@/features/filter";
 import { bookmarkRevisionKey, cachedStateOptions } from "@/features/illusts/bookmark-state";
 import { useBookmarkTags } from "@/features/illusts/use-bookmark-tags";
 import type { Illust } from "@/features/search/api";
@@ -411,8 +411,6 @@ function UserPage() {
                   specialFilters,
                   specialFiltersActiveCount,
                   onResetSpecialFilters: resetSpecialFilters,
-                  totalBefore,
-                  totalAfter,
               },
     );
 
@@ -499,6 +497,7 @@ function UserPage() {
                     items={visibleTabs.map((t) => ({ value: t, label: tabLabel(m, t) }))}
                     data-bookmark-tag-bar={isMe && isBookmarkTab(tab) ? "" : undefined}
                     handoffKey={`user-tabs:${userId}`}
+                    trailing={<FilteredCount count={list.isSuccess && !isWalking ? totalAfter : undefined} />}
                     // Stuck, the bar keeps 16px above the tabs; the negative margin
                     // lays that over the page gap, so nothing moves before it sticks.
                     className={cn(isMe && isBookmarkTab(tab) && "sticky top-0 z-20 -mt-4 bg-background pt-4")}

@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
+import PillButton, { pillButtonVariants } from "@/components/pill-button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { usePatchCachedAuthorFollow } from "@/features/illusts/use-patch-cached-illust";
 import { addFollow, deleteFollow } from "@/features/users/api";
@@ -37,7 +38,8 @@ function FollowButton({ userId, initialIsFollowed, className }: FollowButtonProp
         return (
             <span
                 className={cn(
-                    "shrink-0 select-none rounded-full border border-border px-2.5 py-1 text-[11px] text-muted-foreground/70",
+                    pillButtonVariants({ tone: "quiet" }),
+                    "pointer-events-none select-none text-muted-foreground/70",
                     className,
                 )}
             >
@@ -66,16 +68,16 @@ function FollowButton({ userId, initialIsFollowed, className }: FollowButtonProp
     };
 
     const button = (
-        <button
-            type="button"
+        <PillButton
             onClick={onClick}
             disabled={pending}
             aria-pressed={followed}
+            // Outlined while not following, filled once following; hovering a follow
+            // offers to undo it.
+            tone={followed ? "filled" : "outline"}
             className={cn(
-                "group/follow shrink-0 cursor-pointer select-none rounded-full px-2.5 py-1 text-[11px] transition-colors disabled:cursor-wait disabled:opacity-60",
-                followed
-                    ? "bg-primary/10 text-primary hover:bg-destructive/10 hover:text-destructive"
-                    : "border border-border text-muted-foreground hover:border-primary/40 hover:bg-primary/5 hover:text-primary",
+                "group/follow select-none",
+                followed && "hover:bg-destructive/10 hover:text-destructive",
                 errorTitle && "ring-1 ring-destructive/40",
                 className,
             )}
@@ -88,7 +90,7 @@ function FollowButton({ userId, initialIsFollowed, className }: FollowButtonProp
             ) : (
                 m.user_follow_action()
             )}
-        </button>
+        </PillButton>
     );
 
     if (!errorTitle) return button;

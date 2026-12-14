@@ -1,19 +1,28 @@
 import { Toggle } from "@base-ui/react/toggle";
 import { ToggleGroup } from "@base-ui/react/toggle-group";
 import { useLayoutEffect, useRef } from "react";
+import { cn } from "@/lib/utils";
 
-export interface SegmentedItem {
-    value: string;
+export type SegmentedItem<T extends string = string> = {
+    value: T;
     label: string;
-}
+};
 
-interface SegmentedProps {
-    items: SegmentedItem[];
-    value: string;
-    labelId: string;
-    describedBy?: string;
-    onChange: (value: string) => void;
-}
+type SegmentedProps<T extends string> = {
+    items: ReadonlyArray<SegmentedItem<T>>;
+    value: T;
+    onChange: (value: T) => void;
+    // sm: the filter panel's and the bookmark editor's denser track.
+    size?: "default" | "sm";
+    // Stretch over the container: each choice takes its label's width plus an
+    // equal share of the rest. Otherwise the choices share one column width.
+    fill?: boolean;
+    disabled?: boolean;
+    className?: string;
+    "aria-label"?: string;
+    "aria-labelledby"?: string;
+    "aria-describedby"?: string;
+};
 
 // Moves the selection pill onto the pressed choice. Without `animate` the
 // transition is suspended for the write (then a reflow, then restored), so
@@ -34,15 +43,24 @@ function placePill(group: HTMLElement, pill: HTMLElement, animate: boolean) {
     }
 }
 
-// A few named choices side by side. The selection is a pill that slides to
-// the picked choice (transitions.dev "tabs sliding": transform + width,
-// 250ms, smooth-out ease). Arrow keys move between choices; picking the
-// current one again is a no-op.
-export function Segmented({ items, value, labelId, describedBy, onChange }: SegmentedProps) {
+// A few named choices side by side on a muted track. The selection is a raised
+// pill that slides to the picked choice (transitions.dev "tabs sliding":
+// transform + width, 200ms, emphasized ease). Arrow keys move between choices;
+// picking the current one again is a no-op.
+function Segmented<T extends string>({
+    items,
+    value,
+    onChange,
+    size = "default",
+    fill = false,
+    disabled,
+    className,
+    ...aria
+}: SegmentedProps<T>) {
     const groupRef = useRef<HTMLDivElement>(null);
     const pillRef = useRef<HTMLSpanElement>(null);
     const mountedRef = useRef(false);
-    const itemsKey = items.map((item) => item.value).join("\u0000");
+    const itemsKey = items.map((item) => `${item.value}\u0001${item.label}`).join("\u0000");
 
     // Snap on mount (and when a kept-alive page is shown again) and on every
     // resize. The observer lives here, not in the effect below: a new observer
@@ -67,31 +85,44 @@ export function Segmented({ items, value, labelId, describedBy, onChange }: Segm
         if (groupRef.current && pillRef.current) placePill(groupRef.current, pillRef.current, true);
     }, [value, itemsKey]);
 
+    const sm = size === "sm";
     return (
         <ToggleGroup
             ref={groupRef}
             value={[value]}
-            aria-labelledby={labelId}
-            aria-describedby={describedBy}
-            className="relative grid @lg:inline-grid @lg:w-auto w-full auto-cols-fr grid-flow-col rounded-full bg-muted p-0.5 transition-colors duration-200 ease-emphasized motion-reduce:transition-none"
+            disabled={disabled}
+            {...aria}
+            className={cn(
+                "relative rounded-full bg-muted",
+                sm ? "p-[3px] text-xs" : "p-0.5 text-sm",
+                fill ? "flex w-full" : "inline-grid auto-cols-fr grid-flow-col",
+                className,
+            )}
             onValueChange={(next, details) => {
                 if (!next[0]) {
                     details.cancel();
                     return;
                 }
-                onChange(next[0]);
+                onChange(next[0] as T);
             }}
         >
             <span
                 ref={pillRef}
                 aria-hidden
-                className="pointer-events-none absolute top-0.5 left-0 h-7 w-0 rounded-full bg-background opacity-0 shadow-sm ring-1 ring-foreground/5 transition-[transform,width,background-color] duration-200 ease-emphasized will-change-[transform,width] motion-reduce:transition-none"
+                className={cn(
+                    "pointer-events-none absolute left-0 h-7 w-0 rounded-full bg-background opacity-0 shadow-sm ring-1 ring-foreground/5 transition-[transform,width,background-color] duration-200 ease-emphasized will-change-[transform,width] motion-reduce:transition-none",
+                    sm ? "top-[3px]" : "top-0.5",
+                )}
             />
             {items.map((item) => (
                 <Toggle
                     key={item.value}
                     value={item.value}
-                    className="relative z-10 h-7 min-w-9 cursor-pointer whitespace-nowrap rounded-full px-2.5 text-muted-foreground text-sm tabular-nums outline-none transition-colors duration-200 ease-emphasized hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 aria-pressed:text-foreground motion-reduce:transition-none"
+                    className={cn(
+                        "relative z-10 h-7 min-w-9 cursor-pointer whitespace-nowrap rounded-full text-muted-foreground tabular-nums outline-none transition-colors duration-200 ease-emphasized hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-default aria-pressed:font-medium aria-pressed:text-foreground motion-reduce:transition-none",
+                        sm ? "px-3" : "px-2.5",
+                        fill && "flex-auto",
+                    )}
                 >
                     {item.label}
                 </Toggle>
@@ -99,3 +130,5 @@ export function Segmented({ items, value, labelId, describedBy, onChange }: Segm
         </ToggleGroup>
     );
 }
+
+export default Segmented;

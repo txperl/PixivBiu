@@ -13,9 +13,13 @@ const options = (visibleIds = [1, 2, 3], identity = "page:1") => ({ identity, vi
 const ids = (store: IllustSelectionStore) => [...store.getSnapshot().selected];
 
 describe("illustration selection", () => {
-    test("the toolbar toggles select-all and deselect, keeping zero-selection mode open", () => {
+    test("select all completes a partial selection; deselect all keeps zero-selection mode open", () => {
         const store = new IllustSelectionStore(options());
         store.toggle(2);
+        expect(store.allSelected).toBe(false);
+        store.toggleAll();
+        expect(ids(store)).toEqual([1, 2, 3]);
+        expect(store.allSelected).toBe(true);
         store.toggleAll();
         expect(ids(store)).toEqual([]);
         expect(store.getSnapshot().mode).toBe(true);
@@ -47,9 +51,9 @@ describe("illustration selection", () => {
         store.configure(options([1, 2, 3, 4]));
         expect(ids(store)).toEqual([1, 2]);
         store.toggleAll();
-        expect(ids(store)).toEqual([]);
-        store.toggleAll();
         expect(ids(store)).toEqual([1, 2, 3, 4]);
+        store.toggleAll();
+        expect(ids(store)).toEqual([]);
     });
 
     test("filter/refetch removes only missing selections; no intersection exits", () => {

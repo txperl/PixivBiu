@@ -57,9 +57,10 @@ function ItemBody({ item }: { item: NavItemDef }) {
 }
 
 const baseClass =
-    "flex h-10 w-full cursor-pointer items-center gap-3 rounded-xl px-4 text-left text-sm transition-colors";
-const activeClass = "bg-secondary text-secondary-foreground";
-const inactiveClass = "text-muted-foreground hover:bg-sidebar-accent";
+    "flex h-[38px] w-full cursor-pointer items-center gap-2.5 rounded-xl px-3.5 text-left text-sm outline-none transition-colors duration-150 ease-standard focus-visible:ring-3 focus-visible:ring-ring/50";
+const activeClass = "bg-secondary font-medium text-secondary-foreground";
+// Hover stays a tint, so it never reads as the current section.
+const inactiveClass = "text-muted-foreground hover:bg-foreground/5 hover:text-foreground";
 const disabledClass = "text-muted-foreground/60 cursor-not-allowed";
 
 type NavItemProps = {
@@ -172,22 +173,13 @@ function Nav() {
     ];
 
     return (
-        <nav className="flex flex-col gap-4">
+        <nav className="mt-7 flex flex-col gap-[23px]">
             {groups.map((g) => (
-                <div key={g.id}>
-                    <div className="px-4 pb-2 font-medium text-[11px] text-muted-foreground tracking-wider">
-                        {g.label}
-                    </div>
-                    <div className="flex flex-col gap-1">
-                        {g.items.map((item) => (
-                            <NavItem
-                                key={item.id}
-                                item={item}
-                                active={item.id === activeSection}
-                                selfUserId={selfUserId}
-                            />
-                        ))}
-                    </div>
+                <div key={g.id} className="flex flex-col gap-1">
+                    <div className="mb-1.5 pl-4 font-medium text-[11px] text-outline tracking-[0.06em]">{g.label}</div>
+                    {g.items.map((item) => (
+                        <NavItem key={item.id} item={item} active={item.id === activeSection} selfUserId={selfUserId} />
+                    ))}
                 </div>
             ))}
         </nav>

@@ -9,7 +9,7 @@ import Pager from "@/components/pager";
 import SectionTabs from "@/components/section-tabs";
 import { useFilterPanel } from "@/features/activity-bar";
 import { useIllustSelection } from "@/features/downloads";
-import { FilteredEmpty, useFilteredIllusts } from "@/features/filter";
+import { FilteredCount, FilteredEmpty, useFilteredIllusts } from "@/features/filter";
 import {
     DEFAULT_SEARCH_ILLUST_SORT,
     DEFAULT_SEARCH_TARGET,
@@ -248,8 +248,6 @@ function SearchResults({ keyword }: SearchResultsProps) {
         specialFilters,
         specialFiltersActiveCount,
         onResetSpecialFilters: resetSpecialFilters,
-        totalBefore: type === "illust" ? totalBefore : 0,
-        totalAfter: type === "illust" ? totalAfter : 0,
     });
 
     // Record the keyword once the active query succeeds (v5 has no onSuccess). Once per
@@ -291,6 +289,7 @@ function SearchResults({ keyword }: SearchResultsProps) {
                     { value: "illust", label: m.search_results_tab_illust() },
                     { value: "user", label: m.search_results_tab_user() },
                 ]}
+                trailing={<FilteredCount count={type === "illust" && illustQuery.isSuccess ? totalAfter : undefined} />}
             />
 
             <ListLoadingOverlay active={activeQuery.isPlaceholderData || refreshing}>

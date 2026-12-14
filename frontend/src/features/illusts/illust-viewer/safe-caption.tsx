@@ -57,7 +57,12 @@ function renderLine(line: string, keyBase: string): ReactNode[] {
 export function SafeCaption({ html, className }: { html: string; className?: string }) {
     const lines = useMemo(() => html.split(/<br\s*\/?>/i), [html]);
     return (
-        <div className={cn("*:[a]:text-primary *:[a]:underline *:[a]:underline-offset-2", className)}>
+        <div
+            className={cn(
+                "*:[a]:text-primary *:[a]:underline *:[a]:decoration-primary/30 *:[a]:underline-offset-[3px] *:[a]:transition-colors *:[a]:hover:decoration-primary",
+                className,
+            )}
+        >
             {lines.map((line, idx) => (
                 // biome-ignore lint/suspicious/noArrayIndexKey: caption lines are a static, ordered split
                 <Fragment key={idx}>

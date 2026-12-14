@@ -10,7 +10,7 @@ import PageHeader from "@/components/page-header";
 import Pager from "@/components/pager";
 import { useFilterPanel } from "@/features/activity-bar";
 import { useIllustSelection } from "@/features/downloads";
-import { FilteredEmpty, useFilteredIllusts } from "@/features/filter";
+import { FilteredCount, FilteredEmpty, useFilteredIllusts } from "@/features/filter";
 import {
     DEFAULT_RANKING_MODE,
     isRankingMode,
@@ -87,8 +87,6 @@ function RankingPage() {
         specialFilters: null,
         specialFiltersActiveCount: 0,
         onResetSpecialFilters: null,
-        totalBefore,
-        totalAfter,
     });
 
     const updateParams = (patch: Record<string, string | undefined>, resetPage = false) => {
@@ -132,6 +130,7 @@ function RankingPage() {
                 variantKey={variantKey}
                 onPeriodChange={onPeriodChange}
                 onVariantChange={onVariantChange}
+                trailing={<FilteredCount count={isPending || isError ? undefined : totalAfter} />}
             />
 
             <ListLoadingOverlay active={isPlaceholderData}>

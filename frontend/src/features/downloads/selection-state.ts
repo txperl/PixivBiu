@@ -148,10 +148,16 @@ export class IllustSelectionStore {
         this.update({ selected, mode: selected.size > 0, result: null });
     };
 
-    // Match the filter-panel action: any selection clears, zero selection selects all.
+    /** Whether every visible work is selected (Select all then reads Deselect all). */
+    get allSelected() {
+        const { selected, visibleIds } = this.snapshot;
+        return visibleIds.length > 0 && visibleIds.every((id) => selected.has(id));
+    }
+
+    // Select all, from any partial selection; once everything is selected, clear.
     toggleAll = () => {
         if (!this.editable) return;
-        const selected = new Set(this.snapshot.selected.size > 0 ? [] : this.snapshot.visibleIds);
+        const selected = new Set(this.allSelected ? [] : this.snapshot.visibleIds);
         this.revision++;
         this.update({ selected, mode: true, result: null });
     };

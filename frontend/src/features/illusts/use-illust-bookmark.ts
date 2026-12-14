@@ -175,9 +175,11 @@ export function useIllustBookmark({ illustId, isBookmarked, bookmarkCount, loadD
             invalidateLists();
         },
     });
-    const submit = async (add: boolean, restrict?: Restrict, tags?: string[]) => {
+    // `queue` waits behind a write still in flight (the mutation scope runs them in
+    // order) instead of refusing it: the editor's autosave must not drop a change.
+    const submit = async (add: boolean, restrict?: Restrict, tags?: string[], queue = false) => {
         if (session.current.generation !== generation || session.current.signal.aborted) return false;
-        if (client.isMutating({ mutationKey, exact: true }) > 0) return false;
+        if (!queue && client.isMutating({ mutationKey, exact: true }) > 0) return false;
         const normalized = tags == null ? undefined : normalizeBookmarkTags(tags);
         if (normalized && !validBookmarkTags(normalized)) {
             setErrorTitle(m.bookmark_tag_invalid());
@@ -288,8 +290,8 @@ export function useIllustBookmark({ illustId, isBookmarked, bookmarkCount, loadD
             if (bookmarked && restrict === value) return;
             void submit(true, value);
         },
-        save: (value: Restrict | undefined, tags?: string[]) => submit(true, value, tags),
-        remove: () => submit(false),
+        save: (value: Restrict | undefined, tags?: string[], queue = false) => submit(true, value, tags, queue),
+        remove: (queue = false) => submit(false, undefined, undefined, queue),
     };
 }
 

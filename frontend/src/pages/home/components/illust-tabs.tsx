@@ -8,7 +8,7 @@ import LeapyLoading from "@/components/series-leapy/leapy-loading";
 import { Button } from "@/components/ui/button";
 import { useFilterPanel } from "@/features/activity-bar";
 import { useIllustSelection } from "@/features/downloads";
-import { FilteredEmpty, useFilteredIllusts } from "@/features/filter";
+import { FilteredCount, FilteredEmpty, useFilteredIllusts } from "@/features/filter";
 import {
     followingInfiniteQueryOptions,
     type IllustType,
@@ -26,19 +26,16 @@ import { cn } from "@/lib/utils";
 
 export type TabId = "for-you" | "week" | "follow";
 
-type ForYouParams = { type: IllustType | undefined; includeRankingIllusts: boolean };
+type ForYouParams = { type: IllustType | undefined };
 type FollowParams = { restrict: Restrict };
 
 const TAB_IDS: ReadonlyArray<TabId> = ["for-you", "week", "follow"];
 
-const DEFAULT_FOR_YOU: ForYouParams = { type: undefined, includeRankingIllusts: true };
+const DEFAULT_FOR_YOU: ForYouParams = { type: undefined };
 const DEFAULT_FOLLOW: FollowParams = { restrict: "public" };
 
 function countForYouActive(p: ForYouParams): number {
-    let n = 0;
-    if (p.type !== DEFAULT_FOR_YOU.type) n++;
-    if (p.includeRankingIllusts !== DEFAULT_FOR_YOU.includeRankingIllusts) n++;
-    return n;
+    return p.type !== DEFAULT_FOR_YOU.type ? 1 : 0;
 }
 
 function countFollowActive(p: FollowParams): number {
@@ -75,10 +72,7 @@ function HomeIllustTabs({ activeTab, onActiveTabChange }: HomeIllustTabsProps) {
     // grid on screen while a same-tab filter change reloads (matching the old refresh-over-
     // grid). A tab switch reads a different query, so each tab shows its own cache/skeleton
     // with no cross-tab bleed. TanStack handles dedup/races, replacing the old version refs.
-    const forYouOptions = recommendedInfiniteQueryOptions({
-        type: forYou.type,
-        includeRankingIllusts: forYou.includeRankingIllusts,
-    });
+    const forYouOptions = recommendedInfiniteQueryOptions({ type: forYou.type });
     const weekOptions = weekRankingInfiniteQueryOptions();
     const followOptions = followingInfiniteQueryOptions({ restrict: follow.restrict });
 
@@ -123,9 +117,7 @@ function HomeIllustTabs({ activeTab, onActiveTabChange }: HomeIllustTabsProps) {
             return (
                 <RecommendedSpecialFilters
                     type={forYou.type}
-                    includeRankingIllusts={forYou.includeRankingIllusts}
                     onTypeChange={(v) => setForYou((p) => ({ ...p, type: v }))}
-                    onIncludeRankingChange={(v) => setForYou((p) => ({ ...p, includeRankingIllusts: v }))}
                 />
             );
         }
@@ -138,7 +130,7 @@ function HomeIllustTabs({ activeTab, onActiveTabChange }: HomeIllustTabsProps) {
             );
         }
         return null;
-    }, [activeTab, forYou.type, forYou.includeRankingIllusts, follow.restrict]);
+    }, [activeTab, forYou.type, follow.restrict]);
 
     const specialFiltersActiveCount =
         activeTab === "for-you" ? countForYouActive(forYou) : activeTab === "follow" ? countFollowActive(follow) : 0;
@@ -152,8 +144,6 @@ function HomeIllustTabs({ activeTab, onActiveTabChange }: HomeIllustTabsProps) {
         specialFilters,
         specialFiltersActiveCount,
         onResetSpecialFilters: resetSpecialFilters,
-        totalBefore,
-        totalAfter,
     });
 
     const handleTabChange = (v: TabId) => {
@@ -179,19 +169,22 @@ function HomeIllustTabs({ activeTab, onActiveTabChange }: HomeIllustTabsProps) {
                 onValueChange={handleTabChange}
                 items={TAB_IDS.map((id) => ({ value: id, label: tabLabel(m, id) }))}
                 trailing={
-                    <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        onClick={handleRefresh}
-                        disabled={query.isFetching}
-                        aria-label={m.common_refresh()}
-                    >
-                        <HugeiconsIcon
-                            icon={RefreshIcon}
-                            strokeWidth={1.5}
-                            className={cn(refreshSpinning && "animate-spin motion-reduce:animate-none")}
-                        />
-                    </Button>
+                    <>
+                        <FilteredCount count={query.isPending ? undefined : totalAfter} />
+                        <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            onClick={handleRefresh}
+                            disabled={query.isFetching}
+                            aria-label={m.common_refresh()}
+                        >
+                            <HugeiconsIcon
+                                icon={RefreshIcon}
+                                strokeWidth={1.5}
+                                className={cn(refreshSpinning && "animate-spin motion-reduce:animate-none")}
+                            />
+                        </Button>
+                    </>
                 }
             />
 

@@ -1,74 +1,91 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-    type BookmarkStatus,
-    type BookmarkStatusState,
-    bookmarkStatus,
-    registeredBookmarkTags,
-} from "./bookmark-state";
-import { createBookmarkTagWriter } from "./bookmark-tag-writer";
+import type { Restrict } from "./api";
+import { registeredBookmarkTags, validBookmarkTags } from "./bookmark-state";
 import { type IllustBookmark, useBookmarkDetailQuery } from "./use-illust-bookmark";
 
-// Query owns saved metadata. Local selection exists only for an accepted tag batch.
+type Draft = { restrict: Restrict; tags: string[] };
+
+// How long the editor waits after a change before saving it, so a few quick
+// picks become one request.
+const SAVE_DELAY_MS = 450;
+
+// The bookmark's visibility and tags as edited: each change saves itself (a
+// short debounce, then one request; writes queue behind one in flight), and
+// closing the editor saves what is left at once. On an unsaved work the first
+// change makes the bookmark. Until the user changes
+// something, the draft follows the saved bookmark, so a detail refetch while
+// the editor opens still shows the latest state.
 export function useBookmarkEditor(bookmark: IllustBookmark) {
     const detail = useBookmarkDetailQuery(bookmark);
-    const registered = useMemo(() => registeredBookmarkTags(detail.data), [detail.data]);
-    const [ready, setReady] = useState(false);
-    const [selection, setSelection] = useState<string[]>([]);
-    const [tagSaving, setTagSaving] = useState(false);
-    const mounted = useRef(false);
-    const writer = useRef<ReturnType<typeof createBookmarkTagWriter> | null>(null);
-    useEffect(() => {
-        mounted.current = true;
-        return () => {
-            mounted.current = false;
-        };
-    }, []);
-    useEffect(() => {
-        if (writer.current) {
-            if (!tagSaving && !bookmark.pending && detail.data) writer.current.synchronize(registered);
-            return;
-        }
-        if (bookmark.pending || detail.isFetching || detail.isError || !detail.data) return;
-        writer.current = createBookmarkTagWriter({
-            initial: registered,
-            // Capture this account/artwork's command. A queued edit must never bind
-            // itself to a new account; the command also checks session generation.
-            save: (next) => bookmark.save(undefined, next),
-            onChange: (next) => {
-                if (mounted.current) setSelection(next);
-            },
-            onSaving: (saving) => {
-                if (mounted.current) setTagSaving(saving);
-            },
-        });
-        setReady(true);
-    }, [detail.data, detail.isFetching, detail.isError, bookmark.pending, bookmark.save, registered, tagSaving]);
+    const saved = useMemo(
+        () =>
+            detail.data
+                ? {
+                      restrict: detail.data.is_bookmarked ? detail.data.restrict : ("public" as Restrict),
+                      tags: registeredBookmarkTags(detail.data),
+                  }
+                : null,
+        [detail.data],
+    );
+    const [draft, setDraft] = useState<Draft | null>(null);
+    // Each change bumps the version; `sent` is the last version handed to a save.
+    const [version, setVersion] = useState(0);
+    const sent = useRef(0);
+    // Counts this editor's landed saves (the field flashes a check on each).
+    const [savedCount, setSavedCount] = useState(0);
 
-    const phase = ready && detail.data ? "ready" : detail.isError && !detail.isFetching ? "error" : "loading";
-    const saving = tagSaving || bookmark.pending;
-    const status: BookmarkStatusState =
-        phase === "ready" && detail.data
-            ? { phase, value: bookmarkStatus(detail.data), disabled: saving }
-            : { phase: phase === "error" ? "error" : "loading" };
-    const changeTags = (tags: string[]) => {
-        const current = writer.current;
-        if (phase !== "ready" || !current || (bookmark.pending && !current.pending)) return false;
-        if (!current.pending) current.synchronize(registered);
-        current.change(tags);
-        return true;
+    const restrict = draft?.restrict ?? saved?.restrict ?? "public";
+    const tags = draft?.tags ?? saved?.tags ?? [];
+    const ready = saved !== null;
+    const valid = validBookmarkTags(tags);
+
+    const latest = useRef({ bookmark, restrict, tags, valid });
+    latest.current = { bookmark, restrict, tags, valid };
+    const flush = useRef(() => {});
+    flush.current = () => {
+        if (version <= sent.current) return;
+        sent.current = version;
+        const now = latest.current;
+        if (!now.valid) return;
+        void now.bookmark.save(now.restrict, now.tags, true).then((ok) => {
+            if (ok) setSavedCount((n) => n + 1);
+        });
     };
-    const changeStatus = (value: BookmarkStatus) => {
-        if (status.phase !== "ready" || bookmark.pending || writer.current?.pending || value === status.value) return;
-        if (value === "none") void bookmark.remove();
-        else void bookmark.save(value);
+    useEffect(() => {
+        if (version === 0) return;
+        const timer = setTimeout(() => flush.current(), SAVE_DELAY_MS);
+        return () => clearTimeout(timer);
+    }, [version]);
+    // Closing the editor saves a change still waiting for its delay.
+    useEffect(() => () => flush.current(), []);
+
+    const change = (next: Draft) => {
+        if (!ready) return;
+        setDraft(next);
+        setVersion((v) => v + 1);
     };
+
     return {
-        status,
-        values: phase === "ready" && tagSaving ? selection : registered,
-        loading: phase === "loading",
-        saving,
-        tagsDisabled: phase !== "ready" || (bookmark.pending && !tagSaving),
-        changeTags,
-        changeStatus,
+        detail,
+        ready,
+        restrict,
+        tags,
+        valid,
+        savedCount,
+        setRestrict: (next: Restrict) => change({ restrict: next, tags }),
+        setTags: (next: string[]) => change({ restrict, tags: next }),
+        // Saves the draft now: the footer's Bookmark, or Retry after a failed save.
+        saveNow: () => {
+            if (!ready || !valid) return;
+            sent.current = version;
+            void bookmark.save(restrict, tags, true).then((ok) => {
+                if (ok) setSavedCount((n) => n + 1);
+            });
+        },
+        remove: () => {
+            // A change still waiting would only re-add what is being removed.
+            sent.current = version;
+            return bookmark.remove(true);
+        },
     };
 }

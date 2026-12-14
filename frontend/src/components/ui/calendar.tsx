@@ -1,32 +1,35 @@
 "use client";
 
-import { ArrowDownIcon, ArrowLeftIcon, ArrowRightIcon } from "@hugeicons/core-free-icons";
+import { ArrowDown01Icon, ArrowLeft01Icon, ArrowRight01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import * as React from "react";
 import { type DayButton, DayPicker, getDefaultClassNames, type Locale } from "react-day-picker";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+
+// Month navigation: quiet round icon buttons, as the viewer's controls.
+const NAV_BUTTON =
+    "flex size-(--cell-size) cursor-pointer select-none items-center justify-center rounded-full p-0 text-muted-foreground outline-none transition-colors duration-150 ease-standard hover:bg-foreground/5 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 aria-disabled:pointer-events-none aria-disabled:opacity-40";
 
 function Calendar({
     className,
     classNames,
     showOutsideDays = true,
     captionLayout = "label",
-    buttonVariant = "ghost",
     locale,
     formatters,
     components,
     ...props
-}: React.ComponentProps<typeof DayPicker> & {
-    buttonVariant?: React.ComponentProps<typeof Button>["variant"];
-}) {
+}: React.ComponentProps<typeof DayPicker>) {
     const defaultClassNames = getDefaultClassNames();
 
     return (
         <DayPicker
             showOutsideDays={showOutsideDays}
             className={cn(
-                "group/calendar bg-background in-data-[slot=card-content]:bg-transparent in-data-[slot=popover-content]:bg-transparent p-2 [--cell-radius:var(--radius-md)] [--cell-size:--spacing(7)]",
+                // The app's popover language: 32px round cells, the chosen day on the
+                // secondary fill, today in primary text, quiet weekday and outside days.
+                "group/calendar bg-background in-data-[slot=card-content]:bg-transparent in-data-[slot=popover-content]:bg-transparent p-3 [--cell-radius:9999px] [--cell-size:--spacing(8)]",
                 String.raw`rtl:**:[.rdp-button\_next>svg]:rotate-180`,
                 String.raw`rtl:**:[.rdp-button\_previous>svg]:rotate-180`,
                 className,
@@ -45,16 +48,8 @@ function Calendar({
                     "absolute inset-x-0 top-0 flex w-full items-center justify-between gap-1",
                     defaultClassNames.nav,
                 ),
-                button_previous: cn(
-                    buttonVariants({ variant: buttonVariant }),
-                    "size-(--cell-size) select-none p-0 aria-disabled:opacity-50",
-                    defaultClassNames.button_previous,
-                ),
-                button_next: cn(
-                    buttonVariants({ variant: buttonVariant }),
-                    "size-(--cell-size) select-none p-0 aria-disabled:opacity-50",
-                    defaultClassNames.button_next,
-                ),
+                button_previous: cn(NAV_BUTTON, defaultClassNames.button_previous),
+                button_next: cn(NAV_BUTTON, defaultClassNames.button_next),
                 month_caption: cn(
                     "flex h-(--cell-size) w-full items-center justify-center px-(--cell-size)",
                     defaultClassNames.month_caption,
@@ -68,16 +63,16 @@ function Calendar({
                 caption_label: cn(
                     "select-none font-medium",
                     captionLayout === "label"
-                        ? "text-sm"
+                        ? "text-[13px]"
                         : "flex items-center gap-1 rounded-(--cell-radius) text-sm [&>svg]:size-3.5 [&>svg]:text-muted-foreground",
                     defaultClassNames.caption_label,
                 ),
                 weekdays: cn("flex", defaultClassNames.weekdays),
                 weekday: cn(
-                    "flex-1 select-none rounded-(--cell-radius) font-normal text-[0.8rem] text-muted-foreground",
+                    "flex-1 select-none rounded-(--cell-radius) font-normal text-[11.5px] text-outline",
                     defaultClassNames.weekday,
                 ),
-                week: cn("mt-2 flex w-full", defaultClassNames.week),
+                week: cn("mt-1 flex w-full", defaultClassNames.week),
                 week_number_header: cn("w-(--cell-size) select-none", defaultClassNames.week_number_header),
                 week_number: cn("select-none text-[0.8rem] text-muted-foreground", defaultClassNames.week_number),
                 day: cn(
@@ -88,20 +83,20 @@ function Calendar({
                     defaultClassNames.day,
                 ),
                 range_start: cn(
-                    "relative isolate z-0 rounded-l-(--cell-radius) bg-muted after:absolute after:inset-y-0 after:right-0 after:w-4 after:bg-muted",
+                    "relative isolate z-0 rounded-l-(--cell-radius) bg-secondary/50 after:absolute after:inset-y-0 after:right-0 after:w-4 after:bg-secondary/50",
                     defaultClassNames.range_start,
                 ),
                 range_middle: cn("rounded-none", defaultClassNames.range_middle),
                 range_end: cn(
-                    "relative isolate z-0 rounded-r-(--cell-radius) bg-muted after:absolute after:inset-y-0 after:left-0 after:w-4 after:bg-muted",
+                    "relative isolate z-0 rounded-r-(--cell-radius) bg-secondary/50 after:absolute after:inset-y-0 after:left-0 after:w-4 after:bg-secondary/50",
                     defaultClassNames.range_end,
                 ),
                 today: cn(
-                    "rounded-(--cell-radius) bg-muted text-foreground data-[selected=true]:rounded-none",
+                    "rounded-(--cell-radius) font-semibold text-primary data-[selected=true]:rounded-none",
                     defaultClassNames.today,
                 ),
-                outside: cn("text-muted-foreground aria-selected:text-muted-foreground", defaultClassNames.outside),
-                disabled: cn("text-muted-foreground opacity-50", defaultClassNames.disabled),
+                outside: cn("text-outline/70 aria-selected:text-outline", defaultClassNames.outside),
+                disabled: cn("text-outline opacity-40", defaultClassNames.disabled),
                 hidden: cn("invisible", defaultClassNames.hidden),
                 ...classNames,
             }}
@@ -113,8 +108,8 @@ function Calendar({
                     if (orientation === "left") {
                         return (
                             <HugeiconsIcon
-                                icon={ArrowLeftIcon}
-                                strokeWidth={2}
+                                icon={ArrowLeft01Icon}
+                                strokeWidth={1.8}
                                 className={cn("size-4", className)}
                                 {...props}
                             />
@@ -124,8 +119,8 @@ function Calendar({
                     if (orientation === "right") {
                         return (
                             <HugeiconsIcon
-                                icon={ArrowRightIcon}
-                                strokeWidth={2}
+                                icon={ArrowRight01Icon}
+                                strokeWidth={1.8}
                                 className={cn("size-4", className)}
                                 {...props}
                             />
@@ -134,8 +129,8 @@ function Calendar({
 
                     return (
                         <HugeiconsIcon
-                            icon={ArrowDownIcon}
-                            strokeWidth={2}
+                            icon={ArrowDown01Icon}
+                            strokeWidth={1.8}
                             className={cn("size-4", className)}
                             {...props}
                         />
@@ -184,7 +179,7 @@ function CalendarDayButton({
             data-range-end={modifiers.range_end}
             data-range-middle={modifiers.range_middle}
             className={cn(
-                "relative isolate z-10 flex aspect-square size-auto w-full min-w-(--cell-size) flex-col gap-1 border-0 font-normal leading-none data-[range-end=true]:rounded-(--cell-radius) data-[range-middle=true]:rounded-none data-[range-start=true]:rounded-(--cell-radius) data-[range-end=true]:rounded-r-(--cell-radius) data-[range-start=true]:rounded-l-(--cell-radius) data-[range-end=true]:bg-primary data-[range-middle=true]:bg-muted data-[range-start=true]:bg-primary data-[selected-single=true]:bg-primary data-[range-end=true]:text-primary-foreground data-[range-middle=true]:text-foreground data-[range-start=true]:text-primary-foreground data-[selected-single=true]:text-primary-foreground group-data-[focused=true]/day:relative group-data-[focused=true]/day:z-10 group-data-[focused=true]/day:border-ring group-data-[focused=true]/day:ring-[3px] group-data-[focused=true]/day:ring-ring/50 dark:hover:text-foreground [&>span]:text-xs [&>span]:opacity-70",
+                "relative isolate z-10 flex aspect-square size-auto w-full min-w-(--cell-size) flex-col gap-1 rounded-full border-0 font-normal text-[13px] leading-none hover:bg-foreground/5 data-[range-end=true]:rounded-(--cell-radius) data-[range-middle=true]:rounded-none data-[range-start=true]:rounded-(--cell-radius) data-[range-end=true]:rounded-r-(--cell-radius) data-[range-start=true]:rounded-l-(--cell-radius) data-[range-end=true]:bg-secondary data-[range-middle=true]:bg-secondary/50 data-[range-start=true]:bg-secondary data-[selected-single=true]:bg-secondary data-[range-end=true]:font-medium data-[range-start=true]:font-medium data-[selected-single=true]:font-medium data-[range-end=true]:text-secondary-foreground data-[range-middle=true]:text-foreground data-[range-start=true]:text-secondary-foreground data-[selected-single=true]:text-secondary-foreground group-data-[focused=true]/day:relative group-data-[focused=true]/day:z-10 group-data-[focused=true]/day:ring-3 group-data-[focused=true]/day:ring-ring/50 dark:hover:text-foreground [&>span]:text-xs [&>span]:opacity-70",
                 defaultClassNames.day,
                 className,
             )}
