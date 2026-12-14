@@ -7,7 +7,7 @@ import { cn } from "@/lib/utils";
 import type { Illust } from "../api";
 import { type IllustBookmark, useBookmarkDetailQuery } from "../use-illust-bookmark";
 import { BookmarkEditorContent } from "./bookmark-editor";
-import { BookmarkRestrictOptions } from "./bookmark-restrict-options";
+import { BOOKMARK_MENU_ITEM, BookmarkRestrictOptions } from "./bookmark-restrict-options";
 
 // Keep the heart's click semantics. Hover (or ArrowDown) opens the original
 // visibility chooser; the nested popover can hold a form without menu key handlers.
@@ -53,7 +53,7 @@ export function BookmarkPopover({
                 initialFocus={bookmark.keyboardPopover}
                 finalFocus={bookmark.keyboardPopover ? bookmark.buttonRef : false}
                 aria-label={m.bookmark_more()}
-                className={cn("w-auto gap-1 p-1", bookmark.quickEditorOpen && "ring-primary/20")}
+                className="w-auto gap-0.5 rounded-[10px] p-1"
                 onMouseEnter={bookmark.keepPopoverOpen}
                 onMouseMove={bookmark.keepPopoverOpen}
                 onMouseLeave={bookmark.scheduleClose}
@@ -81,14 +81,17 @@ export function BookmarkPopover({
                         delay={100}
                         closeDelay={200}
                         disabled={bookmark.pending}
-                        className="inline-flex min-w-15 cursor-pointer items-center justify-center gap-1.5 rounded-md py-1.5 text-muted-foreground text-xs outline-none hover:bg-secondary/60 hover:text-foreground focus-visible:bg-secondary focus-visible:text-foreground data-popup-open:bg-secondary/60 data-popup-open:text-foreground"
+                        className={cn(
+                            BOOKMARK_MENU_ITEM,
+                            "text-muted-foreground hover:bg-foreground/5 hover:text-foreground data-popup-open:bg-foreground/5 data-popup-open:text-foreground",
+                        )}
                         onKeyDown={(event) => {
                             if (event.key !== "ArrowRight") return;
                             event.preventDefault();
                             bookmark.setQuickEditorOpen(true);
                         }}
                     >
-                        <HugeiconsIcon icon={TagIcon} size={12} />
+                        <HugeiconsIcon icon={TagIcon} size={13} strokeWidth={1.8} className="shrink-0" />
                         {m.bookmark_edit_tags()}
                     </PopoverTrigger>
                     <BookmarkEditorContent
@@ -103,9 +106,13 @@ export function BookmarkPopover({
                         onFocusCapture={() => setPinned(true)}
                         onPointerDownCapture={() => setPinned(true)}
                         onMouseEnter={bookmark.keepPopoverOpen}
+                        onDone={() => {
+                            bookmark.setQuickEditorOpen(false);
+                            bookmark.setPopoverOpen(false);
+                        }}
                     />
                 </Popover>
-                <div className="mx-1 my-0.5 h-px bg-border/60" />
+                <div className="mx-2 my-0.5 h-px bg-hairline" />
                 <BookmarkRestrictOptions
                     currentRestrict={bookmark.currentRestrict}
                     restrictLoading={bookmark.bookmarked && detail.isFetching}

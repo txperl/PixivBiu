@@ -4,25 +4,23 @@ import Nav from "./nav";
 
 function RootSidebar() {
     return (
-        // pt: 1rem in the browser; on the macOS frameless shell the wordmark
-        // drops below the traffic lights (--traffic-lights-inset, desktop.css).
-        // Empty space drags the desktop window; the sidebar's own controls
-        // opt out in desktop.css. The marker also enables dragging on Windows.
+        // The wordmark sits 24px from the top in the browser; on the macOS
+        // frameless shell it drops below the traffic lights (--traffic-lights-inset,
+        // desktop.css). Empty space drags the desktop window; the sidebar's own
+        // controls opt out in desktop.css. The marker also enables dragging on Windows.
         <aside
             data-window-sidebar=""
-            className="app-drag flex h-full flex-col gap-4 bg-sidebar px-3 pt-[max(1rem,var(--traffic-lights-inset,0px))] pb-3"
+            className="app-drag flex h-full flex-col bg-sidebar px-3 pt-[max(1rem,var(--traffic-lights-inset,0px))] pb-3"
         >
-            <div className="flex items-center gap-1.5 px-2 pt-1 pb-3">
-                <Wordmark className="text-foreground text-xl" />
+            <div className="px-3 pt-2">
+                <Wordmark className="text-[21px] text-foreground" />
             </div>
 
             <Nav />
 
-            <div className="flex-1" />
+            <div className="min-h-4 flex-1" />
 
-            <div className="flex flex-col gap-3">
-                <AccountButton />
-            </div>
+            <AccountButton />
         </aside>
     );
 }

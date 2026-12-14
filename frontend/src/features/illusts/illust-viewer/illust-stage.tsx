@@ -33,14 +33,19 @@ function PageLoadingIndicator({ className }: { className: string }) {
     );
 }
 
+// Shown while the pointer is over the stage (always on touch, and to the keyboard);
+// at the first or last page the arrow leaves rather than greying out.
 function StageArrow({
     side,
+    dark,
     disabled,
     onClick,
     label,
     shortcut,
 }: {
     side: "left" | "right";
+    // Over fullscreen black rather than the stage's light surface.
+    dark: boolean;
     disabled: boolean;
     onClick: () => void;
     label: string;
@@ -59,13 +64,20 @@ function StageArrow({
                         aria-label={label}
                         aria-keyshortcuts={shortcut}
                         className={cn(
-                            "absolute top-1/2 z-10 flex size-9 -translate-y-1/2 items-center justify-center rounded-full bg-scrim text-white transition hover:bg-black/70 focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2 aria-disabled:cursor-default aria-disabled:opacity-35",
-                            side === "left" ? "left-3" : "right-3",
+                            "absolute top-1/2 z-10 flex size-10 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full opacity-0 pointer-coarse:opacity-100 outline-none transition-[opacity,background-color,scale] duration-200 ease-standard focus-visible:opacity-100 focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-94 group-hover/stage:opacity-100 aria-disabled:pointer-events-none aria-disabled:opacity-0 aria-disabled:focus-visible:opacity-40",
+                            dark
+                                ? "bg-white/12 text-white hover:bg-white/20"
+                                : "bg-background/90 text-foreground shadow-sm ring-1 ring-hairline hover:bg-background",
+                            side === "left" ? "left-4" : "right-4",
                         )}
                     />
                 }
             >
-                <HugeiconsIcon icon={side === "left" ? ChevronLeftIcon : ChevronRightIcon} size={20} strokeWidth={2} />
+                <HugeiconsIcon
+                    icon={side === "left" ? ChevronLeftIcon : ChevronRightIcon}
+                    size={18}
+                    strokeWidth={1.8}
+                />
             </TooltipTrigger>
             <TooltipContent>
                 {label}
@@ -196,13 +208,13 @@ function IllustStage({
         if (!fullscreen) thumbRefs.current[active]?.scrollIntoView({ inline: "center", block: "nearest" });
     }, [active, fullscreen]);
 
-    // One background across the stage and its zoom layer.
-    const surface = fullscreen ? "bg-black" : "bg-muted";
+    // One background across the stage and its zoom layer, so the artwork has its own ground.
+    const surface = fullscreen ? "bg-black" : "bg-stage";
 
     return (
         <div
             className={cn(
-                "relative flex h-[45vh] shrink-0 flex-col overflow-hidden transition-[height,background-color] md:h-full md:min-w-0 md:flex-1",
+                "group/stage relative flex h-[45vh] shrink-0 flex-col overflow-hidden transition-[height,background-color] md:h-full md:min-w-0 md:flex-1",
                 VIEWER_MORPH,
                 fullscreen && "h-full",
                 surface,
@@ -213,7 +225,7 @@ function IllustStage({
             <div
                 ref={stageRef}
                 className={cn(
-                    "relative flex min-h-0 flex-1 items-center justify-center p-2 transition-[padding] md:p-4",
+                    "relative flex min-h-0 flex-1 items-center justify-center p-2 transition-[padding] md:p-6",
                     VIEWER_MORPH,
                     fullscreen && "p-0 md:p-0",
                 )}
@@ -274,6 +286,7 @@ function IllustStage({
                     <>
                         <StageArrow
                             side="left"
+                            dark={fullscreen}
                             disabled={active === 0}
                             onClick={() => step(-1)}
                             label={m.common_prev_page()}
@@ -281,6 +294,7 @@ function IllustStage({
                         />
                         <StageArrow
                             side="right"
+                            dark={fullscreen}
                             disabled={active === total - 1}
                             onClick={() => step(1)}
                             label={m.common_next_page()}
@@ -291,7 +305,12 @@ function IllustStage({
                                 role="status"
                                 aria-live="polite"
                                 aria-atomic="true"
-                                className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-scrim px-2.5 py-1 font-mono text-[11px] text-white"
+                                className={cn(
+                                    "pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 rounded-full px-3 py-1 text-xs tabular-nums transition-colors",
+                                    fullscreen
+                                        ? "bg-white/10 text-white/90"
+                                        : "bg-background/90 text-foreground shadow-sm ring-1 ring-hairline",
+                                )}
                             >
                                 {m.illust_page_counter({ current: displayed.index + 1, total })}
                                 {fullscreen && phase === "loading" && candidate && (
@@ -330,7 +349,8 @@ function IllustStage({
                     )}
                 >
                     <div className="min-h-0 overflow-hidden">
-                        <div className="scrollbar-none flex gap-2 overflow-x-auto border-border/60 border-t bg-muted p-2.5">
+                        {/* Inset like the stage; 4px of top room keeps the active ring unclipped. */}
+                        <div className="scrollbar-none flex gap-2 overflow-x-auto px-6 pt-1 pb-5">
                             {pages.map((src, i) => (
                                 <button
                                     key={src}
@@ -344,10 +364,10 @@ function IllustStage({
                                     aria-label={m.illust_go_to_page({ page: i + 1 })}
                                     aria-current={i === active ? "true" : undefined}
                                     className={cn(
-                                        "relative size-14 shrink-0 overflow-hidden rounded-md outline-offset-2 transition",
+                                        "relative size-14 shrink-0 cursor-pointer overflow-hidden rounded-lg outline-offset-2 transition-[opacity,outline-color] duration-200 ease-standard",
                                         i === active
-                                            ? "outline outline-2 outline-primary"
-                                            : "opacity-60 hover:opacity-100",
+                                            ? "outline-2 outline-primary"
+                                            : "opacity-55 outline-2 outline-transparent hover:opacity-100",
                                     )}
                                 >
                                     <PximgImage

@@ -1,10 +1,9 @@
-import { HugeiconsIcon } from "@hugeicons/react";
-import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
-import { CloseIcon } from "@/lib/icons";
 import { ITEM_DEFS } from "./items";
 import { useActivityBar } from "./use-activity-bar";
 
+// The open item's panel. It has no title bar of its own: the activity bar's
+// button names and toggles it, and Escape closes it from inside.
 function ActivityPanel() {
     const m = useMessages();
     const { activeItemId, close } = useActivityBar();
@@ -13,16 +12,16 @@ function ActivityPanel() {
     if (!def) return null;
     const Body = def.Panel;
     return (
-        <aside className="flex h-full flex-col bg-sidebar">
-            <header className="flex h-10 shrink-0 items-center justify-between border-border border-b px-3">
-                <span className="font-medium text-[11px] text-muted-foreground tracking-wider">{def.label}</span>
-                <Button variant="ghost" size="icon-xs" onClick={close} aria-label={m.common_collapse()}>
-                    <HugeiconsIcon icon={CloseIcon} strokeWidth={2} />
-                </Button>
-            </header>
-            <div className="min-h-0 flex-1">
-                <Body />
-            </div>
+        <aside
+            aria-label={def.label(m)}
+            className="h-full bg-sidebar"
+            onKeyDown={(event) => {
+                // A popup inside (a select, the date picker) closes itself first.
+                if (event.key !== "Escape" || event.defaultPrevented) return;
+                close();
+            }}
+        >
+            <Body />
         </aside>
     );
 }

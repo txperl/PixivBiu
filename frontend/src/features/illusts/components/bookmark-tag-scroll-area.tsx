@@ -1,14 +1,18 @@
 import { type ReactNode, useEffect, useRef } from "react";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { cn } from "@/lib/utils";
 
 export function BookmarkTagScrollArea({
     children,
     className,
+    viewportClassName,
     canLoadMore,
     onLoadMore,
 }: {
     children: ReactNode;
-    className: string;
+    className?: string;
+    // e.g. a max height, so the area grows with its content up to it.
+    viewportClassName?: string;
     canLoadMore: boolean;
     onLoadMore: () => Promise<unknown>;
 }) {
@@ -42,7 +46,11 @@ export function BookmarkTagScrollArea({
         };
     }, [canLoadMore]);
     return (
-        <ScrollArea className={className} viewportProps={{ ref: viewportRef, className: "[overflow-anchor:none]" }}>
+        <ScrollArea
+            fade
+            className={className}
+            viewportProps={{ ref: viewportRef, className: cn("[overflow-anchor:none]", viewportClassName) }}
+        >
             <div className="relative">
                 {children}
                 <div

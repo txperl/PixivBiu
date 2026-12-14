@@ -1,14 +1,11 @@
 import { format, parse, startOfToday } from "date-fns";
-import { LazyCalendar, useCalendarPreload } from "@/components/lazy-calendar";
+import { CalendarPopoverContent, LazyCalendar, useCalendarPreload } from "@/components/lazy-calendar";
+import Segmented from "@/components/segmented";
 import { Button } from "@/components/ui/button";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Popover, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import FilterRow from "@/features/filter/components/filter-row";
-import Segmented from "@/features/filter/components/segmented";
+import FilterRow, { FILTER_FIELD_CLASS } from "@/features/filter/components/filter-row";
 import {
-    DEFAULT_SEARCH_ILLUST_SORT,
-    DEFAULT_SEARCH_TARGET,
-    DEFAULT_SEARCH_USER_SORT,
     SEARCH_DURATIONS,
     SEARCH_ILLUST_SORTS,
     SEARCH_SORTS,
@@ -18,6 +15,7 @@ import {
     type SearchTarget,
 } from "@/features/search/api";
 import { useMessages } from "@/i18n";
+import { cn } from "@/lib/utils";
 
 type Messages = ReturnType<typeof useMessages>;
 
@@ -75,7 +73,6 @@ function DatePickerField({
     placeholder,
     minDate,
     maxDate,
-    inactive,
 }: {
     label: string;
     value?: string;
@@ -83,13 +80,12 @@ function DatePickerField({
     placeholder: string;
     minDate?: Date;
     maxDate?: Date;
-    inactive?: boolean;
 }) {
     const m = useMessages();
     useCalendarPreload();
     const selected = parseDate(value);
     return (
-        <FilterRow label={label} inactive={inactive}>
+        <FilterRow label={label}>
             <div className="flex items-center gap-1">
                 <Popover>
                     <PopoverTrigger
@@ -98,7 +94,7 @@ function DatePickerField({
                                 type="button"
                                 variant="outline"
                                 size="sm"
-                                className="h-8 flex-1 justify-start font-normal"
+                                className={cn(FILTER_FIELD_CLASS, "flex-1 justify-start")}
                             >
                                 <span className={value ? "text-foreground" : "text-muted-foreground"}>
                                     {value ?? placeholder}
@@ -106,7 +102,7 @@ function DatePickerField({
                             </Button>
                         }
                     />
-                    <PopoverContent className="w-auto p-0" align="start">
+                    <CalendarPopoverContent>
                         <LazyCalendar
                             className="min-w-64"
                             mode="single"
@@ -118,7 +114,7 @@ function DatePickerField({
                                 ...(maxDate ? [{ after: maxDate }] : []),
                             ]}
                         />
-                    </PopoverContent>
+                    </CalendarPopoverContent>
                 </Popover>
                 {value && (
                     <Button
@@ -141,16 +137,14 @@ function LabeledSelect<T extends string>({
     value,
     options,
     onChange,
-    inactive,
 }: {
     label: string;
     value: T;
     options: ReadonlyArray<{ value: T; label: string }>;
     onChange: (v: T) => void;
-    inactive?: boolean;
 }) {
     return (
-        <FilterRow label={label} inactive={inactive}>
+        <FilterRow label={label}>
             <Select
                 items={options}
                 value={value}
@@ -158,7 +152,7 @@ function LabeledSelect<T extends string>({
                     if (typeof v === "string") onChange(v as T);
                 }}
             >
-                <SelectTrigger size="sm" className="w-full text-xs">
+                <SelectTrigger size="sm" className={FILTER_FIELD_CLASS}>
                     <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -202,27 +196,24 @@ export function SearchIllustSpecialFilters(props: SearchIllustSpecialFiltersProp
     const startMax = props.endDate ? parseDate(props.endDate) : undefined;
 
     return (
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-6">
             <LabeledSelect
                 label={m.search_filter_match()}
                 value={props.target}
                 options={targetItems}
                 onChange={props.onTargetChange}
-                inactive={props.target === DEFAULT_SEARCH_TARGET}
             />
             <LabeledSelect
                 label={m.search_filter_sort()}
                 value={props.sort}
                 options={sortItems}
                 onChange={props.onSortChange}
-                inactive={props.sort === DEFAULT_SEARCH_ILLUST_SORT}
             />
             <LabeledSelect
                 label={m.search_filter_time_window()}
                 value={props.duration ?? "__any__"}
                 options={durationItems}
                 onChange={(v) => props.onDurationChange(v === "__any__" ? undefined : (v as SearchDuration))}
-                inactive={props.duration === undefined}
             />
             <DatePickerField
                 label={m.search_filter_start_date()}
@@ -230,7 +221,6 @@ export function SearchIllustSpecialFilters(props: SearchIllustSpecialFiltersProp
                 onChange={props.onStartDateChange}
                 placeholder={m.search_filter_date_any()}
                 maxDate={startMax}
-                inactive={props.startDate === undefined}
             />
             <DatePickerField
                 label={m.search_filter_end_date()}
@@ -238,12 +228,14 @@ export function SearchIllustSpecialFilters(props: SearchIllustSpecialFiltersProp
                 onChange={props.onEndDateChange}
                 placeholder={m.search_filter_date_any()}
                 minDate={endMin}
-                inactive={props.endDate === undefined}
             />
-            <FilterRow label={m.search_filter_ai()} inactive={!props.excludeAi}>
+            <FilterRow label={m.search_filter_ai()}>
                 <Segmented
+                    aria-label={m.search_filter_ai()}
+                    size="sm"
+                    fill
                     value={props.excludeAi ? "exclude" : "any"}
-                    options={[
+                    items={[
                         { value: "any", label: m.search_ai_include() },
                         { value: "exclude", label: m.search_ai_exclude() },
                     ]}
@@ -269,20 +261,18 @@ export function SearchUserSpecialFilters(props: SearchUserSpecialFiltersProps) {
         ...SEARCH_DURATIONS.map((d) => ({ value: d, label: durationLabel(m, d) })),
     ] as const;
     return (
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-6">
             <LabeledSelect
                 label={m.search_filter_sort()}
                 value={props.sort}
                 options={sortItems}
                 onChange={props.onSortChange}
-                inactive={props.sort === DEFAULT_SEARCH_USER_SORT}
             />
             <LabeledSelect
                 label={m.search_filter_time_window()}
                 value={props.duration ?? "__any__"}
                 options={durationItems}
                 onChange={(v) => props.onDurationChange(v === "__any__" ? undefined : (v as SearchDuration))}
-                inactive={props.duration === undefined}
             />
         </div>
     );

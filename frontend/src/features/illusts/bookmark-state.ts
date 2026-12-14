@@ -11,17 +11,9 @@ import { SKIP_LIST_INVALIDATION } from "@/lib/query/use-invalidate-illust-lists"
 import { type BookmarkDetail, getBookmarkDetail, type Restrict } from "./api";
 
 export const MAX_BOOKMARK_TAGS = 10;
-export type BookmarkStatus = "none" | Restrict;
-export type BookmarkStatusState =
-    | { phase: "loading" | "error" }
-    | { phase: "ready"; value: BookmarkStatus; disabled: boolean };
 
 export function registeredBookmarkTags(detail: BookmarkDetail | undefined) {
     return detail?.is_bookmarked ? detail.tags.filter((tag) => tag.is_registered).map((tag) => tag.name) : [];
-}
-
-export function bookmarkStatus(detail: BookmarkDetail): BookmarkStatus {
-    return detail.is_bookmarked ? detail.restrict : "none";
 }
 
 export function normalizeBookmarkTags(tags: readonly string[]) {

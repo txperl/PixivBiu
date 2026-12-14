@@ -4,6 +4,11 @@ import { useMessages } from "@/i18n";
 import { HeartIcon, MagnetIcon } from "@/lib/icons";
 import { cn } from "@/lib/utils";
 
+// A row of the bookmark chooser: 28px, as wide as its words. The current choice
+// fills with secondary, as everywhere a choice is shown.
+export const BOOKMARK_MENU_ITEM =
+    "flex h-7 cursor-pointer items-center gap-1.5 rounded-md pr-2.5 pl-2 text-xs outline-none transition-colors duration-150 ease-standard focus-visible:ring-3 focus-visible:ring-ring/50";
+
 const RESTRICT_ICONS: Record<Restrict, typeof MagnetIcon> = {
     private: MagnetIcon,
     public: HeartIcon,
@@ -28,7 +33,7 @@ export function BookmarkRestrictOptions({
         { value: "public", icon: RESTRICT_ICONS.public, label: m.search_bookmark_public() },
     ] as const satisfies ReadonlyArray<{ value: Restrict; icon: unknown; label: string }>;
     return (
-        <div className="flex flex-col gap-1" aria-busy={restrictLoading}>
+        <div className="flex flex-col gap-0.5" aria-busy={restrictLoading}>
             {restrictLoading && (
                 <span role="status" className="sr-only">
                     {m.bookmark_loading()}
@@ -38,20 +43,22 @@ export function BookmarkRestrictOptions({
                 <button
                     key={value}
                     type="button"
+                    aria-pressed={currentRestrict === value}
                     onClick={() => onPick(value)}
                     disabled={pending || (restrictLoading && currentRestrict === null)}
                     className={cn(
-                        "inline-flex min-w-15 cursor-pointer items-center justify-center gap-1.5 rounded-md py-1.5 text-xs transition-colors disabled:cursor-wait disabled:opacity-60",
+                        BOOKMARK_MENU_ITEM,
+                        "disabled:cursor-wait disabled:opacity-60",
                         currentRestrict === value
-                            ? "bg-secondary/60 text-foreground outline"
-                            : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground",
+                            ? "bg-secondary font-medium text-secondary-foreground"
+                            : "text-muted-foreground hover:bg-foreground/5 hover:text-foreground",
                     )}
                 >
                     <HugeiconsIcon
                         icon={icon}
-                        size={12}
-                        strokeWidth={2}
-                        className={cn(currentRestrict === value && "text-rose-500")}
+                        size={13}
+                        strokeWidth={1.8}
+                        className={cn("shrink-0", currentRestrict === value && "text-rose-500")}
                         fill={currentRestrict === value ? "currentColor" : "none"}
                     />
                     {label}

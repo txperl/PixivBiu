@@ -1,6 +1,7 @@
 import { PencilEdit02Icon, ViewIcon, ViewOffSlashIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { type FocusEvent, type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import Segmented from "@/components/segmented";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -17,7 +18,6 @@ import {
 import { useMessages } from "@/i18n";
 import { MapsSearchIcon } from "@/lib/icons";
 import { cn } from "@/lib/utils";
-import { Segmented } from "./segmented";
 import { TemplateEditDialog } from "./template-edit-dialog";
 
 // The two control widths. Every control is one or the other, so the right
@@ -161,7 +161,16 @@ function useChoices(field: FieldSpec, value: string) {
 
 function SegmentedControl({ field, labelId, value, describedBy, onCommit }: ControlProps) {
     const { items, selected } = useChoices(field, value);
-    return <Segmented items={items} value={selected} labelId={labelId} describedBy={describedBy} onChange={onCommit} />;
+    return (
+        <Segmented
+            items={items}
+            value={selected}
+            aria-labelledby={labelId}
+            aria-describedby={describedBy}
+            onChange={onCommit}
+            className="grid @lg:inline-grid @lg:w-auto w-full"
+        />
+    );
 }
 
 function SelectControl({ field, id, labelId, value, invalid, describedBy, onCommit }: ControlProps) {

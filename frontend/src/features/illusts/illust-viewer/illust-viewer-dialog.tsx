@@ -3,13 +3,12 @@ import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { type Illust, illustDetailQueryOptions } from "@/features/illusts/api";
 import { useMessages } from "@/i18n";
 import { CloseIcon, ExternalLinkIcon, FullScreenIcon, MinimizeScreenIcon } from "@/lib/icons";
 import { cn } from "@/lib/utils";
-import IllustInfo, { IllustEngagementFooter } from "./illust-info";
+import IllustInfoPane from "./illust-info";
 import IllustStage from "./illust-stage";
 import type { ViewerKeyboardScope } from "./use-viewer-keyboard";
 import { VIEWER_MORPH } from "./viewer-motion";
@@ -21,10 +20,10 @@ type ViewerMode = { fullscreen: boolean; onToggleFullscreen: () => void };
 // with a scrim only where they overlay artwork (narrow stacked layout).
 function controlClass(fullscreen: boolean) {
     return cn(
-        "flex size-8 items-center justify-center rounded-full transition-[color,background-color,opacity]",
+        "flex size-8 cursor-pointer items-center justify-center rounded-full outline-none transition-[color,background-color,opacity] duration-150 ease-standard focus-visible:ring-3 focus-visible:ring-ring/50",
         fullscreen
             ? "text-white/70 hover:bg-white/10 hover:text-white"
-            : "bg-scrim text-white hover:bg-black/70 md:bg-transparent md:text-muted-foreground md:hover:bg-muted md:hover:text-foreground",
+            : "bg-scrim text-white hover:bg-black/70 md:bg-transparent md:text-muted-foreground md:hover:bg-foreground/5 md:hover:text-foreground",
     );
 }
 
@@ -72,20 +71,16 @@ function ViewerContent({
             <aside
                 inert={fullscreen}
                 className={cn(
-                    "flex min-h-0 flex-1 flex-col overflow-hidden bg-popover transition-[width,opacity] md:h-full md:w-[360px] md:flex-none",
+                    "flex min-h-0 flex-1 flex-col overflow-hidden bg-background transition-[width,opacity] md:h-full md:w-[360px] md:flex-none",
                     VIEWER_MORPH,
                     fullscreen && "opacity-0 md:w-0",
                 )}
             >
                 <div className="flex min-h-0 flex-1 flex-col md:w-[360px] md:self-end">
-                    <ScrollArea className="min-h-0 flex-1">
-                        <IllustInfo illust={illust} />
-                    </ScrollArea>
-                    {/* Stats + actions pinned to the bottom, always reachable. key resets
-                        per-illust local UI state (download "sent"/error, bookmark error/popover)
-                        when the viewer switches to another work; bookmark count/state itself is
-                        cache-derived, so a same-id detail refetch updates it via props. */}
-                    <IllustEngagementFooter key={illust.id} illust={illust} />
+                    {/* key resets per-work local UI state (editor, download "sent"/error)
+                        when the viewer switches works; bookmark state itself is cache-derived,
+                        so a same-id detail refetch updates it via props. */}
+                    <IllustInfoPane key={illust.id} illust={illust} />
                 </div>
             </aside>
         </div>
@@ -97,24 +92,25 @@ function ViewerSkeleton() {
     return (
         <div className="flex h-full flex-col overflow-hidden md:flex-row">
             <DialogTitle className="sr-only">{m.common_loading()}</DialogTitle>
-            <div className="h-[45vh] shrink-0 bg-muted md:h-full md:min-w-0 md:flex-1" />
-            <aside className="flex min-h-0 flex-1 flex-col gap-4 bg-popover p-5 md:h-full md:w-[360px] md:flex-none">
-                <Skeleton className="h-5 w-2/3" />
-                <div className="flex items-center gap-2.5">
-                    <Skeleton className="size-10 rounded-full" />
+            <div className="h-[45vh] shrink-0 bg-stage md:h-full md:min-w-0 md:flex-1" />
+            {/* The info pane's own layout (IllustInfo), so nothing jumps when it lands. */}
+            <aside className="flex min-h-0 flex-1 flex-col gap-5 bg-background px-(--pane-inset) pt-(--pane-inset) md:h-full md:w-[360px] md:flex-none">
+                <Skeleton className="mr-20 h-6 w-2/3" />
+                <div className="flex items-center gap-3">
+                    <Skeleton className="size-9 rounded-full" />
                     <div className="flex-1 space-y-1.5">
                         <Skeleton className="h-3.5 w-24" />
                         <Skeleton className="h-3 w-16" />
                     </div>
                 </div>
-                <Skeleton className="h-8 w-40" />
                 <Skeleton className="h-16 w-full" />
                 <div className="flex flex-wrap gap-1.5">
                     {Array.from({ length: 5 }).map((_, i) => (
                         // biome-ignore lint/suspicious/noArrayIndexKey: skeleton placeholders
-                        <Skeleton key={i} className="h-6 w-14 rounded-full" />
+                        <Skeleton key={i} className="h-7 w-16 rounded-full" />
                     ))}
                 </div>
+                <Skeleton className="h-14 w-full rounded-xl" />
             </aside>
         </div>
     );
@@ -123,7 +119,7 @@ function ViewerSkeleton() {
 function ViewerError({ illustId }: { illustId: number }) {
     const m = useMessages();
     return (
-        <div className="flex h-full flex-col items-center justify-center gap-4 bg-popover p-8 text-center">
+        <div className="flex h-full flex-col items-center justify-center gap-4 bg-background p-8 text-center">
             <DialogTitle className="sr-only">{m.illust_load_error()}</DialogTitle>
             <div className="text-muted-foreground text-sm">{m.illust_load_error()}</div>
             <a
@@ -219,6 +215,9 @@ function IllustViewerDialog({
             <DialogContent
                 ref={dialogRef}
                 data-viewer-fullscreen={fullscreen ? "" : undefined}
+                // Focus starts on the dialog itself, so its shortcuts work at once and no
+                // control opens wearing a focus ring.
+                initialFocus={dialogRef}
                 onKeyDown={(event) => keyDownRef.current?.(event.nativeEvent)}
                 onPointerMove={pointer.onMove}
                 onPointerLeave={pointer.onLeave}
@@ -226,13 +225,16 @@ function IllustViewerDialog({
                 // Fullscreen grows the centered popup to the content area in place; the
                 // open/close animation keeps the shared dialog's 100ms.
                 className={cn(
-                    "block h-[calc(var(--window-content-height)*0.85)] w-[calc(100%-2rem)] max-w-6xl gap-0 overflow-hidden p-0 transition-[width,height,max-width,max-height,border-radius,background-color,box-shadow] [--tw-animation-duration:100ms] sm:max-w-6xl",
+                    // --pane-inset: the info pane's one inset, shared with the controls below.
+                    "block h-[calc(var(--window-content-height)*0.85)] w-[calc(100%-2rem)] max-w-6xl gap-0 overflow-hidden rounded-2xl bg-background p-0 ring-hairline transition-[width,height,max-width,max-height,border-radius,background-color,box-shadow] [--pane-inset:22px] [--tw-animation-duration:100ms] sm:max-w-6xl",
                     VIEWER_MORPH,
                     fullscreen &&
                         "h-(--window-content-height) w-full max-w-full rounded-none bg-black ring-0 sm:max-w-full",
                 )}
             >
-                <div className="absolute top-3 right-3 z-30 flex gap-1">
+                {/* Centred on the title's first line: the pane's inset plus half its
+                    26px line, less half a 32px button. */}
+                <div className="absolute top-[calc(var(--pane-inset)+13px-16px)] right-[calc(var(--pane-inset)+13px-16px)] z-30 flex gap-1">
                     <button
                         type="button"
                         onClick={toggleFullscreen}

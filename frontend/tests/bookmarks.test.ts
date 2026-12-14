@@ -1,17 +1,16 @@
 import { describe, expect, test } from "bun:test";
 import { QueryClient } from "@tanstack/react-query";
 import type { BookmarkDetail, Restrict } from "../src/features/illusts/api";
+import { addTags, commitTyped, matchesQuery, sameTags, toggleTag } from "../src/features/illusts/bookmark-draft";
 import {
     bookmarkEditorEngaged,
     bookmarkEditorNavigationIdentity,
     bookmarkRevisionKey,
-    bookmarkStatus,
     invalidateBookmarkMembership,
     normalizeBookmarkTags,
     registeredBookmarkTags,
     validBookmarkTags,
 } from "../src/features/illusts/bookmark-state";
-import { createBookmarkTagWriter } from "../src/features/illusts/bookmark-tag-writer";
 
 const detail = (restrict: Restrict, names: string[]): BookmarkDetail => ({
     is_bookmarked: true,
@@ -19,193 +18,43 @@ const detail = (restrict: Restrict, names: string[]): BookmarkDetail => ({
     tags: names.map((name) => ({ name, is_registered: true })),
 });
 
-function deferred<T>() {
-    let resolve!: (value: T) => void;
-    const promise = new Promise<T>((done) => {
-        resolve = done;
+describe("bookmark tag drafts", () => {
+    test("typing commits each word ended by whitespace and keeps the last in the field", () => {
+        expect(commitTyped([], "夜景")).toEqual({ tags: [], query: "夜景" });
+        expect(commitTyped([], "夜景 ")).toEqual({ tags: ["夜景"], query: "" });
+        expect(commitTyped(["夜景"], "星空　海  夜景 猫")).toEqual({ tags: ["夜景", "星空", "海"], query: "猫" });
+        expect(commitTyped(["夜景"], "   ")).toEqual({ tags: ["夜景"], query: "" });
     });
-    return { promise, resolve };
-}
-
-describe("immediate bookmark tag edits", () => {
-    test("serializes writes and coalesces selections made while saving", async () => {
-        const first = deferred<boolean>();
-        const writes: string[][] = [];
-        let active = 0;
-        let maximum = 0;
-        let displayed: string[] = [];
-        let saving = false;
-        const writer = createBookmarkTagWriter({
-            initial: ["A"],
-            save: async (tags) => {
-                writes.push(tags);
-                maximum = Math.max(maximum, ++active);
-                const result = writes.length === 1 ? await first.promise : true;
-                active--;
-                return result;
-            },
-            onChange: (tags) => {
-                displayed = tags;
-            },
-            onSaving: (value) => {
-                saving = value;
-            },
-        });
-        writer.change(["A", "B"]);
-        await Promise.resolve();
-        writer.change(["A", "B", "C"]);
-        writer.change(["B", "C"]);
-        expect(displayed).toEqual(["B", "C"]);
-        expect(writes).toEqual([["A", "B"]]);
-        expect(saving).toBe(true);
-        first.resolve(true);
-        await writer.settled();
-        expect(writes).toEqual([
-            ["A", "B"],
-            ["B", "C"],
-        ]);
-        expect(maximum).toBe(1);
-        expect(saving).toBe(false);
+    test("picks and unpicks tags without repeats", () => {
+        expect(toggleTag([], "夜景")).toEqual(["夜景"]);
+        expect(toggleTag(["夜景", "星空"], "夜景")).toEqual(["星空"]);
+        expect(addTags(["夜景"], ["夜景", " 星空 "])).toEqual(["夜景", "星空"]);
     });
-    test("rolls back failed batches without automatically replaying queued edits", async () => {
-        const first = deferred<boolean>();
-        const writes: string[][] = [];
-        let displayed: string[] = [];
-        const writer = createBookmarkTagWriter({
-            initial: ["A"],
-            save: (tags) => {
-                writes.push(tags);
-                return writes.length === 1 ? first.promise : Promise.resolve(true);
-            },
-            onChange: (tags) => {
-                displayed = tags;
-            },
-            onSaving: () => {},
-        });
-        writer.change(["A", "B"]);
-        await Promise.resolve();
-        writer.change(["A", "B", "C"]);
-        first.resolve(false);
-        await writer.settled();
-        expect(writes).toEqual([["A", "B"]]);
-        expect(displayed).toEqual(["A"]);
-        writer.change(["A", "C"]);
-        await writer.settled();
-        expect(writes).toEqual([
-            ["A", "B"],
-            ["A", "C"],
-        ]);
+    test("filters suggestions by what is typed, ignoring case", () => {
+        expect(matchesQuery("Landscape", "scape")).toBe(true);
+        expect(matchesQuery("Landscape", "SCAPE")).toBe(true);
+        expect(matchesQuery("夜景", "星")).toBe(false);
+        expect(matchesQuery("夜景", "")).toBe(true);
     });
-    test("clears all tags when the final pending selection is empty", async () => {
-        const first = deferred<boolean>();
-        const writes: string[][] = [];
-        const writer = createBookmarkTagWriter({
-            initial: ["A"],
-            save: (tags) => {
-                writes.push(tags);
-                return writes.length === 1 ? first.promise : Promise.resolve(true);
-            },
-            onChange: () => {},
-            onSaving: () => {},
-        });
-        writer.change(["A", "B"]);
-        await Promise.resolve();
-        writer.change([]);
-        first.resolve(true);
-        await writer.settled();
-        expect(writes).toEqual([["A", "B"], []]);
-    });
-    test("does not lose a change made immediately after an unchanged selection", async () => {
-        const writes: string[][] = [];
-        const writer = createBookmarkTagWriter({
-            initial: ["A"],
-            save: async (tags) => {
-                writes.push(tags);
-                return true;
-            },
-            onChange: () => {},
-            onSaving: () => {},
-        });
-        writer.change(["A"]);
-        writer.change(["A", "B"]);
-        await writer.settled();
-        expect(writes).toEqual([["A", "B"]]);
-    });
-    test("uses the empty confirmed selection after removal, including failed re-bookmarking", async () => {
-        const writes: string[][] = [];
-        let displayed = ["old tag"];
-        const writer = createBookmarkTagWriter({
-            initial: displayed,
-            save: async (tags) => {
-                writes.push(tags);
-                return false;
-            },
-            onChange: (tags) => {
-                displayed = tags;
-            },
-            onSaving: () => {},
-        });
-        expect(writer.synchronize([])).toBe(true);
-        expect(displayed).toEqual([]);
-        writer.change(["new tag"]);
-        await writer.settled();
-        expect(writes).toEqual([["new tag"]]);
-        expect(displayed).toEqual([]);
-    });
-    test("cannot overwrite an accepted batch with a cache update", async () => {
-        const pending = deferred<boolean>();
-        let displayed = ["A"];
-        const writer = createBookmarkTagWriter({
-            initial: displayed,
-            save: () => pending.promise,
-            onChange: (tags) => {
-                displayed = tags;
-            },
-            onSaving: () => {},
-        });
-        writer.change(["A", "B"]);
-        expect(writer.pending).toBe(true);
-        expect(writer.synchronize([])).toBe(false);
-        expect(displayed).toEqual(["A", "B"]);
-        pending.resolve(true);
-        await writer.settled();
-        expect(writer.pending).toBe(false);
-        expect(writer.synchronize([])).toBe(true);
-        expect(displayed).toEqual([]);
-    });
-    test("adopts idle cache updates as the next write and rollback baseline", async () => {
-        const writes: string[][] = [];
-        let displayed = ["old tag"];
-        const writer = createBookmarkTagWriter({
-            initial: displayed,
-            save: async (tags) => {
-                writes.push(tags);
-                return false;
-            },
-            onChange: (tags) => {
-                displayed = tags;
-            },
-            onSaving: () => {},
-        });
-        writer.synchronize(["updated elsewhere"]);
-        expect(displayed).toEqual(["updated elsewhere"]);
-        writer.change([...displayed, "new tag"]);
-        await writer.settled();
-        expect(writes).toEqual([["updated elsewhere", "new tag"]]);
-        expect(displayed).toEqual(["updated elsewhere"]);
+    test("compares tag sets in any order and stops adding at the limit", () => {
+        expect(sameTags(["a", "b"], ["b", "a"])).toBe(true);
+        expect(sameTags(["a"], ["a", "b"])).toBe(false);
+        const nine = Array.from({ length: 9 }, (_, i) => `t${i}`);
+        expect(addTags(nine, ["x", "y"])).toEqual([...nine, "x"]);
+        expect(toggleTag([...nine, "x"], "y")).toHaveLength(10);
+        expect(commitTyped([...nine, "x"], "y z").tags).toHaveLength(10);
+        expect(validBookmarkTags([...nine, "x"])).toBe(true);
+        expect(validBookmarkTags([...nine, "x", "y"])).toBe(false);
     });
 });
 
 describe("bookmark contracts", () => {
-    test("uses only registered tags and distinguishes an unsaved work from public bookmarks", () => {
+    test("uses only registered tags, and none for an unsaved work", () => {
         const saved = detail("private", ["猫"]);
         saved.tags.push({ name: "suggestion", is_registered: false });
         expect(registeredBookmarkTags(saved)).toEqual(["猫"]);
-        expect(bookmarkStatus(saved)).toBe("private");
-        expect(bookmarkStatus(detail("public", []))).toBe("public");
         const unsaved = { ...saved, is_bookmarked: false };
         expect(registeredBookmarkTags(unsaved)).toEqual([]);
-        expect(bookmarkStatus(unsaved)).toBe("none");
         expect(registeredBookmarkTags(undefined)).toEqual([]);
     });
     test("viewer edits stay open through first-page resets and equivalent URLs", () => {

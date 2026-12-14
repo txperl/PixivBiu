@@ -13,8 +13,13 @@ import { IllustSelectionProvider, SelectionActionBar } from "@/features/download
 import { IllustViewerProvider } from "@/features/illusts/illust-viewer";
 import { AppNavigateProvider } from "@/lib/app-navigate";
 import { PageRefreshProvider } from "@/lib/page-refresh";
+import { cn } from "@/lib/utils";
 
 const ACTIVITY_PANEL_DEFAULT_SIZE = 20;
+
+// Layout separators are hairlines; the line firms up under the pointer to show it resizes.
+const HANDLE_CLASS =
+    "bg-hairline transition-colors duration-150 data-[separator=active]:bg-border data-[separator=hover]:bg-border";
 
 function ActivityPanelSlot() {
     const { isOpen, activeItemId } = useActivityBar();
@@ -24,7 +29,7 @@ function ActivityPanelSlot() {
 
     return (
         <>
-            <ResizableHandle />
+            <ResizableHandle className={HANDLE_CLASS} />
             <ResizablePanel
                 id="activity-panel"
                 className="window-activity-panel"
@@ -95,7 +100,7 @@ function RootLayout() {
                                         <ResizablePanel id="sidebar" defaultSize="14%" minSize="10%" maxSize="22%">
                                             <RootSidebar />
                                         </ResizablePanel>
-                                        <ResizableHandle className="window-sidebar-handle" />
+                                        <ResizableHandle className={cn(HANDLE_CLASS, "window-sidebar-handle")} />
                                         <ResizablePanel id="main" className="window-main-panel">
                                             {/* The ScrollArea viewport (not <main>) is the real page scroller — see
                                     [data-app-scroller] consumers in settings scroll-spy, pager scroll-to-top

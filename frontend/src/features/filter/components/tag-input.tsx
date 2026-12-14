@@ -4,6 +4,7 @@ import { Input } from "@/components/ui/input";
 import { useMessages } from "@/i18n";
 import { CloseIcon } from "@/lib/icons";
 import { cn } from "@/lib/utils";
+import { FILTER_FIELD_CLASS } from "./filter-row";
 
 type TagInputProps = {
     label: string;
@@ -11,10 +12,9 @@ type TagInputProps = {
     values: ReadonlyArray<string>;
     onChange: (next: ReadonlyArray<string>) => void;
     className?: string;
-    inactive?: boolean;
 };
 
-function TagInput({ label, placeholder, values, onChange, className, inactive = false }: TagInputProps) {
+function TagInput({ label, placeholder, values, onChange, className }: TagInputProps) {
     const m = useMessages();
     const [draft, setDraft] = useState("");
     const inputId = useId();
@@ -35,6 +35,7 @@ function TagInput({ label, placeholder, values, onChange, className, inactive = 
     };
 
     const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+        if (e.nativeEvent.isComposing) return;
         if (e.key === "Enter" || e.key === ",") {
             e.preventDefault();
             add(draft);
@@ -44,41 +45,39 @@ function TagInput({ label, placeholder, values, onChange, className, inactive = 
     };
 
     return (
-        <div className={cn("flex flex-col gap-1.5", className)}>
+        <div className={cn("flex flex-col gap-[7px]", className)}>
             <label htmlFor={inputId} className="text-muted-foreground text-xs">
                 {label}
             </label>
-            <div className={cn("flex flex-col gap-1.5 transition-opacity duration-150", inactive && "opacity-50")}>
-                <Input
-                    id={inputId}
-                    value={draft}
-                    placeholder={placeholder}
-                    onChange={(e) => setDraft(e.currentTarget.value)}
-                    onBlur={() => add(draft)}
-                    onKeyDown={onKeyDown}
-                    className="h-7 text-xs md:text-xs"
-                />
-                {values.length > 0 && (
-                    <div className="flex flex-wrap gap-1.5">
-                        {values.map((v) => (
-                            <span
-                                key={v}
-                                className="inline-flex h-6 items-center gap-1 rounded-full bg-secondary px-2 text-secondary-foreground text-xs"
+            <Input
+                id={inputId}
+                value={draft}
+                placeholder={placeholder}
+                onChange={(e) => setDraft(e.currentTarget.value)}
+                onBlur={() => add(draft)}
+                onKeyDown={onKeyDown}
+                className={FILTER_FIELD_CLASS}
+            />
+            {values.length > 0 && (
+                <div className="flex flex-wrap gap-1.5">
+                    {values.map((v) => (
+                        <span
+                            key={v}
+                            className="inline-flex h-[26px] max-w-full items-center gap-1 rounded-full bg-secondary pr-1 pl-2.5 text-secondary-foreground text-xs"
+                        >
+                            <span className="min-w-0 truncate">{v}</span>
+                            <button
+                                type="button"
+                                aria-label={m.filter_tag_remove({ tag: v })}
+                                onClick={() => remove(v)}
+                                className="inline-flex size-[18px] shrink-0 cursor-pointer items-center justify-center rounded-full opacity-60 transition-opacity hover:bg-foreground/5 hover:opacity-100"
                             >
-                                {v}
-                                <button
-                                    type="button"
-                                    aria-label={m.filter_tag_remove({ tag: v })}
-                                    onClick={() => remove(v)}
-                                    className="-mr-0.5 inline-flex size-4 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
-                                >
-                                    <HugeiconsIcon icon={CloseIcon} size={10} strokeWidth={2.5} />
-                                </button>
-                            </span>
-                        ))}
-                    </div>
-                )}
-            </div>
+                                <HugeiconsIcon icon={CloseIcon} size={10} strokeWidth={2.5} />
+                            </button>
+                        </span>
+                    ))}
+                </div>
+            )}
         </div>
     );
 }

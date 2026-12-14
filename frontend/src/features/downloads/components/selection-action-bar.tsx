@@ -1,12 +1,34 @@
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from "react";
-import { Button } from "@/components/ui/button";
+import SwapText from "@/components/swap-text";
 import { useMessages } from "@/i18n";
 import { CloseIcon, DownloadIcon } from "@/lib/icons";
 import { cn } from "@/lib/utils";
 import { type SelectionController, useSelectionContext } from "../selection-context";
 
 const RESULT_DURATION_MS = 3_000;
+
+// The bar's controls: 32px pills that press in a little.
+const PILL =
+    "inline-flex h-8 cursor-pointer items-center rounded-full outline-none transition-[background-color,color,scale] duration-150 ease-standard focus-visible:ring-3 focus-visible:ring-inverse-primary/60 active:scale-96 disabled:pointer-events-none disabled:opacity-50";
+
+// Quiet controls on the bar: its own text colour, dimmed, with a faint wash on hover.
+const GHOST = "text-inverse-foreground/70 hover:bg-inverse-foreground/12 hover:text-inverse-foreground";
+
+// "3 selected", with only the number moving as it changes.
+function SelectionCount({ count }: { count: number }) {
+    const m = useMessages();
+    const text = m.downloads_selection_count({ count });
+    const at = text.indexOf(String(count));
+    if (at < 0) return text;
+    return (
+        <>
+            {text.slice(0, at)}
+            <SwapText value={count} kind="number" />
+            {text.slice(at + String(count).length)}
+        </>
+    );
+}
 
 function ActiveSelectionActionBar({ controller }: { controller: SelectionController }) {
     const { store, restoreFocus } = controller;
@@ -20,7 +42,7 @@ function ActiveSelectionActionBar({ controller }: { controller: SelectionControl
     const returnFocusOnExit = useRef(false);
     const wasSelecting = useRef(mode);
     const visible = mode || (result !== null && Date.now() - result.finishedAt < RESULT_DURATION_MS);
-    const hasSelection = selected.size > 0;
+    const allSelected = store.allSelected;
 
     useEffect(() => {
         if (mode || !result) return;
@@ -115,46 +137,56 @@ function ActiveSelectionActionBar({ controller }: { controller: SelectionControl
                             returnFocusOnExit.current = false;
                         }
                     }}
-                    className="pointer-events-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-2 rounded-2xl border border-border bg-popover p-2 text-popover-foreground shadow-lg"
+                    // The inverse surface (dark on a light page, light on a dark one), so the
+                    // bar stands clear of whatever artwork it floats over.
+                    className="pointer-events-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1 rounded-full bg-inverse-surface p-1.5 pl-4 text-[13px] text-inverse-foreground shadow-lg"
                 >
-                    <span role="status" aria-atomic="true" className="px-2 font-medium text-sm">
-                        {pending
-                            ? m.downloads_selection_adding({ completed: pending.completed, total: pending.total })
-                            : m.downloads_selection_count({ count: selected.size })}
+                    <span role="status" aria-atomic="true" className="pr-2 font-medium">
+                        {pending ? (
+                            m.downloads_selection_adding({ completed: pending.completed, total: pending.total })
+                        ) : (
+                            <SelectionCount count={selected.size} />
+                        )}
                     </span>
-                    <Button
-                        variant="ghost"
-                        size="sm"
+                    <button
+                        type="button"
                         onClick={store.toggleAll}
-                        disabled={!enabled || pending !== null || (!hasSelection && visibleIds.length === 0)}
+                        disabled={!enabled || pending !== null || visibleIds.length === 0}
                         title={
-                            hasSelection
+                            allSelected
                                 ? m.downloads_selection_deselect()
                                 : scope === "loaded"
                                   ? m.downloads_selection_all_loaded()
                                   : m.downloads_selection_all_page()
                         }
+                        className={cn(PILL, GHOST, "px-3")}
                     >
-                        {hasSelection ? m.downloads_selection_deselect() : m.downloads_selection_all()}
-                    </Button>
-                    <Button
-                        size="sm"
+                        <SwapText value={allSelected ? "none" : "all"}>
+                            {allSelected ? m.downloads_selection_deselect() : m.downloads_selection_all()}
+                        </SwapText>
+                    </button>
+                    <button
+                        type="button"
                         onClick={() => {
                             void download(store);
                         }}
                         disabled={!enabled || pending !== null || selected.size === 0}
+                        className={cn(
+                            PILL,
+                            "gap-1.5 bg-inverse-primary px-3.5 font-medium text-inverse-surface hover:bg-inverse-primary/85",
+                        )}
                     >
-                        <HugeiconsIcon icon={DownloadIcon} />
+                        <HugeiconsIcon icon={DownloadIcon} size={15} strokeWidth={1.9} />
                         {m.downloads_selection_download()}
-                    </Button>
-                    <Button
-                        variant="ghost"
-                        size="icon-sm"
+                    </button>
+                    <button
+                        type="button"
                         onClick={store.exit}
                         aria-label={m.downloads_selection_exit()}
+                        className={cn(PILL, GHOST, "w-8 justify-center")}
                     >
-                        <HugeiconsIcon icon={CloseIcon} className="size-3.5" />
-                    </Button>
+                        <HugeiconsIcon icon={CloseIcon} size={14} strokeWidth={2} />
+                    </button>
                 </fieldset>
             )}
             {resultText && (
@@ -162,8 +194,8 @@ function ActiveSelectionActionBar({ controller }: { controller: SelectionControl
                     role="status"
                     aria-atomic="true"
                     className={cn(
-                        "max-w-full rounded-xl border border-border bg-popover px-3 py-2 text-center text-popover-foreground text-xs shadow-sm",
-                        result && result.failed.length > 0 && "text-destructive",
+                        "max-w-full rounded-full bg-inverse-surface px-4 py-2 text-center text-inverse-foreground text-xs shadow-lg",
+                        result && result.failed.length > 0 && "text-inverse-primary",
                     )}
                 >
                     {resultText}
