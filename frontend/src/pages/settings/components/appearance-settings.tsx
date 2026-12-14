@@ -8,15 +8,23 @@ import { type ColorModePreference, useColorMode } from "@/lib/theme/color-mode";
 import { schemePrimary } from "@/lib/theme/dynamic-color";
 import { SEED_COLORS, type SeedColorId, setSeedColor, useSeedColor } from "@/lib/theme/seed-color";
 import { crossfadeColorMode, crossfadeTheme } from "@/lib/theme/theme-transition";
+import {
+    setWindowMaterial,
+    useWindowMaterial,
+    type WindowMaterial,
+    windowMaterialSupported,
+} from "@/lib/theme/window-material";
 import { SettingsRow } from "./settings-row";
 
-// Appearance: light/dark and the theme colour. Both are local preferences
-// (lib/theme), not backend settings, so they apply at once and need no save.
+// Appearance: light/dark, the theme colour and, where the desktop shell can
+// draw it, the window material. All are local preferences (lib/theme), not
+// backend settings, so they apply at once and need no save.
 export function AppearanceSettings() {
     return (
         <>
             <ColorModeRow />
             <SeedColorRow />
+            {windowMaterialSupported() && <WindowMaterialRow />}
         </>
     );
 }
@@ -92,6 +100,31 @@ function SeedColorRow() {
                     </Tooltip>
                 ))}
             </RadioGroup>
+        </SettingsRow>
+    );
+}
+
+// The sidebars' material (lib/theme/window-material.ts), chosen as light/dark
+// is and crossfading like the theme colour.
+function WindowMaterialRow() {
+    const m = useMessages();
+    const labelId = useId();
+    const material = useWindowMaterial();
+    const items = [
+        { value: "translucent", label: m.settings_window_material_translucent() },
+        { value: "solid", label: m.settings_window_material_solid() },
+    ];
+    return (
+        <SettingsRow label={m.settings_window_material()} labelId={labelId}>
+            <div data-theme-motion data-theme-control="material" className="@lg:w-auto w-full">
+                <Segmented
+                    items={items}
+                    value={material}
+                    aria-labelledby={labelId}
+                    onChange={(next) => crossfadeTheme(() => setWindowMaterial(next as WindowMaterial))}
+                    className="grid @lg:inline-grid @lg:w-auto w-full"
+                />
+            </div>
         </SettingsRow>
     );
 }

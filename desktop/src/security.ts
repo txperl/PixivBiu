@@ -138,12 +138,14 @@ export function failurePage(detail: string): string {
     return `data:text/html;charset=utf-8,${encodeURIComponent(body)}`;
 }
 
-export function startingPage(): string {
+// translucent: the startup page shows the window material, as the SPA will
+// (unless the user chose a solid window).
+export function startingPage({ translucent = true }: { translucent?: boolean } = {}): string {
     // Authorize only the fixed reveal script, without enabling arbitrary inline
     // scripts or changing the SPA/failure document's shared policy.
     const scriptHash = createHash("sha256").update(STARTUP_SCRIPT).digest("base64");
     const policy = APP_CONTENT_SECURITY_POLICY.replace("script-src 'self'", `script-src 'self' 'sha256-${scriptHash}'`);
-    const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}"><title>PixivBiu</title>${shellPageChrome({ nativeBackdrop: true })}</head><body><div class="window-titlebar" aria-hidden="true"></div>${startupScreen()}</body></html>`;
+    const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${policy}"><title>PixivBiu</title>${shellPageChrome({ nativeBackdrop: translucent })}</head><body><div class="window-titlebar" aria-hidden="true"></div>${startupScreen()}</body></html>`;
     return `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
 }
 

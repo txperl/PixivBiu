@@ -7,6 +7,15 @@
 
 export const THEME_PREFERENCE_KEY = "pixivbiu.theme";
 
+// The window material (frontend/src/lib/theme/window-material.ts):
+// translucent unless the SPA stored "solid". The SPA paints its own surfaces
+// opaque when solid; the shell only keeps its startup page in step.
+export const WINDOW_MATERIAL_PREFERENCE_KEY = "pixivbiu.window-material";
+
+export function translucentFromPreference(value: unknown): boolean {
+    return value !== "solid";
+}
+
 export type ThemeSource = "system" | "light" | "dark";
 
 // themeSourceFromPreference maps a stored preference value to a

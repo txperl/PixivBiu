@@ -15,7 +15,12 @@ import {
     isTrustedCoreURL,
     isTrustedIPCEvent,
 } from "./security";
-import { THEME_PREFERENCE_KEY, themeSourceFromPreference } from "./theme";
+import {
+    THEME_PREFERENCE_KEY,
+    WINDOW_MATERIAL_PREFERENCE_KEY,
+    themeSourceFromPreference,
+    translucentFromPreference,
+} from "./theme";
 import { applyWindowTheme, chromeArgs, chromeOptions, trackWindowChrome, type WindowChromeState } from "./window-chrome";
 import { PreferenceStore, TRAY_KEY } from "./preferences";
 import { createTray, setTrayMenu, supportsTray, trayLocale } from "./tray";
@@ -154,6 +159,11 @@ function loadMainURL(url: string): void {
     });
 }
 
+// The startup page shows the window material only when the SPA will.
+function prefersTranslucentWindow(): boolean {
+    return translucentFromPreference(preferences?.read()[WINDOW_MATERIAL_PREFERENCE_KEY]);
+}
+
 function showCoreState(state: CoreState, failure?: CoreFailure): void {
     if (!mainWindow || quitting) return;
     if (state === "failed") {
@@ -161,7 +171,7 @@ function showCoreState(state: CoreState, failure?: CoreFailure): void {
         loadMainURL(failureURL);
     } else if (state === "starting") {
         failureURL = null;
-        loadMainURL(startingPage());
+        loadMainURL(startingPage({ translucent: prefersTranslucentWindow() }));
     } else if (state === "ready") {
         failureURL = null;
         // A settings restart keeps the SPA mounted: its existing REST/SSE
@@ -279,7 +289,7 @@ function createMainWindow(): void {
     });
 
     if (core?.state === "failed") showCoreState("failed", core.failure);
-    else loadMainURL(core?.port != null ? takeEntryURL() : startingPage());
+    else loadMainURL(core?.port != null ? takeEntryURL() : startingPage({ translucent: prefersTranslucentWindow() }));
 }
 
 // Spawn the core now instead of after app.whenReady(): it needs only child

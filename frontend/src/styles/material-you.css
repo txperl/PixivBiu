@@ -56,10 +56,6 @@
     --hairline: color-mix(in srgb, var(--foreground) 8%, transparent);
     /* The viewer's ground for artwork: a step off the info pane. */
     --stage: var(--md-sys-color-surface-container);
-    /* A card in the sidebar (the account): a step lighter than the sidebar, and
-       on hover a little of the text colour washed in. */
-    --sidebar-card: var(--md-sys-color-surface);
-    --sidebar-card-hover: color-mix(in srgb, var(--sidebar-card), var(--foreground) 2.5%);
     /* A bar floating over content (the selection bar): M3's inverse roles. */
     --inverse-surface: var(--md-sys-color-inverse-surface);
     --inverse-foreground: var(--md-sys-color-inverse-on-surface);
@@ -76,6 +72,4 @@
     --brand-tile-foreground: #ffffff;
     --hairline: color-mix(in srgb, var(--foreground) 9%, transparent);
     --stage: var(--md-sys-color-surface-container-lowest);
-    --sidebar-card: var(--md-sys-color-surface-container-high);
-    --sidebar-card-hover: color-mix(in srgb, var(--sidebar-card), var(--foreground) 5%);
 }

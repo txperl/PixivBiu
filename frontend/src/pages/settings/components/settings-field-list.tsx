@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { Sheet } from "@/components/sheet";
 import type { ConfigSource, FieldSpec } from "@/features/settings";
 import { SettingsField } from "./settings-field";
@@ -20,9 +20,12 @@ export interface FieldRowProps {
 }
 
 // One card of settings rows. The card is the rows' size container, so they
-// stack label-over-control by the card's width, not the window's.
+// stack label-over-control by the card's width, not the window's. Local rows
+// go in `after` (beside the field they follow, by key) or at the end
+// (children).
 export function SettingsFieldList({
     fields,
+    after,
     children,
     values,
     fieldErrors,
@@ -33,24 +36,26 @@ export function SettingsFieldList({
     onCommit,
     onRevert,
     onResetField,
-}: FieldRowProps & { fields: FieldSpec[]; children?: ReactNode }) {
+}: FieldRowProps & { fields: FieldSpec[]; after?: Record<string, ReactNode>; children?: ReactNode }) {
     return (
         <Sheet className="@container">
             <div className="divide-y divide-muted/40 px-sheet">
                 {fields.map((field) => (
-                    <SettingsField
-                        key={field.key}
-                        field={field}
-                        value={values[field.key] ?? ""}
-                        error={fieldErrors[field.key]}
-                        source={sources[field.key]}
-                        overridden={overriddenKeys.has(field.key)}
-                        busy={busyKeys.has(field.key)}
-                        onChange={(v) => onChange(field.key, v)}
-                        onCommit={(v) => onCommit(field.key, v)}
-                        onRevert={() => onRevert(field.key)}
-                        onReset={() => onResetField(field.key)}
-                    />
+                    <Fragment key={field.key}>
+                        <SettingsField
+                            field={field}
+                            value={values[field.key] ?? ""}
+                            error={fieldErrors[field.key]}
+                            source={sources[field.key]}
+                            overridden={overriddenKeys.has(field.key)}
+                            busy={busyKeys.has(field.key)}
+                            onChange={(v) => onChange(field.key, v)}
+                            onCommit={(v) => onCommit(field.key, v)}
+                            onRevert={() => onRevert(field.key)}
+                            onReset={() => onResetField(field.key)}
+                        />
+                        {after?.[field.key]}
+                    </Fragment>
                 ))}
                 {children}
             </div>
