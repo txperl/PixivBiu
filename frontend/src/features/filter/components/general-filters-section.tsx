@@ -5,6 +5,7 @@ import {
     type AiFilter,
     type AspectRatio,
     type BookmarkedFilter,
+    getGeneralFilterFlags,
     type IllustTypeKey,
     MIN_BOOKMARKS_TIERS,
     MIN_VIEWS_TIERS,
@@ -31,6 +32,7 @@ function formatCount(m: Messages, v: number): string {
 function GeneralFiltersSection() {
     const m = useMessages();
     const { filters, setFilters } = useGeneralFilters();
+    const set = getGeneralFilterFlags(filters);
 
     const xRestrictOpts: ReadonlyArray<ChipOption<XRestrictKey>> = [
         { value: "safe", label: m.common_rating_safe() },
@@ -107,12 +109,13 @@ function GeneralFiltersSection() {
                 )}
             </FilterRow>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-2">
                 <FilterRow label={m.filter_min_bookmarks_label()}>
                     {(labelId) => (
                         <ThresholdSelect
                             aria-labelledby={labelId}
                             value={filters.minBookmarks}
+                            set={set.minBookmarks}
                             options={MIN_BOOKMARKS_TIERS}
                             formatOption={formatThreshold}
                             onChange={(v) => setFilters({ minBookmarks: v })}
@@ -124,6 +127,7 @@ function GeneralFiltersSection() {
                         <ThresholdSelect
                             aria-labelledby={labelId}
                             value={filters.minViews}
+                            set={set.minViews}
                             options={MIN_VIEWS_TIERS}
                             formatOption={formatThreshold}
                             onChange={(v) => setFilters({ minViews: v })}

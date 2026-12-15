@@ -1,10 +1,11 @@
 import { HugeiconsIcon } from "@hugeicons/react";
 import { type KeyboardEvent, useId, useState } from "react";
+import { CONTROL_SELECTED } from "@/components/ui/control-styles";
 import { Input } from "@/components/ui/input";
 import { useMessages } from "@/i18n";
 import { CloseIcon } from "@/lib/icons";
 import { cn } from "@/lib/utils";
-import { FILTER_FIELD_CLASS } from "./filter-row";
+import { filterFieldClass } from "./filter-row";
 
 type TagInputProps = {
     label: string;
@@ -56,21 +57,24 @@ function TagInput({ label, placeholder, values, onChange, className }: TagInputP
                 onChange={(e) => setDraft(e.currentTarget.value)}
                 onBlur={() => add(draft)}
                 onKeyDown={onKeyDown}
-                className={FILTER_FIELD_CLASS}
+                className={filterFieldClass()}
             />
             {values.length > 0 && (
                 <div className="flex flex-wrap gap-1.5">
                     {values.map((v) => (
                         <span
                             key={v}
-                            className="inline-flex h-[26px] max-w-full items-center gap-1 rounded-full bg-secondary pr-1 pl-2.5 text-secondary-foreground text-xs"
+                            className={cn(
+                                "inline-flex h-[26px] max-w-full items-center gap-1 rounded-full pr-1 pl-2.5 text-xs",
+                                CONTROL_SELECTED,
+                            )}
                         >
                             <span className="min-w-0 truncate">{v}</span>
                             <button
                                 type="button"
                                 aria-label={m.filter_tag_remove({ tag: v })}
                                 onClick={() => remove(v)}
-                                className="inline-flex size-[18px] shrink-0 cursor-pointer items-center justify-center rounded-full opacity-60 transition-opacity hover:bg-foreground/5 hover:opacity-100"
+                                className="inline-flex size-[18px] shrink-0 cursor-pointer items-center justify-center rounded-full opacity-60 transition-opacity hover:bg-primary-foreground/15 hover:opacity-100"
                             >
                                 <HugeiconsIcon icon={CloseIcon} size={10} strokeWidth={2.5} />
                             </button>

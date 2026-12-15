@@ -4,8 +4,11 @@ import Segmented from "@/components/segmented";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import FilterRow, { FILTER_FIELD_CLASS } from "@/features/filter/components/filter-row";
+import FilterRow, { filterFieldClass } from "@/features/filter/components/filter-row";
 import {
+    DEFAULT_SEARCH_ILLUST_SORT,
+    DEFAULT_SEARCH_TARGET,
+    DEFAULT_SEARCH_USER_SORT,
     SEARCH_DURATIONS,
     SEARCH_ILLUST_SORTS,
     SEARCH_SORTS,
@@ -90,16 +93,17 @@ function DatePickerField({
                 <Popover>
                     <PopoverTrigger
                         render={
-                            <Button
+                            <button
                                 type="button"
-                                variant="outline"
-                                size="sm"
-                                className={cn(FILTER_FIELD_CLASS, "flex-1 justify-start")}
+                                className={cn(
+                                    filterFieldClass(value !== undefined),
+                                    "flex min-w-0 flex-1 cursor-pointer items-center",
+                                )}
                             >
-                                <span className={value ? "text-foreground" : "text-muted-foreground"}>
+                                <span className={value ? undefined : "text-muted-foreground"}>
                                     {value ?? placeholder}
                                 </span>
-                            </Button>
+                            </button>
                         }
                     />
                     <CalendarPopoverContent>
@@ -136,11 +140,14 @@ function LabeledSelect<T extends string>({
     label,
     value,
     options,
+    set,
     onChange,
 }: {
     label: string;
     value: T;
     options: ReadonlyArray<{ value: T; label: string }>;
+    // Not at its reset value: the field fills (filter-row.tsx).
+    set: boolean;
     onChange: (v: T) => void;
 }) {
     return (
@@ -152,7 +159,7 @@ function LabeledSelect<T extends string>({
                     if (typeof v === "string") onChange(v as T);
                 }}
             >
-                <SelectTrigger size="sm" className={FILTER_FIELD_CLASS}>
+                <SelectTrigger size="sm" className={filterFieldClass(set)}>
                     <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -201,18 +208,21 @@ export function SearchIllustSpecialFilters(props: SearchIllustSpecialFiltersProp
                 label={m.search_filter_match()}
                 value={props.target}
                 options={targetItems}
+                set={props.target !== DEFAULT_SEARCH_TARGET}
                 onChange={props.onTargetChange}
             />
             <LabeledSelect
                 label={m.search_filter_sort()}
                 value={props.sort}
                 options={sortItems}
+                set={props.sort !== DEFAULT_SEARCH_ILLUST_SORT}
                 onChange={props.onSortChange}
             />
             <LabeledSelect
                 label={m.search_filter_time_window()}
                 value={props.duration ?? "__any__"}
                 options={durationItems}
+                set={props.duration !== undefined}
                 onChange={(v) => props.onDurationChange(v === "__any__" ? undefined : (v as SearchDuration))}
             />
             <DatePickerField
@@ -266,12 +276,14 @@ export function SearchUserSpecialFilters(props: SearchUserSpecialFiltersProps) {
                 label={m.search_filter_sort()}
                 value={props.sort}
                 options={sortItems}
+                set={props.sort !== DEFAULT_SEARCH_USER_SORT}
                 onChange={props.onSortChange}
             />
             <LabeledSelect
                 label={m.search_filter_time_window()}
                 value={props.duration ?? "__any__"}
                 options={durationItems}
+                set={props.duration !== undefined}
                 onChange={(v) => props.onDurationChange(v === "__any__" ? undefined : (v as SearchDuration))}
             />
         </div>

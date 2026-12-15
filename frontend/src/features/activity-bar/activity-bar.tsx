@@ -1,5 +1,4 @@
 import { HugeiconsIcon } from "@hugeicons/react";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useGeneralFilters } from "@/features/filter";
 import { isGeneralFiltersDefault } from "@/features/filter/types";
 import { useMessages } from "@/i18n";
@@ -15,33 +14,26 @@ function ActivityBarButton({ def, indicator }: { def: ActivityItemDef; indicator
     const active = activeItemId === def.id && isOpen;
 
     return (
-        <Tooltip>
-            <TooltipTrigger
-                render={
-                    <button
-                        type="button"
-                        onClick={() => toggle(def.id)}
-                        aria-label={label}
-                        aria-pressed={active}
-                        className={cn(
-                            "relative flex size-7 cursor-pointer items-center justify-center rounded-lg outline-none transition-colors duration-150 ease-standard focus-visible:ring-3 focus-visible:ring-ring/50",
-                            active
-                                ? "bg-secondary text-secondary-foreground"
-                                : "text-muted-foreground hover:bg-foreground/5 hover:text-foreground",
-                        )}
-                    >
-                        <HugeiconsIcon icon={def.icon} size={18} strokeWidth={1.6} />
-                        {indicator && (
-                            <span
-                                aria-hidden
-                                className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-destructive ring-2 ring-sidebar"
-                            />
-                        )}
-                    </button>
-                }
-            />
-            <TooltipContent side="left">{label}</TooltipContent>
-        </Tooltip>
+        <button
+            type="button"
+            onClick={() => toggle(def.id)}
+            aria-label={label}
+            aria-pressed={active}
+            className={cn(
+                "relative flex size-7 cursor-pointer items-center justify-center rounded-lg outline-none transition-colors duration-150 ease-standard focus-visible:ring-3 focus-visible:ring-ring/50",
+                active
+                    ? "bg-secondary text-secondary-foreground"
+                    : "text-muted-foreground hover:bg-foreground/5 hover:text-foreground",
+            )}
+        >
+            <HugeiconsIcon icon={def.icon} size={18} strokeWidth={1.6} />
+            {indicator && (
+                <span
+                    aria-hidden
+                    className="absolute -top-0.5 -right-0.5 size-2 rounded-full bg-destructive ring-2 ring-sidebar"
+                />
+            )}
+        </button>
     );
 }
 

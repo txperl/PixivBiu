@@ -1,11 +1,13 @@
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { FILTER_FIELD_CLASS } from "./filter-row";
+import { filterFieldClass } from "./filter-row";
 
 type ThresholdSelectProps<T extends number> = {
     value: T;
     options: ReadonlyArray<T>;
     formatOption: (v: T) => string;
     onChange: (v: T) => void;
+    // Not at its reset value: the field fills (filter-row.tsx).
+    set: boolean;
     "aria-labelledby"?: string;
 };
 
@@ -14,6 +16,7 @@ function ThresholdSelect<T extends number>({
     options,
     formatOption,
     onChange,
+    set,
     ...aria
 }: ThresholdSelectProps<T>) {
     const items = options.map((v) => ({ value: String(v), label: formatOption(v), raw: v }));
@@ -27,7 +30,7 @@ function ThresholdSelect<T extends number>({
                 if ((options as readonly number[]).includes(next)) onChange(next);
             }}
         >
-            <SelectTrigger size="sm" className={FILTER_FIELD_CLASS} {...aria}>
+            <SelectTrigger size="sm" className={filterFieldClass(set)} {...aria}>
                 <SelectValue />
             </SelectTrigger>
             <SelectContent>

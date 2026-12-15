@@ -196,7 +196,6 @@ function BookmarkEditorForm({
                             {picked.map((name) => (
                                 <Chip
                                     key={name}
-                                    variant="soft"
                                     size="sm"
                                     icon={TagIcon}
                                     pressed
@@ -208,7 +207,6 @@ function BookmarkEditorForm({
                             ))}
                             {canCreate && (
                                 <Chip
-                                    variant="outline"
                                     size="sm"
                                     disabled={locked}
                                     aria-label={m.bookmark_tag_add({ tag: typed })}
@@ -225,7 +223,6 @@ function BookmarkEditorForm({
                             {others.map((name) => (
                                 <Chip
                                     key={name}
-                                    variant="soft"
                                     size="sm"
                                     icon={TagIcon}
                                     pressed={false}

@@ -67,6 +67,9 @@ function SelectContent({
     const alignWithTrigger = alignItemWithTrigger && !(boundary && boundary.top > 0);
     return (
         <SelectPrimitive.Portal>
+            {/* Clear and full-window, so a press anywhere closes the popup, the
+                drag regions included (desktop.css). */}
+            <SelectPrimitive.Backdrop data-slot="select-backdrop" className="fixed inset-0 z-50" />
             <SelectPrimitive.Positioner
                 collisionBoundary={boundary}
                 side={side}

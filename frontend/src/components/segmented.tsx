@@ -1,6 +1,7 @@
 import { Toggle } from "@base-ui/react/toggle";
 import { ToggleGroup } from "@base-ui/react/toggle-group";
 import { useLayoutEffect, useRef } from "react";
+import { CONTROL_REST, CONTROL_SELECTED } from "@/components/ui/control-styles";
 import { cn } from "@/lib/utils";
 
 export type SegmentedItem<T extends string = string> = {
@@ -43,9 +44,9 @@ function placePill(group: HTMLElement, pill: HTMLElement, animate: boolean) {
     }
 }
 
-// A few named choices side by side on a muted track. The selection is a raised
-// pill that slides to the picked choice (transitions.dev "tabs sliding":
-// transform + width, 200ms, emphasized ease). Arrow keys move between choices;
+// A few named choices side by side on a recessed track. The selection is a
+// primary-filled pill (control-styles.ts) that slides to the picked choice
+// (transitions.dev "tabs sliding": transform + width, 200ms, emphasized ease). Arrow keys move between choices;
 // picking the current one again is a no-op.
 function Segmented<T extends string>({
     items,
@@ -93,7 +94,8 @@ function Segmented<T extends string>({
             disabled={disabled}
             {...aria}
             className={cn(
-                "relative rounded-full bg-muted",
+                "relative rounded-full",
+                CONTROL_REST,
                 sm ? "p-[3px] text-xs" : "p-0.5 text-sm",
                 fill ? "flex w-full" : "inline-grid auto-cols-fr grid-flow-col",
                 className,
@@ -110,7 +112,8 @@ function Segmented<T extends string>({
                 ref={pillRef}
                 aria-hidden
                 className={cn(
-                    "pointer-events-none absolute left-0 h-7 w-0 rounded-full bg-background opacity-0 shadow-sm ring-1 ring-foreground/5 transition-[transform,width,background-color] duration-200 ease-emphasized will-change-[transform,width] motion-reduce:transition-none",
+                    "pointer-events-none absolute left-0 h-7 w-0 rounded-full opacity-0 transition-[transform,width,background-color] duration-200 ease-emphasized will-change-[transform,width] motion-reduce:transition-none",
+                    CONTROL_SELECTED,
                     sm ? "top-[3px]" : "top-0.5",
                 )}
             />
@@ -119,7 +122,7 @@ function Segmented<T extends string>({
                     key={item.value}
                     value={item.value}
                     className={cn(
-                        "relative z-10 h-7 min-w-9 cursor-pointer whitespace-nowrap rounded-full text-muted-foreground tabular-nums outline-none transition-colors duration-200 ease-emphasized hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-default aria-pressed:font-medium aria-pressed:text-foreground motion-reduce:transition-none",
+                        "relative z-10 h-7 min-w-9 cursor-pointer whitespace-nowrap rounded-full text-muted-foreground tabular-nums outline-none transition-colors duration-200 ease-emphasized not-aria-pressed:hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-default aria-pressed:font-medium aria-pressed:text-primary-foreground motion-reduce:transition-none",
                         sm ? "px-3" : "px-2.5",
                         fill && "flex-auto",
                     )}

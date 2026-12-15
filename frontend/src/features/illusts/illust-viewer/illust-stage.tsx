@@ -67,7 +67,7 @@ function StageArrow({
                             "absolute top-1/2 z-10 flex size-10 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full opacity-0 pointer-coarse:opacity-100 outline-none transition-[opacity,background-color,scale] duration-200 ease-standard focus-visible:opacity-100 focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-94 group-hover/stage:opacity-100 aria-disabled:pointer-events-none aria-disabled:opacity-0 aria-disabled:focus-visible:opacity-40",
                             dark
                                 ? "bg-white/12 text-white hover:bg-white/20"
-                                : "bg-background/90 text-foreground shadow-sm ring-1 ring-hairline hover:bg-background",
+                                : "bg-viewer/90 text-foreground shadow-sm ring-1 ring-hairline hover:bg-viewer",
                             side === "left" ? "left-4" : "right-4",
                         )}
                     />
@@ -309,7 +309,7 @@ function IllustStage({
                                     "pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 rounded-full px-3 py-1 text-xs tabular-nums transition-colors",
                                     fullscreen
                                         ? "bg-white/10 text-white/90"
-                                        : "bg-background/90 text-foreground shadow-sm ring-1 ring-hairline",
+                                        : "bg-viewer/90 text-foreground shadow-sm ring-1 ring-hairline",
                                 )}
                             >
                                 {m.illust_page_counter({ current: displayed.index + 1, total })}
