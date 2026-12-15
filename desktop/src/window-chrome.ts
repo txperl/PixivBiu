@@ -134,7 +134,6 @@ export function shellPageChrome({ nativeBackdrop = false }: { nativeBackdrop?: b
             --shell-page-background: ${frost ? "transparent" : SOLID_BG.light};
             --shell-page-foreground: ${WCO_SYMBOL.light};
             --shell-page-muted: #534340;
-            --shell-page-matrix-base: #d8c2bd;
             --shell-page-accent: #904b3c;
             color-scheme: light dark;
             background: transparent;
@@ -146,7 +145,6 @@ export function shellPageChrome({ nativeBackdrop = false }: { nativeBackdrop?: b
                 ${frost ? "" : `--shell-page-background: ${SOLID_BG.dark};`}
                 --shell-page-foreground: ${WCO_SYMBOL.dark};
                 --shell-page-muted: #d8c2bd;
-                --shell-page-matrix-base: #534340;
                 --shell-page-accent: #ffb4a4;
             }
         }
