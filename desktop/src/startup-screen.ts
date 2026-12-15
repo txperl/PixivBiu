@@ -1,5 +1,8 @@
-// Pre-core presentation: transitions-dev Matrix dot loader + Texts reveal.
-// The fixed script is hash-authorized only on the authored startup document.
+import { STARTUP_LOGO } from "./startup-logo";
+
+// Pre-core presentation: the app icon with light sweeping its star, and a
+// transitions-dev Texts reveal for the status line. The fixed script is
+// hash-authorized only on the authored startup document.
 export const STARTUP_SCRIPT = `
 const block = document.querySelector(".startup .t-stagger");
 if (block) {
@@ -17,45 +20,7 @@ if (block) {
 `;
 
 export function startupScreen(): string {
-    const cycle = 1200;
-    const dots = Array.from({ length: 16 }, (_, index) => {
-        const row = Math.floor(index / 4);
-        const column = index % 4;
-        // Equal diagonals pulse together; successive diagonals travel down/right.
-        return `<i style="--d:${(row + column) * cycle / 10}"></i>`;
-    }).join("");
-
     return `<style>
-:root {
-  --matrix-cycle: 1200ms;
-  --matrix-base: #d9d9d9;
-  --matrix-active: #85858f;
-  --matrix-ease: ease-in-out;
-}
-
-.t-matrix {
-  display: grid;
-  grid-template-columns: repeat(4, 2px);
-  grid-auto-rows: 2px;
-  gap: 2px;
-}
-.t-matrix i {
-  display: block;
-  background: var(--matrix-base);
-  animation: t-matrix-pulse var(--matrix-cycle) var(--matrix-ease) infinite;
-  animation-delay: calc(var(--d, 0) * 1ms);
-}
-/* Hole positions (rounded variants) render nothing. */
-.t-matrix i.is-gap { visibility: hidden; animation: none; }
-@keyframes t-matrix-pulse {
-  0%, 45%, 100% { background-color: var(--matrix-base); }
-  15%           { background-color: var(--matrix-active); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .t-matrix i { animation: none !important; }
-}
-
 :root {
   --stagger-dur: 500ms;
   --stagger-distance: 12px;
@@ -105,9 +70,6 @@ export function startupScreen(): string {
 }
 
         :root {
-            --matrix-cycle: ${cycle}ms;
-            --matrix-base: var(--shell-page-matrix-base);
-            --matrix-active: var(--shell-page-accent);
             --startup-status-delay: 3000ms;
         }
         .startup {
@@ -118,10 +80,16 @@ export function startupScreen(): string {
             padding: 32px;
         }
         .startup-content { position: relative; }
-        .startup .t-matrix {
-            grid-template-columns: repeat(4, 4px);
-            grid-auto-rows: 4px;
-            gap: 4px;
+        /* The icon settles in once; then a highlight sweeps its star every
+           2s (startup-logo.ts animates it) while everything else holds still. */
+        .startup-logo {
+            display: block;
+            width: 64px;
+            height: 64px;
+            animation: startup-logo-in 500ms var(--stagger-ease) both;
+        }
+        @keyframes startup-logo-in {
+            from { opacity: 0; transform: scale(0.96); }
         }
         .startup-status {
             position: absolute;
@@ -135,22 +103,21 @@ export function startupScreen(): string {
             font-size: 13px;
         }
         .startup-status p { margin: 0; }
-        @media (prefers-reduced-motion: reduce) {
-            .startup .t-matrix i { background: var(--matrix-active); }
+        /* The icon keeps its colours in forced-colors mode; both modes hold it
+           still. The sheen is SMIL, which the media query cannot pause. */
+        @media (prefers-reduced-motion: reduce), (forced-colors: active) {
+            .startup-logo { animation: none; }
+            .startup-logo-sheen { display: none; }
         }
         @media (forced-colors: active) {
             .startup-status { color: CanvasText; }
-            .startup .t-matrix i {
-                animation: none !important;
-                background: CanvasText;
-                forced-color-adjust: none;
-            }
+            .startup-logo { forced-color-adjust: none; }
             .t-stagger-line { transition: none !important; }
         }
     </style>
     <main class="startup">
         <div class="startup-content">
-            <div class="t-matrix" data-variant="diagonal" aria-hidden="true">${dots}</div>
+            ${STARTUP_LOGO}
             <div class="startup-status t-stagger" role="status">
                 <p class="t-stagger-line t-stagger-line--1">Opening PixivBiu…</p>
             </div>
