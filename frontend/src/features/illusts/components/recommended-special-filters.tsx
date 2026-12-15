@@ -1,5 +1,5 @@
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import FilterRow, { FILTER_FIELD_CLASS } from "@/features/filter/components/filter-row";
+import FilterRow, { filterFieldClass } from "@/features/filter/components/filter-row";
 import type { IllustType } from "@/features/illusts/api";
 import { useMessages } from "@/i18n";
 
@@ -26,7 +26,7 @@ function RecommendedSpecialFilters({ type, onTypeChange }: Props) {
                     onTypeChange(v === "__any__" ? undefined : (v as IllustType));
                 }}
             >
-                <SelectTrigger size="sm" className={FILTER_FIELD_CLASS}>
+                <SelectTrigger size="sm" className={filterFieldClass(type !== undefined)}>
                     <SelectValue />
                 </SelectTrigger>
                 <SelectContent>

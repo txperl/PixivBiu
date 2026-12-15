@@ -30,6 +30,9 @@ function DropdownMenuContent({
     const boundary = useWindowContentBoundary();
     return (
         <MenuPrimitive.Portal>
+            {/* Clear and full-window, so a press anywhere closes the popup, the
+                drag regions included (desktop.css). */}
+            <MenuPrimitive.Backdrop data-slot="dropdown-menu-backdrop" className="fixed inset-0 z-50" />
             <MenuPrimitive.Positioner
                 collisionBoundary={boundary}
                 className="isolate z-50 outline-none"

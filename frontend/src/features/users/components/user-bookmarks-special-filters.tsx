@@ -1,6 +1,6 @@
 import { type KeyboardEvent, useEffect, useState } from "react";
 import { Input } from "@/components/ui/input";
-import FilterRow, { FILTER_FIELD_CLASS } from "@/features/filter/components/filter-row";
+import FilterRow, { filterFieldClass } from "@/features/filter/components/filter-row";
 import { useMessages } from "@/i18n";
 
 type Props = {
@@ -37,7 +37,7 @@ function UserBookmarksSpecialFilters({ tag, onTagChange }: Props) {
                 onChange={(e) => setDraft(e.currentTarget.value)}
                 onBlur={commit}
                 onKeyDown={onKeyDown}
-                className={FILTER_FIELD_CLASS}
+                className={filterFieldClass(tag !== "")}
             />
             <div className="text-muted-foreground text-xs leading-relaxed">{m.filter_user_bookmarks_tag_hint()}</div>
         </FilterRow>

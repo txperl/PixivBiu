@@ -64,7 +64,7 @@ function FilterPanel() {
 
     return (
         <ScrollArea className="h-full" fade>
-            <div className="flex flex-col gap-8 px-5 pt-3 pb-6">
+            <div className="flex flex-col gap-6 px-4 pt-3 pb-6">
                 {data.specialFilters && (
                     <Section
                         title={m.filter_section_special()}

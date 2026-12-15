@@ -54,7 +54,13 @@
        website (PixivBiu-Official src/styles/tokens.css). */
     --outline: var(--md-sys-color-outline);
     --hairline: color-mix(in srgb, var(--foreground) 8%, transparent);
-    /* The viewer's ground for artwork: a step off the info pane. */
+    /* Form controls at rest (segmented tracks, chips, fields): a tint of the
+       ink, so it follows any seed and the frost beneath
+       (components/ui/control-styles.ts). */
+    --control: color-mix(in srgb, var(--foreground) 6%, transparent);
+    /* The artwork viewer: its info pane, and the stage's ground for the
+       artwork a step off it. */
+    --viewer: var(--md-sys-color-surface);
     --stage: var(--md-sys-color-surface-container);
     /* A bar floating over content (the selection bar): M3's inverse roles. */
     --inverse-surface: var(--md-sys-color-inverse-surface);
@@ -71,5 +77,9 @@
     --brand-tile: var(--md-sys-color-surface-container-lowest);
     --brand-tile-foreground: #ffffff;
     --hairline: color-mix(in srgb, var(--foreground) 9%, transparent);
-    --stage: var(--md-sys-color-surface-container-lowest);
+    /* In the dark, height reads as lightness (M3 elevation): the viewer
+       rises a tone above the page, so it doesn't sink into the dimmed page
+       behind it, and the stage stays a step below the pane. */
+    --viewer: var(--md-sys-color-surface-container);
+    --stage: var(--md-sys-color-surface-container-low);
 }

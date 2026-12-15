@@ -116,6 +116,8 @@
     --color-scrim: rgb(0 0 0 / 0.55);
     --color-outline: var(--outline);
     --color-hairline: var(--hairline);
+    --color-control: var(--control);
+    --color-viewer: var(--viewer);
     --color-stage: var(--stage);
     --color-inverse-surface: var(--inverse-surface);
     --color-inverse-foreground: var(--inverse-foreground);

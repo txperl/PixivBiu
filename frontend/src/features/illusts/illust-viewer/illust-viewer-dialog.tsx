@@ -71,7 +71,7 @@ function ViewerContent({
             <aside
                 inert={fullscreen}
                 className={cn(
-                    "flex min-h-0 flex-1 flex-col overflow-hidden bg-background transition-[width,opacity] md:h-full md:w-[360px] md:flex-none",
+                    "flex min-h-0 flex-1 flex-col overflow-hidden bg-viewer transition-[width,opacity] md:h-full md:w-[360px] md:flex-none",
                     VIEWER_MORPH,
                     fullscreen && "opacity-0 md:w-0",
                 )}
@@ -94,7 +94,7 @@ function ViewerSkeleton() {
             <DialogTitle className="sr-only">{m.common_loading()}</DialogTitle>
             <div className="h-[45vh] shrink-0 bg-stage md:h-full md:min-w-0 md:flex-1" />
             {/* The info pane's own layout (IllustInfo), so nothing jumps when it lands. */}
-            <aside className="flex min-h-0 flex-1 flex-col gap-5 bg-background px-(--pane-inset) pt-(--pane-inset) md:h-full md:w-[360px] md:flex-none">
+            <aside className="flex min-h-0 flex-1 flex-col gap-5 bg-viewer px-(--pane-inset) pt-(--pane-inset) md:h-full md:w-[360px] md:flex-none">
                 <Skeleton className="mr-20 h-6 w-2/3" />
                 <div className="flex items-center gap-3">
                     <Skeleton className="size-9 rounded-full" />
@@ -119,7 +119,7 @@ function ViewerSkeleton() {
 function ViewerError({ illustId }: { illustId: number }) {
     const m = useMessages();
     return (
-        <div className="flex h-full flex-col items-center justify-center gap-4 bg-background p-8 text-center">
+        <div className="flex h-full flex-col items-center justify-center gap-4 bg-viewer p-8 text-center">
             <DialogTitle className="sr-only">{m.illust_load_error()}</DialogTitle>
             <div className="text-muted-foreground text-sm">{m.illust_load_error()}</div>
             <a
@@ -226,7 +226,7 @@ function IllustViewerDialog({
                 // open/close animation keeps the shared dialog's 100ms.
                 className={cn(
                     // --pane-inset: the info pane's one inset, shared with the controls below.
-                    "block h-[calc(var(--window-content-height)*0.85)] w-[calc(100%-2rem)] max-w-6xl gap-0 overflow-hidden rounded-2xl bg-background p-0 ring-hairline transition-[width,height,max-width,max-height,border-radius,background-color,box-shadow] [--pane-inset:22px] [--tw-animation-duration:100ms] sm:max-w-6xl",
+                    "block h-[calc(var(--window-content-height)*0.85)] w-[calc(100%-2rem)] max-w-6xl gap-0 overflow-hidden rounded-2xl bg-viewer p-0 ring-hairline transition-[width,height,max-width,max-height,border-radius,background-color,box-shadow] [--pane-inset:22px] [--tw-animation-duration:100ms] sm:max-w-6xl",
                     VIEWER_MORPH,
                     fullscreen &&
                         "h-(--window-content-height) w-full max-w-full rounded-none bg-black ring-0 sm:max-w-full",
