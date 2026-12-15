@@ -33,9 +33,13 @@ export function formatDate(iso: string, locale?: string): string {
     }).format(wall);
 }
 
-// date-fns locales for relative-time formatting; "en" uses the library default
-// (enUS), so it isn't listed here.
-const RELATIVE_LOCALES = { "zh-CN": zhCN, "zh-TW": zhTW, ja } as const;
+// date-fns locales for the UI locales; "en" uses the library default (enUS), so
+// it isn't listed here.
+const DATE_FNS_LOCALES = { "zh-CN": zhCN, "zh-TW": zhTW, ja } as const;
+
+export function dateFnsLocale(locale: string) {
+    return DATE_FNS_LOCALES[locale as keyof typeof DATE_FNS_LOCALES];
+}
 
 // Localized "3 days ago" for an ISO timestamp, or null when it's missing or
 // unparseable (so callers can omit the line). Pass the active UI locale so the
@@ -46,7 +50,7 @@ export function formatRelativeTime(iso: string | null | undefined, locale: strin
     if (Number.isNaN(d.getTime())) return null;
     return formatDistanceToNow(d, {
         addSuffix: true,
-        locale: RELATIVE_LOCALES[locale as keyof typeof RELATIVE_LOCALES],
+        locale: dateFnsLocale(locale),
     });
 }
 

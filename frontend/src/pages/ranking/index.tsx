@@ -23,10 +23,11 @@ import {
     rankingQueryOptions,
     variantKeyOf,
 } from "@/features/ranking/api";
-import RankingDatePicker from "@/features/ranking/components/ranking-date-picker";
 import RankingFilters from "@/features/ranking/components/ranking-filters";
+import RankingPeriodPicker from "@/features/ranking/components/ranking-period-picker";
+import { formatRankingPeriod, latestRankingDate, resolveRankingDate } from "@/features/ranking/ranking-period";
 import IllustGrid, { IllustGridSkeleton } from "@/features/search/components/illust-grid";
-import { useMessages } from "@/i18n";
+import { useLocale, useMessages } from "@/i18n";
 import { RankIcon } from "@/lib/icons";
 import { usePageRefresh } from "@/lib/page-refresh";
 import { pageOutcome, pagerStateOf } from "@/lib/pagination";
@@ -39,19 +40,18 @@ function readMode(sp: URLSearchParams): RankingMode {
     return isRankingMode(v) ? v : DEFAULT_RANKING_MODE;
 }
 
-function readDate(sp: URLSearchParams): string | undefined {
-    const v = sp.get("date");
-    return v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : undefined;
-}
-
 function RankingPage() {
     const m = useMessages();
+    const { locale } = useLocale();
     const [searchParams, setSearchParams] = useSearchParams();
 
     const mode = readMode(searchParams);
-    const date = readDate(searchParams);
     const page = readPage(searchParams);
     const period = periodOf(mode);
+    // The URL's date names its period by the period's last day; anything else
+    // (a mid-week day, the current month) resolves to that, or to the latest.
+    const latest = latestRankingDate();
+    const date = resolveRankingDate(searchParams.get("date") ?? undefined, period, latest);
     const variantKey = variantKeyOf(mode);
     const offset = (page - 1) * RANKING_PAGE_SIZE;
 
@@ -95,7 +95,13 @@ function RankingPage() {
 
     const onPeriodChange = (nextPeriod: RankingPeriod) => {
         const nextMode = modeFor(nextPeriod, variantKey);
-        updateParams({ mode: nextMode === DEFAULT_RANKING_MODE ? undefined : nextMode }, true);
+        updateParams(
+            {
+                mode: nextMode === DEFAULT_RANKING_MODE ? undefined : nextMode,
+                date: resolveRankingDate(date, nextPeriod, latest),
+            },
+            true,
+        );
     };
 
     const onVariantChange = (nextVariantKey: RankingVariantKey) => {
@@ -122,7 +128,7 @@ function RankingPage() {
     return (
         <Page>
             <PageHeader title={m.ranking_title()}>
-                <RankingDatePicker date={date} onDateChange={onDateChange} />
+                <RankingPeriodPicker period={period} date={date} latest={latest} onDateChange={onDateChange} />
             </PageHeader>
 
             <RankingFilters
@@ -141,7 +147,14 @@ function RankingPage() {
                 ) : beyondEnd ? (
                     <PageBeyondEnd target={pagerState.knownMax} onJump={onJumpPage} />
                 ) : data.illusts.length === 0 ? (
-                    <EmptyState icon={RankIcon} title={date ? m.ranking_empty_dated({ date }) : m.ranking_empty()} />
+                    <EmptyState
+                        icon={RankIcon}
+                        title={
+                            date
+                                ? m.ranking_empty_dated({ date: formatRankingPeriod(date, period, locale, latest) })
+                                : m.ranking_empty()
+                        }
+                    />
                 ) : filtered.length === 0 ? (
                     <FilteredEmpty totalBefore={totalBefore} />
                 ) : (

@@ -1,6 +1,8 @@
 import { type ComponentProps, lazy, Suspense, useEffect } from "react";
 import type { Calendar as CalendarComponent } from "@/components/ui/calendar";
 import { PopoverContent } from "@/components/ui/popover";
+import { useLocale } from "@/i18n";
+import { dateFnsLocale } from "@/lib/format";
 
 // react-day-picker is only needed once a date popup opens, so it stays out of
 // the boot chunk. Components that can open one call useCalendarPreload() on
@@ -14,10 +16,12 @@ export function useCalendarPreload() {
     }, []);
 }
 
+// In the UI language: weekday names, the caption and day labels follow it.
 export function LazyCalendar(props: ComponentProps<typeof CalendarComponent>) {
+    const { locale } = useLocale();
     return (
         <Suspense fallback={<div className="h-[300px] min-w-64" />}>
-            <Calendar {...props} />
+            <Calendar locale={dateFnsLocale(locale)} {...props} />
         </Suspense>
     );
 }
