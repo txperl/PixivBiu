@@ -1,4 +1,4 @@
-**中文** · [English](README_EN.md) · [日本語](README_JA.md)
+**English** · [简体中文](README_ZH.md) · [日本語](README_JA.md)
 
 # PixivBiu
 
@@ -7,100 +7,88 @@
 [![Release](https://img.shields.io/github/v/release/txperl/PixivBiu?sort=semver&label=Release)](https://github.com/txperl/PixivBiu/releases/latest)
 [![License](https://img.shields.io/github/license/txperl/PixivBiu)](LICENSE)
 
-PixivBiu，一款不错的 Pixiv 辅助工具。
+PixivBiu, a nicer way to browse Pixiv.
 
-- **浏览**：完整客户端体验，作品、用户、排行，收藏与关注等
-- **筛选**：快速筛选，如收藏数、浏览量、标签、类型等
-- **下载**：原图下载，包括单图、多图、动图
-- **桌面与服务器**：全平台支持，提供 Windows、macOS、Linux 程序包
+An open-source Pixiv browser and downloader, for desktop or server.
 
-<!-- 截图占位：补充界面截图后取消注释 —— ![PixivBiu 界面](docs/screenshot.png) -->
+[![A nicer way to browse Pixiv](https://raw.githubusercontent.com/txperl/PixivBiu-Official/main/src/assets/og/en.jpg)](https://biu.tls.moe/)
 
-## 使用
+## Features
+
+- Browse: a full client experience, with illusts, users, rankings, bookmarks, follows and more
+- Filter: quickly narrow lists by bookmarks, views, tags, type and more
+- Download: original-quality downloads of single images, multi-page works and ugoira
+- Desktop & server: all platforms, with Windows, macOS and Linux packages
+
+## Usage
+
+Core and Desktop packages for every platform are on [Releases](https://github.com/txperl/PixivBiu/releases/latest#user-content-download).
 
 ### Core
 
-Core 拥有完整前后端功能，适合轻量、可控、服务器的使用需求。
+Core has the full frontend and backend, for lightweight, self-managed or server use.
 
-1. 前往 [Releases](https://github.com/txperl/PixivBiu/releases/latest#user-content-download) 下载对应的程序包
-2. 解压并运行 `pixivbiu` 文件
-3. 在浏览器中打开 [http://127.0.0.1:4001](http://127.0.0.1:4001) 即可
+1. Unzip and run `pixivbiu`
+2. Open [http://127.0.0.1:4001](http://127.0.0.1:4001)
 
 ### Desktop
 
-Desktop 是对 Core 使用的封装，功能上与 Core 完全相同，适合桌面系统使用。
+Desktop wraps Core with exactly the same features, for desktop systems.
 
-1. 前往 [Releases](https://github.com/txperl/PixivBiu/releases/latest#user-content-download) 下载对应的桌面包
-2. 打开并运行即可
+1. Open and run it
 
-## 配置
+### Docker
 
-与功能、使用相关的配置，可以直接在设置页面中修改。
-
-但请注意，有部分运维相关配置项，只能通过配置文件或环境变量修改。
-
-常用环境变量：
-
-| 变量                              | 作用                                         |
-| --------------------------------- | -------------------------------------------- |
-| `PIXIVBIU_SERVER_HOST`            | 监听地址（默认 `127.0.0.1`；`0.0.0.0` 对外） |
-| `PIXIVBIU_SERVER_PORT`            | 监听端口（默认 `4001`）                      |
-| `PIXIVBIU_LOG_LEVEL`              | 日志级别 `debug` / `info` / `warn` / `error` |
-| `PIXIVBIU_DOWNLOAD_UGOIRA_FORMAT` | 动图输出 `webp` / `gif` / `none`             |
-| `PIXIVBIU_APP_LANGUAGE`           | 界面语言 `auto` / `en` / `zh-CN` / `zh-TW` / `ja`      |
-| `PIXIVBIU_PIXIV_PROXY`            | 代理 URL（`scheme://host`，空 = 直连）       |
-
-具体的配置说明，可参见 [docs/CONFIGURATION.md](docs/CONFIGURATION.md) 文档。
-
-## Docker
-
-你也可以直接通过 Docker Image 运行 PixivBiu。
-
-```bash
-docker run -d --name pixivbiu -p 4001:4001 \
-  -v pixivbiu-data:/data -v "$PWD/downloads:/downloads" \
+```sh
+docker run -d --name pixivbiu --restart unless-stopped \
+  -p 127.0.0.1:4001:4001 \
+  -v pixivbiu-data:/data \
+  -v "$PWD/downloads:/downloads" \
   ghcr.io/txperl/pixivbiu:latest
 ```
 
-亦或是通过 Docker Compose 运行。
+Or with Docker Compose:
 
-```bash
-# clone repo and move to
+```sh
 git clone https://github.com/txperl/PixivBiu.git
 cd PixivBiu
 
-# (host bind mount for downloads) make the dir writable by the container's uid
+# make the downloads directory writable by the container's user
 mkdir -p downloads && sudo chown 65532:65532 downloads
 
-# start it
 docker compose up -d
 ```
 
-完整的 Docker 相关说明，可参见 [docs/DOCKER.md](docs/DOCKER.md) 文档。
+See [docs/DOCKER.md](docs/DOCKER.md) for proxies, updates and backups.
 
-## 开发
+## Configuration
 
-构建与开发需要 `Go 1.26+`、`bun`、`make` 环境。
+Most settings are on the Settings page. A few server settings are read only from the config file or environment variables:
 
-### 从源码构建
+| Variable                          | Purpose                                                   |
+| --------------------------------- | --------------------------------------------------------- |
+| `PIXIVBIU_SERVER_HOST`            | Listen address (default `127.0.0.1`; `0.0.0.0` to expose) |
+| `PIXIVBIU_SERVER_PORT`            | Listen port (default `4001`)                              |
+| `PIXIVBIU_LOG_LEVEL`              | Log level `debug` / `info` / `warn` / `error`             |
+| `PIXIVBIU_DOWNLOAD_UGOIRA_FORMAT` | Ugoira output `webp` / `gif` / `none`                     |
+| `PIXIVBIU_APP_LANGUAGE`           | UI language `auto` / `en` / `zh-CN` / `zh-TW` / `ja`      |
+| `PIXIVBIU_PIXIV_PROXY`            | Proxy URL (`scheme://host`, empty = direct)               |
 
-```bash
+See [docs/CONFIGURATION.md](docs/CONFIGURATION.md) for every setting.
+
+## Development
+
+Requires Go 1.26+, Bun and Make.
+
+```sh
 git clone https://github.com/txperl/PixivBiu.git
 cd PixivBiu
 
-# 构建前端与后端
-# 产出的 bin/pixivbiu 已将前端内嵌
-make dist
-
-# 执行
+make dist        # build the frontend and embed it in bin/pixivbiu
 ./bin/pixivbiu
 ```
 
-### 本地开发
-
-开发时，可以 `make dev` 启动后端，然后 `cd frontend && bun run dev` 启动前端。
-
-具体的项目架构与实现细节，可参见 [AGENTS.md](AGENTS.md) 文档。
+For local development, run `make dev` for the backend and `cd frontend && bun run dev` for the frontend. See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for the full guide.
 
 ## Disclaimer & License
 

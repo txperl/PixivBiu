@@ -1,4 +1,4 @@
-[中文](README.md) · [English](README_EN.md) · **日本語**
+[English](README.md) · [简体中文](README_ZH.md) · **日本語**
 
 # PixivBiu
 
@@ -7,39 +7,63 @@
 [![Release](https://img.shields.io/github/v/release/txperl/PixivBiu?sort=semver&label=Release)](https://github.com/txperl/PixivBiu/releases/latest)
 [![License](https://img.shields.io/github/license/txperl/PixivBiu)](LICENSE)
 
-PixivBiu、Pixiv のための便利な補助ツール。
+PixivBiu、Pixiv をもっと快適に。
 
-- **閲覧**：本格的なクライアント体験——作品・ユーザー・ランキング、ブックマークやフォローなど
-- **絞り込み**：ブックマーク数・閲覧数・タグ・種類などで素早く絞り込み
-- **ダウンロード**：オリジナル画質のダウンロード（単一・複数ページ・うごイラ対応）
-- **デスクトップ & サーバー**：全プラットフォーム対応、Windows・macOS・Linux 向けパッケージ
+オープンソースの Pixiv ブラウザ＆ダウンローダー。デスクトップでもサーバーでも使えます。
 
-<!-- スクリーンショット用プレースホルダー：UI 画像を追加したらコメントを解除 —— ![PixivBiu の画面](docs/screenshot.png) -->
+[![Pixiv をもっと快適に](https://raw.githubusercontent.com/txperl/PixivBiu-Official/main/src/assets/og/ja.jpg)](https://biu.tls.moe/ja/)
+
+## 機能
+
+- 閲覧：本格的なクライアント体験、作品・ユーザー・ランキング、ブックマークやフォローなど
+- 絞り込み：ブックマーク数・閲覧数・タグ・種類などで素早く絞り込み
+- ダウンロード：オリジナル画質のダウンロード、単一・複数ページ・うごイラに対応
+- デスクトップ & サーバー：全プラットフォーム対応、Windows・macOS・Linux 向けパッケージ
 
 ## 使い方
+
+各プラットフォーム向けの Core と Desktop のパッケージは [Releases](https://github.com/txperl/PixivBiu/releases/latest#user-content-download) にあります。
 
 ### Core
 
 Core はフロントエンドとバックエンドの全機能を備え、軽量な構成や柔軟な管理、サーバーでの利用に向いています。
 
-1. [Releases](https://github.com/txperl/PixivBiu/releases/latest#user-content-download) からお使いのシステム向けのパッケージをダウンロード
-2. 展開して `pixivbiu` を実行
-3. ブラウザで [http://127.0.0.1:4001](http://127.0.0.1:4001) を開く
+1. 展開して `pixivbiu` を実行
+2. [http://127.0.0.1:4001](http://127.0.0.1:4001) を開く
 
 ### Desktop
 
 Desktop は Core をラップしたもので、機能は Core とまったく同じです。デスクトップ環境での利用に向いています。
 
-1. [Releases](https://github.com/txperl/PixivBiu/releases/latest#user-content-download) からお使いのシステム向けのデスクトップパッケージをダウンロード
-2. 開いて実行
+1. 開いて実行
+
+### Docker
+
+```sh
+docker run -d --name pixivbiu --restart unless-stopped \
+  -p 127.0.0.1:4001:4001 \
+  -v pixivbiu-data:/data \
+  -v "$PWD/downloads:/downloads" \
+  ghcr.io/txperl/pixivbiu:latest
+```
+
+または Docker Compose で：
+
+```sh
+git clone https://github.com/txperl/PixivBiu.git
+cd PixivBiu
+
+# コンテナのユーザーがダウンロード先に書き込めるようにする
+mkdir -p downloads && sudo chown 65532:65532 downloads
+
+docker compose up -d
+```
+
+プロキシ・更新・バックアップは [docs/DOCKER.md](docs/DOCKER.md) を参照してください。
 
 ## 設定
 
-機能や利用に関する設定は、設定ページから直接変更できます。
-
-ただし、一部の運用向けの設定項目は、設定ファイルまたは環境変数からのみ変更できます。
-
-よく使う環境変数：
+ほとんどの設定は設定ページで変更できます。一部のサーバー設定は、設定ファイルまたは環境変数からのみ変更できます：
 
 | 変数                              | 用途                                                       |
 | --------------------------------- | ---------------------------------------------------------- |
@@ -47,60 +71,24 @@ Desktop は Core をラップしたもので、機能は Core とまったく同
 | `PIXIVBIU_SERVER_PORT`            | 待ち受けポート（既定 `4001`）                              |
 | `PIXIVBIU_LOG_LEVEL`              | ログレベル `debug` / `info` / `warn` / `error`             |
 | `PIXIVBIU_DOWNLOAD_UGOIRA_FORMAT` | うごイラ出力 `webp` / `gif` / `none`                       |
-| `PIXIVBIU_APP_LANGUAGE`           | UI 言語 `auto` / `en` / `zh-CN` / `zh-TW` / `ja`                     |
+| `PIXIVBIU_APP_LANGUAGE`           | UI 言語 `auto` / `en` / `zh-CN` / `zh-TW` / `ja`           |
 | `PIXIVBIU_PIXIV_PROXY`            | プロキシ URL（`scheme://host`、空 = 直結）                 |
 
-設定の詳細は [docs/CONFIGURATION.md](docs/CONFIGURATION.md) を参照してください。
-
-## Docker
-
-Docker イメージから直接 PixivBiu を実行することもできます。
-
-```bash
-docker run -d --name pixivbiu -p 4001:4001 \
-  -v pixivbiu-data:/data -v "$PWD/downloads:/downloads" \
-  ghcr.io/txperl/pixivbiu:latest
-```
-
-あるいは Docker Compose で実行します。
-
-```bash
-# clone repo and move to
-git clone https://github.com/txperl/PixivBiu.git
-cd PixivBiu
-
-# (host bind mount for downloads) make the dir writable by the container's uid
-mkdir -p downloads && sudo chown 65532:65532 downloads
-
-# start it
-docker compose up -d
-```
-
-Docker に関する詳しい説明は [docs/DOCKER.md](docs/DOCKER.md) を参照してください。
+すべての設定は [docs/CONFIGURATION.md](docs/CONFIGURATION.md) を参照してください。
 
 ## 開発
 
-ビルドと開発には `Go 1.26+`、`bun`、`make` が必要です。
+Go 1.26+、Bun、Make が必要です。
 
-### ソースからビルド
-
-```bash
+```sh
 git clone https://github.com/txperl/PixivBiu.git
 cd PixivBiu
 
-# フロントエンドとバックエンドをビルド
-# 生成される bin/pixivbiu はフロントエンド内蔵
-make dist
-
-# 実行
+make dist        # フロントエンドをビルドして bin/pixivbiu に内蔵
 ./bin/pixivbiu
 ```
 
-### 開発環境
-
-開発時は、まず `make dev` でバックエンドを起動し、続いて `cd frontend && bun run dev` でフロントエンドを起動します。
-
-プロジェクトの構成や実装の詳細は [AGENTS.md](AGENTS.md) を参照してください。
+ローカル開発では、`make dev` でバックエンドを、`cd frontend && bun run dev` でフロントエンドを起動します。詳しくは [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) を参照してください。
 
 ## Disclaimer & License
 
