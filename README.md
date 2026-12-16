@@ -17,25 +17,25 @@ An open-source Pixiv browser and downloader, for desktop or server.
 
 - Browse: a full client experience, with illusts, users, rankings, bookmarks, follows and more
 - Filter: quickly narrow lists by bookmarks, views, tags, type and more
-- Download: original-quality downloads of single images, multi-page works and ugoira
+- Download: original-quality downloads in bulk, of single images, multi-page works, ugoira and more
 - Desktop & server: all platforms, with Windows, macOS and Linux packages
 
 ## Usage
 
-Core and Desktop packages for every platform are on [Releases](https://github.com/txperl/PixivBiu/releases/latest#user-content-download).
-
 ### Core
 
-Core has the full frontend and backend, for lightweight, self-managed or server use.
+The full frontend and backend, for lightweight, self-managed or server use.
 
-1. Unzip and run `pixivbiu`
-2. Open [http://127.0.0.1:4001](http://127.0.0.1:4001)
+1. Download the package for your system from [Releases](https://github.com/txperl/PixivBiu/releases/latest#user-content-download)
+2. Unzip and run `pixivbiu`
+3. Open [http://127.0.0.1:4001](http://127.0.0.1:4001)
 
 ### Desktop
 
-Desktop wraps Core with exactly the same features, for desktop systems.
+Wraps Core with exactly the same features, for desktop systems.
 
-1. Open and run it
+1. Download the package for your system from [Releases](https://github.com/txperl/PixivBiu/releases/latest#user-content-download)
+2. Open and run it
 
 ### Docker
 

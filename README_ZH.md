@@ -17,25 +17,25 @@ PixivBiu，更舒服地逛 Pixiv。
 
 - 浏览：完整客户端体验，作品、用户、排行，收藏与关注等
 - 筛选：快速筛选，如收藏数、浏览量、标签、类型等
-- 下载：原图下载，包括单图、多图、动图
+- 下载：原图批量下载，包括单图、多图、动图等
 - 桌面与服务器：全平台支持，提供 Windows、macOS、Linux 程序包
 
 ## 使用
 
-各平台的 Core 与 Desktop 程序包都在 [Releases](https://github.com/txperl/PixivBiu/releases/latest#user-content-download)。
-
 ### Core
 
-Core 拥有完整前后端功能，适合轻量、可控、服务器的使用需求。
+拥有完整前后端功能，适合轻量、可控、服务器的使用需求。
 
-1. 解压并运行 `pixivbiu`
-2. 打开 [http://127.0.0.1:4001](http://127.0.0.1:4001)
+1. 在 [Releases](https://github.com/txperl/PixivBiu/releases/latest#user-content-download) 下载对应的程序包
+2. 解压并运行 `pixivbiu`
+3. 打开 [http://127.0.0.1:4001](http://127.0.0.1:4001)
 
 ### Desktop
 
-Desktop 是对 Core 使用的封装，功能上与 Core 完全相同，适合桌面系统使用。
+对 Core 使用的封装，功能上与 Core 完全相同，适合桌面系统使用。
 
-1. 打开并运行即可
+1. 在 [Releases](https://github.com/txperl/PixivBiu/releases/latest#user-content-download) 下载对应的程序包
+2. 打开并运行即可
 
 ### Docker
 

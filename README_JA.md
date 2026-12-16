@@ -17,25 +17,25 @@ PixivBiu、Pixiv をもっと快適に。
 
 - 閲覧：本格的なクライアント体験、作品・ユーザー・ランキング、ブックマークやフォローなど
 - 絞り込み：ブックマーク数・閲覧数・タグ・種類などで素早く絞り込み
-- ダウンロード：オリジナル画質のダウンロード、単一・複数ページ・うごイラに対応
+- ダウンロード：オリジナル画質の一括ダウンロード、単一・複数ページ・うごイラなどに対応
 - デスクトップ & サーバー：全プラットフォーム対応、Windows・macOS・Linux 向けパッケージ
 
 ## 使い方
 
-各プラットフォーム向けの Core と Desktop のパッケージは [Releases](https://github.com/txperl/PixivBiu/releases/latest#user-content-download) にあります。
-
 ### Core
 
-Core はフロントエンドとバックエンドの全機能を備え、軽量な構成や柔軟な管理、サーバーでの利用に向いています。
+フロントエンドとバックエンドの全機能を備え、軽量な構成や柔軟な管理、サーバーでの利用に向いています。
 
-1. 展開して `pixivbiu` を実行
-2. [http://127.0.0.1:4001](http://127.0.0.1:4001) を開く
+1. [Releases](https://github.com/txperl/PixivBiu/releases/latest#user-content-download) からお使いのシステム向けのパッケージをダウンロード
+2. 展開して `pixivbiu` を実行
+3. [http://127.0.0.1:4001](http://127.0.0.1:4001) を開く
 
 ### Desktop
 
-Desktop は Core をラップしたもので、機能は Core とまったく同じです。デスクトップ環境での利用に向いています。
+Core をラップしたもので、機能は Core とまったく同じです。デスクトップ環境での利用に向いています。
 
-1. 開いて実行
+1. [Releases](https://github.com/txperl/PixivBiu/releases/latest#user-content-download) からお使いのシステム向けのパッケージをダウンロード
+2. 開いて実行
 
 ### Docker
 
