@@ -4,7 +4,8 @@ name: Release
 #   git tag v3.2.0 && git push origin v3.2.0
 #
 #   core ──► desktop (macOS / Linux / Windows) ──► publish ──► docker
-#                                                         └──► bridge (temporary)
+#                                                         ├──► bridge (temporary)
+#                                                         └──► site
 #
 # Everything lands in ONE draft GitHub Release in this repository: GoReleaser's
 # signed core archives (what the core self-updater and CLI users download) and
@@ -414,3 +415,21 @@ jobs:
           [[ "$tag" != *-* ]] || flags=(--draft=false --prerelease)
           GH_TOKEN="$LEGACY_TOKEN" gh release edit "$tag" --repo "$LEGACY_REPO" \
             --title "$tag" --notes-file "$work/body.md" "${flags[@]}"
+
+  site:
+    name: Refresh the website
+    needs: publish
+    # biu.tls.moe shows the latest release's version, read when the site builds. Prereleases don't change
+    # /releases/latest, so only stable tags rebuild it.
+    if: ${{ !contains(github.ref_name, '-') }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Call the site's Cloudflare Pages deploy hook
+        env:
+          HOOK: ${{ secrets.SITE_DEPLOY_HOOK }}
+        run: |
+          if [ -z "$HOOK" ]; then
+            echo "SITE_DEPLOY_HOOK is not set; skipping"
+            exit 0
+          fi
+          curl -fsS -X POST "$HOOK" > /dev/null
