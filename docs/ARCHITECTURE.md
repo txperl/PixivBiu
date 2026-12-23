@@ -134,10 +134,10 @@ Each run lists the source newest first down to the task's marks, skips works in 
 | Source | Mark |
 | --- | --- |
 | Following, artist (illustrations and manga separately) | The highest work ID seen, so newly followed artists don't bring in old works |
-| Bookmarks | The first page’s work IDs and its `max_bookmark_id` cursor. When a page crosses the previous cursor, fetching from that cursor again identifies older bookmarks shifted up by removals. |
+| Bookmarks | The first page's work IDs and its `max_bookmark_id` cursor. When a page crosses the previous cursor, fetching from that cursor again identifies older bookmarks shifted up by removals. |
 | Ranking | None: each run takes the current top N |
 
-A new task runs at once. When existing works are excluded, the first successful following or artist scan uses Pixiv’s `create_date` to include works published strictly after task creation, even after a delayed start, retry or restart. Missing or invalid publication dates are skipped during that scan. Pixiv omits bookmark timestamps, so creation of a task for new bookmarks reads and saves the starting page before returning success. If the lookup fails, no task is created. Rankings always take the current top works.
+A new task runs at once, except one for new bookmarks only, described below. When existing works are excluded, the first successful following or artist scan uses Pixiv's `create_date` to include works published strictly after task creation, even after a delayed start, retry or restart. Missing or invalid publication dates are skipped during that scan. Pixiv omits bookmark timestamps, so creation of a task for new bookmarks reads and saves the starting page before returning success, possibly alongside another task's run. That counts as its first run, and the next one follows the trigger. If the lookup fails, no task is created. Rankings always take the current top works.
 
 Works Pixiv marks as invisible or answers with 404 are skipped. Other errors end the run. The scheduler rechecks download history after waiting for capacity. The download Manager checks again under the job insertion lock to catch intervening manual submissions. Explicit manual downloads can still request another copy.
 

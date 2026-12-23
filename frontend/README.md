@@ -83,7 +83,7 @@ Feature query-options factories own query keys and fetching. Adapt `{data, error
 | Home load-more feeds | `offsetInfiniteQueryOptions` centralizes numeric offsets and next-page extraction |
 | Settings | Deliberate `FetchState` form loader plus shared config-query synchronization |
 | Downloads | REST page state plus SSE patches through download hooks |
-| Scheduled tasks | `useSchedules`: one query, invalidated by `schedule.changed` and refetched whenever the page is shown. Creation and edits refresh the list on settlement because their responses may predate an event. Edits to the same task run in order through a TanStack mutation scope. |
+| Scheduled tasks | `useSchedules`: one query, invalidated by `schedule.changed` and refetched whenever the page is shown. Creation and edits refresh the list on settlement because their responses may predate an event. Edits to the same task run in order through a TanStack mutation scope, and its row shows all that are still being saved. |
 | Scheduled task previews | `useSourcePreviews`: shares the caches of the home, user and ranking pages; fetched only while the source tiles are on screen |
 
 Plain `keepPreviousData` also keeps data across filter/user changes, so it is not a replacement for the numbered-list helper. Home feeds use it only where their separate hook lifecycle prevents another list's data from bleeding in. Use ranking, user tabs, and home illust tabs as examples.

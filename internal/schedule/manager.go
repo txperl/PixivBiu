@@ -49,7 +49,8 @@ type Downloads interface {
 }
 
 // Manager owns the tasks. One goroutine runs them one at a time, so a task
-// never overlaps itself and Pixiv never sees parallel requests from here.
+// never overlaps itself and runs don't send Pixiv parallel requests. Only
+// Create asks Pixiv alongside them.
 type Manager struct {
 	pixiv  Pixiv
 	dl     Downloads
@@ -162,7 +163,9 @@ func (m *Manager) viewLocked(t *Task) View {
 	return v
 }
 
-// Create adds a task for the signed-in account. The first run is due at once.
+// Create adds a task for the signed-in account. It is due at once, except for
+// a task for new bookmarks only: reading its starting page here counts as its
+// first run.
 func (m *Manager) Create(ctx context.Context, src Source, trig Trigger, includeExisting bool) (View, error) {
 	src, err := src.normalize()
 	if err != nil {

@@ -1,4 +1,4 @@
-import { mutationOptions, type QueryClient, queryOptions } from "@tanstack/react-query";
+import { type Mutation, mutationOptions, type QueryClient, queryOptions } from "@tanstack/react-query";
 import { type ApiError, api, type components, unwrap } from "@/lib/api";
 
 export type Schedule = components["schemas"]["Schedule"];
@@ -35,8 +35,11 @@ export function createScheduleMutationOptions(client: QueryClient) {
     });
 }
 
+const updateKey = (id: string) => [...SCHEDULES_QUERY_KEY, "update", id] as const;
+
 export function updateScheduleMutationOptions(client: QueryClient, id: string) {
     return mutationOptions<void, ApiError, UpdateScheduleRequest>({
+        mutationKey: updateKey(id),
         scope: { id: `schedule:${id}` },
         mutationFn: async (body) => {
             const { error } = await api.PATCH("/schedules/{id}", { params: { path: { id } }, body });
@@ -44,6 +47,21 @@ export function updateScheduleMutationOptions(client: QueryClient, id: string) {
         },
         onSettled: () => client.invalidateQueries({ queryKey: SCHEDULES_QUERY_KEY }),
     });
+}
+
+/** The edits of a task that are not in the list yet, oldest first. */
+export function pendingEditsOptions(id: string) {
+    return {
+        filters: { mutationKey: updateKey(id), status: "pending" as const },
+        select: (mutation: Mutation) => mutation.state.variables as UpdateScheduleRequest,
+    };
+}
+
+/** The task as it will be once the edits are saved. Pausing also ends its run. */
+export function withEdits(schedule: Schedule, edits: readonly UpdateScheduleRequest[]): Schedule {
+    const edited: Schedule = Object.assign({}, schedule, ...edits);
+    if (edits.some((edit) => edit.enabled === false)) edited.state = "idle";
+    return edited;
 }
 
 export async function deleteSchedule(id: string): Promise<void> {

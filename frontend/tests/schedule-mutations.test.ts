@@ -2,9 +2,11 @@ import { expect, spyOn, test } from "bun:test";
 import { MutationObserver, QueryClient, QueryObserver } from "@tanstack/react-query";
 import {
     createScheduleMutationOptions,
+    pendingEditsOptions,
     SCHEDULES_QUERY_KEY,
     type Schedule,
     updateScheduleMutationOptions,
+    withEdits,
 } from "../src/features/schedules/api";
 import { api } from "../src/lib/api/client";
 
@@ -82,4 +84,23 @@ test("pause and resume are sent in order without blocking edits to another task"
     pause.resolve();
     await Promise.all([first, second]);
     expect(sent).toEqual(["a:false", "b:false", "a:true"]);
+});
+
+test("a task shows every edit that is still being saved", async () => {
+    const client = new QueryClient();
+    const task = { id: "a", trigger: { every: "day", at: "03:00" }, enabled: true, state: "running" } as Schedule;
+    const shown = () => {
+        const { filters, select } = pendingEditsOptions("a");
+        return withEdits(task, client.getMutationCache().findAll(filters).map(select));
+    };
+    const saved = Promise.withResolvers<void>();
+    const edit = new MutationObserver(client, {
+        ...updateScheduleMutationOptions(client, "a"),
+        mutationFn: () => saved.promise,
+    });
+    const edits = [edit.mutate({ trigger: { every: "30m" } }), edit.mutate({ enabled: false })];
+    expect(shown()).toEqual({ ...task, trigger: { every: "30m" }, enabled: false, state: "idle" });
+    saved.resolve();
+    await Promise.all(edits);
+    expect(shown()).toEqual(task);
 });

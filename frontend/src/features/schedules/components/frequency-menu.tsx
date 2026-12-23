@@ -36,6 +36,9 @@ type FrequencyMenuProps = {
 function FrequencyMenu({ value, onChange, quiet }: FrequencyMenuProps) {
     const m = useMessages();
     const [open, setOpen] = useState(false);
+    // Whether the phrase says the draft: until the panel is gone, when the new
+    // value has arrived.
+    const [drafting, setDrafting] = useState(false);
     const [draft, setDraft] = useState(() => draftOf(value));
 
     const finish = (final: FrequencyDraft) => {
@@ -50,9 +53,15 @@ function FrequencyMenu({ value, onChange, quiet }: FrequencyMenuProps) {
             onOpenChange={(next, details) => {
                 if (next) {
                     setDraft(draftOf(value, draft));
+                    setDrafting(true);
                     setOpen(true);
-                } else if (details.reason === "escape-key") setOpen(false);
-                else finish(draft);
+                } else if (details.reason === "escape-key") {
+                    setDrafting(false);
+                    setOpen(false);
+                } else finish(draft);
+            }}
+            onOpenChangeComplete={(next) => {
+                if (!next) setDrafting(false);
             }}
         >
             <PopoverTrigger
@@ -66,7 +75,7 @@ function FrequencyMenu({ value, onChange, quiet }: FrequencyMenuProps) {
                         )}
                     >
                         <span className="sr-only">{m.schedules_frequency()}: </span>
-                        {triggerText(m, open ? triggerOf(draft) : value)}
+                        {triggerText(m, drafting ? triggerOf(draft) : value)}
                         <HugeiconsIcon icon={ChevronDownIcon} size={14} strokeWidth={2} />
                     </button>
                 }

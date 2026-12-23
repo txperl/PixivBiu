@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useMutationState, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useState } from "react";
 import ActionIconButton from "@/components/action-icon-button";
 import PximgImage from "@/components/pximg-image";
@@ -10,7 +10,15 @@ import { useLocale, useMessages } from "@/i18n";
 import { type ApiError, useApiErrorMessage } from "@/lib/api";
 import { DeleteIcon, RunNowIcon } from "@/lib/icons";
 import { cn } from "@/lib/utils";
-import { deleteSchedule, runSchedule, SCHEDULES_QUERY_KEY, type Schedule, updateScheduleMutationOptions } from "../api";
+import {
+    deleteSchedule,
+    pendingEditsOptions,
+    runSchedule,
+    SCHEDULES_QUERY_KEY,
+    type Schedule,
+    updateScheduleMutationOptions,
+    withEdits,
+} from "../api";
 import { compareSources, groupOf, SOURCE_GROUPS, type SourceGroup } from "../schedule-source";
 import { runErrorText, sourceName, untilText } from "../schedule-text";
 import FrequencyMenu from "./frequency-menu";
@@ -74,10 +82,7 @@ function ScheduleRow({ schedule, now }: { schedule: Schedule; now: number }) {
     });
 
     // The row shows a choice at once, and falls back if it is refused.
-    // Pausing also ends the run.
-    const shown: Schedule = update.isPending
-        ? { ...schedule, ...update.variables, state: update.variables.enabled === false ? "idle" : schedule.state }
-        : schedule;
+    const shown = withEdits(schedule, useMutationState(pendingEditsOptions(schedule.id)));
     const name = sourceName(m, shown.source);
     const { progress } = shown;
 

@@ -19,8 +19,8 @@ root:
     description: |
       The task runs once right away. Unless `include_existing` is set,
       following and artist tasks start with works published after creation.
-      A new-only bookmark task reads its starting page before creation
-      succeeds. Rankings always take the current top works. Returns `409`
+      A new-only bookmark task instead reads its starting page before creation
+      succeeds, and first runs when its trigger next fires. Rankings always take the current top works. Returns `409`
       when the account already has a task for the same source.
     tags: [schedules]
     requestBody:
