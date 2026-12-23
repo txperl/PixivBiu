@@ -61,7 +61,7 @@ Proxy configuration is optional and depends on the host's route to Pixiv. Add th
 
 | Mount | Holds | Typical storage |
 | --- | --- | --- |
-| `/data` | `usr/settings.json`, `usr/state.json` (tokens), `usr/downloads.json`, `usr/cache/img` | Named volume |
+| `/data` | `usr/settings.json`, `usr/state.json` (tokens), `usr/downloads.json`, `usr/schedules.json`, `usr/cache/img` | Named volume |
 | `/downloads` | Downloaded artwork; no default date subdirectory | Host bind mount |
 
 The data volume preserves settings, login, and download history. Losing it does not delete files in the separate downloads mount, but the app loses its index and session. The image cache can be regenerated. Custom absolute paths need their own mounts; paths left in the writable container layer disappear on replacement.
@@ -88,6 +88,10 @@ Settings are managed in the UI/API, with `PIXIVBIU_*` environment variables taki
 | `PIXIVBIU_APP_OPEN_BROWSER` | `false` | Headless startup |
 
 Environment settings remain effective even if a different value is saved in the UI. This includes the image's download output directory. To change it, override the environment and mount that destination. Recreate containers after changing their environment; a core-only restart does not replace container env.
+
+### Time zone
+
+Daily scheduled tasks run in the container's time zone, which is UTC by default. Set `TZ` to an IANA name such as `Asia/Shanghai` to use yours.
 
 ### Proxy to reach Pixiv
 
@@ -117,7 +121,7 @@ To return to an older version, select that image explicitly and recreate the con
 
 ## Backup and restore
 
-Stop the service before taking a consistent backup. Preserve the data volume's `usr/settings.json`, `usr/state.json`, and `usr/downloads.json`, plus the separate downloads mount. Cache files are optional. Keep the same download paths on restore because the index records file paths.
+Stop the service before taking a consistent backup. Preserve the data volume's `usr/settings.json`, `usr/state.json`, `usr/downloads.json`, and `usr/schedules.json`, plus the separate downloads mount. Cache files are optional. Keep the same download paths on restore because the index records file paths.
 
 The following Linux/POSIX-shell example follows Docker's [volume backup and restore pattern](https://docs.docker.com/engine/storage/volumes/#back-up-restore-or-migrate-data-volumes). It uses a temporary BusyBox container for tar because the application image has no shell, refers to the supplied container name `pixivbiu`, and includes the cache:
 

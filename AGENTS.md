@@ -75,6 +75,7 @@ Run checks appropriate to the change. CI also runs Go race tests on Linux and Wi
 - Persist durable job/task state, not progress ticks. Recovery requeues interrupted work; it does not resume partially downloaded byte ranges.
 - Preserve per-job output format, collision reservations, partial-file cleanup, and written-file ownership. Failure/cancel cleanup only targets job-owned files. Removing download history must never delete downloaded files.
 - Sanitize template path segments and clamp filename bytes while preserving extensions. User titles cannot introduce directories; literal template separators can. Keep output-root and relative filename semantics distinct.
+- A scheduled task moves its marks only after every work it found is queued, and the archive stays independent of download history. Stop the scheduler before the download Manager.
 - Replay via Last-Event-ID; on `system.resync`, clients refetch REST state. Only `download.job.*` events set client job status; task events don't derive it.
 - Keep the image proxy allowlist on both input URLs and upstream redirects, bounded downloads, one coalesced in-flight fetch per image, and disk-based cache reconciliation.
 

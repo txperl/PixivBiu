@@ -24,6 +24,7 @@ services:
       # Reaching Pixiv usually needs a proxy. On Docker Desktop, point at the
       # host via host.docker.internal; on Linux also enable extra_hosts below.
       PIXIVBIU_PIXIV_PROXY: ""              # e.g. http://host.docker.internal:7890
+      # TZ: Asia/Shanghai                      # time zone of daily scheduled tasks (default UTC)
       # PIXIVBIU_DOWNLOAD_UGOIRA_FORMAT: webp   # webp | gif | none
       # PIXIVBIU_LOG_LEVEL: info               # debug | info | warn | error
       # PIXIVBIU_APP_LANGUAGE: auto            # auto | en | zh-CN | zh-TW | ja

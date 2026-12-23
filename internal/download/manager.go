@@ -506,11 +506,23 @@ func (m *Manager) RemoveTerminal(statuses []Status) (int, error) {
 	return len(deletions), nil
 }
 
-// Submit creates a Job for the given illust ID. It fetches the
-// illust detail, builds tasks per page (single / multi / ugoira),
-// enqueues them, and returns a deep-copy snapshot of the Job.
+// Has reports whether the history holds a job for the illust that is queued,
+// running or completed. Failed and cancelled jobs left no files, so they don't
+// count. Used by scheduled tasks to avoid fetching a work twice.
+func (m *Manager) Has(illustID int64) bool {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	for _, j := range m.jobs {
+		if j.IllustID == illustID && j.Status != StatusFailed && j.Status != StatusCancelled {
+			return true
+		}
+	}
+	return false
+}
+
+// Submit creates a Job for the given illust ID. It fetches the illust detail
+// and hands it to SubmitIllust.
 func (m *Manager) Submit(ctx context.Context, illustID int64) (*Job, error) {
-	st := m.state.Load()
 	if !m.pixiv.Authenticated() {
 		return nil, pixiv.ErrNotAuthenticated
 	}
@@ -520,8 +532,46 @@ func (m *Manager) Submit(ctx context.Context, illustID int64) (*Job, error) {
 	if err != nil {
 		return nil, fmt.Errorf("fetch illust %d: %w", illustID, err)
 	}
-	info := detail.Illust
+	return m.submitInfo(ctx, illustID, detail.Illust)
+}
 
+// SubmitIllust creates a Job from an illust that a Pixiv list already returned,
+// saving the detail request. A list entry without original image URLs falls
+// back to Submit, so both paths download the same files.
+func (m *Manager) SubmitIllust(ctx context.Context, info pixivgo.IllustrationInfo) (*Job, error) {
+	illustID := int64(info.ID)
+	if !hasOriginals(info) {
+		return m.Submit(ctx, illustID)
+	}
+	return m.submitInfo(ctx, illustID, info)
+}
+
+// hasOriginals reports whether info names an original image for every page.
+// Ugoira frames come from their own endpoint, so they always qualify.
+func hasOriginals(info pixivgo.IllustrationInfo) bool {
+	if IllustType(info.Type) == IllustTypeUgoira {
+		return true
+	}
+	if info.PageCount <= 1 {
+		u := info.MetaSinglePage.OriginalImageURL
+		return u != nil && *u != ""
+	}
+	if len(info.MetaPages) != info.PageCount {
+		return false
+	}
+	for _, p := range info.MetaPages {
+		if p.ImageUrls.Original == nil || *p.ImageUrls.Original == "" {
+			return false
+		}
+	}
+	return true
+}
+
+// submitInfo builds tasks per page (single / multi / ugoira), enqueues them,
+// and returns a deep-copy snapshot of the Job.
+func (m *Manager) submitInfo(ctx context.Context, illustID int64, info pixivgo.IllustrationInfo) (*Job, error) {
+	st := m.state.Load()
+	var err error
 	illustType := IllustType(info.Type)
 	now := time.Now().UTC()
 	jobID := newID("job_")

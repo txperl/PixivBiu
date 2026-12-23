@@ -118,7 +118,7 @@ In dev the shell looks for the core at `../bin/pixivbiu` (override with `PIXIVBI
 
 | Data | Location | Env |
 |------|----------|-----|
-| settings / auth state / download index | `userData/usr/` | `PIXIVBIU_DATA_DIR` |
+| settings / auth state / download index / scheduled tasks | `userData/usr/` | `PIXIVBIU_DATA_DIR` |
 | image cache (purgeable) | OS cache dir (`~/Library/Caches/PixivBiu`, …) | `PIXIVBIU_CACHE_DIR` |
 | logs (rotating) | OS logs dir (`app.getPath('logs')/pixivbiu.log`) | `PIXIVBIU_LOG_FILE` |
 | downloads | `~/Downloads/PixivBiu` (first-run seed) | `download.output_dir` |

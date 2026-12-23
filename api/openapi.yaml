@@ -16,6 +16,7 @@ tags:
   - name: users
   - name: search
   - name: downloads
+  - name: schedules
   - name: events
   - name: config
   - name: proxy
@@ -94,6 +95,13 @@ paths:
     $ref: './paths/downloads.yaml#/byId'
   /downloads/{id}/cancel:
     $ref: './paths/downloads.yaml#/byIdCancel'
+
+  /schedules:
+    $ref: './paths/schedules.yaml#/root'
+  /schedules/{id}:
+    $ref: './paths/schedules.yaml#/byId'
+  /schedules/{id}/run:
+    $ref: './paths/schedules.yaml#/byIdRun'
 
   /events:
     $ref: './paths/events.yaml#/stream'
@@ -192,6 +200,12 @@ components:
       in: path
       required: true
       description: Download job identifier returned by `POST /downloads`.
+      schema: { type: string, minLength: 1 }
+    ScheduleIdPath:
+      name: id
+      in: path
+      required: true
+      description: Scheduled task identifier returned by `POST /schedules`.
       schema: { type: string, minLength: 1 }
     DownloadStatusListQuery:
       name: status
@@ -1144,6 +1158,122 @@ components:
         removed:
           type: integer
           description: Number of jobs deleted from history.
+
+    ScheduleSourceType:
+      type: string
+      enum: [following, bookmarks, user, ranking]
+
+    ScheduleSource:
+      type: object
+      description: |
+        Where a task finds works. `following` and `bookmarks` take
+        `restrict`, `user` takes `user_id`, `ranking` takes `mode` and
+        `limit`; fields of other types are ignored.
+      required: [type]
+      properties:
+        type:        { $ref: '#/components/schemas/ScheduleSourceType' }
+        restrict:    { $ref: '#/components/schemas/Restrict' }
+        user_id:     { type: integer, format: int64, minimum: 1 }
+        mode:        { $ref: '#/components/schemas/RankingMode' }
+        limit:       { type: integer, minimum: 1, maximum: 500, description: Take the top N works. }
+        user_name:   { type: string, readOnly: true, description: "The artist's name when the task was created." }
+        user_avatar: { type: string, readOnly: true }
+
+    ScheduleTrigger:
+      type: object
+      required: [every]
+      properties:
+        every:
+          type: string
+          pattern: '^(day|[1-9][0-9]*[mh])$'
+          example: 6h
+          description: |
+            `day`, or an interval from 15 minutes to 7 days in minutes or hours,
+            counted from the start of one run to the start of the next.
+        at:
+          type: string
+          pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+          example: '03:00'
+          description: Time of day in the server's time zone. Required with `day`, ignored otherwise.
+
+    ScheduleState:
+      type: string
+      enum: [idle, queued, running]
+
+    ScheduleRunError:
+      type: string
+      enum: [rate_limited, network, pixiv, internal]
+
+    ScheduleRun:
+      type: object
+      required: [at, queued]
+      properties:
+        at:     { type: string, format: date-time, description: When the run started. }
+        queued: { type: integer, description: Works handed to the download queue. }
+        error:  { $ref: '#/components/schemas/ScheduleRunError' }
+
+    ScheduleProgress:
+      type: object
+      required: [total, done, listed]
+      properties:
+        total:  { type: integer, description: Works found so far; final once `listed`. }
+        done:   { type: integer, description: 'Works dealt with: queued, or skipped because they were downloaded before.' }
+        listed: { type: boolean, description: Whether the source has been read to the end. }
+
+    ScheduleWork:
+      type: object
+      required: [illust_id, title]
+      properties:
+        illust_id:   { type: integer, format: int64 }
+        title:       { type: string }
+        preview_url: { type: string }
+
+    Schedule:
+      type: object
+      required: [id, source, trigger, enabled, state, recent, created_at]
+      properties:
+        id:          { type: string }
+        source:      { $ref: '#/components/schemas/ScheduleSource' }
+        trigger:     { $ref: '#/components/schemas/ScheduleTrigger' }
+        enabled:     { type: boolean }
+        state:       { $ref: '#/components/schemas/ScheduleState' }
+        next_run_at: { type: string, format: date-time, description: Absent while the task is disabled. }
+        last_run:    { $ref: '#/components/schemas/ScheduleRun' }
+        progress:
+          description: Present during a run, and after one that was interrupted partway.
+          allOf: [{ $ref: '#/components/schemas/ScheduleProgress' }]
+        recent:
+          type: array
+          description: The works queued most recently, newest first.
+          items: { $ref: '#/components/schemas/ScheduleWork' }
+        created_at:  { type: string, format: date-time }
+
+    ScheduleList:
+      type: object
+      required: [schedules]
+      properties:
+        schedules:
+          type: array
+          items: { $ref: '#/components/schemas/Schedule' }
+
+    CreateScheduleRequest:
+      type: object
+      required: [source, trigger]
+      properties:
+        source:  { $ref: '#/components/schemas/ScheduleSource' }
+        trigger: { $ref: '#/components/schemas/ScheduleTrigger' }
+        include_existing:
+          type: boolean
+          default: false
+          description: |
+            Also download the works the source already has. Has no effect on
+            `ranking`, which always takes the current top works.
+
+    UpdateScheduleRequest:
+      type: object
+      properties:
+        trigger: { $ref: '#/components/schemas/ScheduleTrigger' }
+        enabled: { type: boolean }
 
     ConfigSource:
       type: string

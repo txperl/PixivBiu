@@ -407,7 +407,7 @@ export interface paths {
          * Subscribe to the event stream
          * @description Long-lived `text/event-stream` connection. Events are typed
          *     envelopes `{id, ts, topic, type, data}` emitted by internal
-         *     subsystems (downloads, auth, system). The client may filter
+         *     subsystems (downloads, schedules, auth, system). The client may filter
          *     topics via the `topics` query parameter; if omitted, every
          *     topic is delivered.
          *
@@ -573,6 +573,81 @@ export interface paths {
         get: operations["ProxyImage"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/schedules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List scheduled tasks
+         * @description The signed-in account's tasks, oldest first. Clients refetch this on
+         *     the `schedule.changed` event, which carries no data.
+         */
+        get: operations["ListSchedules"];
+        put?: never;
+        /**
+         * Create a scheduled task
+         * @description The task runs once right away. Unless `include_existing` is set, that
+         *     first run only records where new works begin and downloads nothing
+         *     (`ranking` always downloads). Returns `409` when the account already
+         *     has a task for the same source.
+         */
+        post: operations["CreateSchedule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/schedules/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a scheduled task
+         * @description Stops its current run. Downloaded files and queued downloads stay.
+         */
+        delete: operations["DeleteSchedule"];
+        options?: never;
+        head?: never;
+        /**
+         * Change when a task runs, or turn it on or off
+         * @description The source can't be changed; create another task instead. Turning a
+         *     task off also stops its current run. Works it already queued stay in
+         *     the download queue.
+         */
+        patch: operations["UpdateSchedule"];
+        trace?: never;
+    };
+    "/schedules/{id}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run a scheduled task now
+         * @description Also works for a task that is turned off. Returns `409` when it is
+         *     already queued or running.
+         */
+        post: operations["RunSchedule"];
         delete?: never;
         options?: never;
         head?: never;
@@ -951,6 +1026,16 @@ export interface components {
             latency_ms?: number;
             /** @description Whether any HTTP response came back from Pixiv over the tested path. */
             reachable: boolean;
+        };
+        CreateScheduleRequest: {
+            /**
+             * @description Also download the works the source already has. Has no effect on
+             *     `ranking`, which always takes the current top works.
+             * @default false
+             */
+            include_existing: boolean;
+            source: components["schemas"]["ScheduleSource"];
+            trigger: components["schemas"]["ScheduleTrigger"];
         };
         DetectedProxies: {
             /**
@@ -1358,6 +1443,88 @@ export interface components {
          * @enum {string}
          */
         Restrict: "public" | "private";
+        Schedule: {
+            /** Format: date-time */
+            created_at: string;
+            enabled: boolean;
+            id: string;
+            last_run?: components["schemas"]["ScheduleRun"];
+            /**
+             * Format: date-time
+             * @description Absent while the task is disabled.
+             */
+            next_run_at?: string;
+            /** @description Present during a run, and after one that was interrupted partway. */
+            progress?: components["schemas"]["ScheduleProgress"];
+            /** @description The works queued most recently, newest first. */
+            recent: components["schemas"]["ScheduleWork"][];
+            source: components["schemas"]["ScheduleSource"];
+            state: components["schemas"]["ScheduleState"];
+            trigger: components["schemas"]["ScheduleTrigger"];
+        };
+        ScheduleList: {
+            schedules: components["schemas"]["Schedule"][];
+        };
+        ScheduleProgress: {
+            /** @description Works dealt with: queued, or skipped because they were downloaded before. */
+            done: number;
+            /** @description Whether the source has been read to the end. */
+            listed: boolean;
+            /** @description Works found so far; final once `listed`. */
+            total: number;
+        };
+        ScheduleRun: {
+            /**
+             * Format: date-time
+             * @description When the run started.
+             */
+            at: string;
+            error?: components["schemas"]["ScheduleRunError"];
+            /** @description Works handed to the download queue. */
+            queued: number;
+        };
+        /** @enum {string} */
+        ScheduleRunError: "rate_limited" | "network" | "pixiv" | "internal";
+        /**
+         * @description Where a task finds works. `following` and `bookmarks` take
+         *     `restrict`, `user` takes `user_id`, `ranking` takes `mode` and
+         *     `limit`; fields of other types are ignored.
+         */
+        ScheduleSource: {
+            /** @description Take the top N works. */
+            limit?: number;
+            mode?: components["schemas"]["RankingMode"];
+            restrict?: components["schemas"]["Restrict"];
+            type: components["schemas"]["ScheduleSourceType"];
+            readonly user_avatar?: string;
+            /** Format: int64 */
+            user_id?: number;
+            /** @description The artist's name when the task was created. */
+            readonly user_name?: string;
+        };
+        /** @enum {string} */
+        ScheduleSourceType: "following" | "bookmarks" | "user" | "ranking";
+        /** @enum {string} */
+        ScheduleState: "idle" | "queued" | "running";
+        ScheduleTrigger: {
+            /**
+             * @description Time of day in the server's time zone. Required with `day`, ignored otherwise.
+             * @example 03:00
+             */
+            at?: string;
+            /**
+             * @description `day`, or an interval from 15 minutes to 7 days in minutes or hours,
+             *     counted from the start of one run to the start of the next.
+             * @example 6h
+             */
+            every: string;
+        };
+        ScheduleWork: {
+            /** Format: int64 */
+            illust_id: number;
+            preview_url?: string;
+            title: string;
+        };
         /** @enum {string} */
         SearchDuration: "within_last_day" | "within_last_week" | "within_last_month";
         /**
@@ -1415,6 +1582,10 @@ export interface components {
              * @example updating
              */
             status: string;
+        };
+        UpdateScheduleRequest: {
+            enabled?: boolean;
+            trigger?: components["schemas"]["ScheduleTrigger"];
         };
         UpdateStatus: {
             /** @description The release archive matching this OS/arch (the file Apply downloads). */
@@ -1616,6 +1787,8 @@ export interface components {
         OffsetQuery: number;
         /** @description Visibility scope (public or private). */
         RestrictQuery: components["schemas"]["Restrict"];
+        /** @description Scheduled task identifier returned by `POST /schedules`. */
+        ScheduleIdPath: string;
         /** @description Pixiv user ID. */
         UserIdPath: number;
     };
@@ -2378,6 +2551,127 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             502: components["responses"]["Upstream"];
+        };
+    };
+    ListSchedules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tasks. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScheduleList"];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+        };
+    };
+    CreateSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateScheduleRequest"];
+            };
+        };
+        responses: {
+            /** @description Task created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Schedule"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            502: components["responses"]["Upstream"];
+        };
+    };
+    DeleteSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Scheduled task identifier returned by `POST /schedules`. */
+                id: components["parameters"]["ScheduleIdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: components["responses"]["NoContent"];
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    UpdateSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Scheduled task identifier returned by `POST /schedules`. */
+                id: components["parameters"]["ScheduleIdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateScheduleRequest"];
+            };
+        };
+        responses: {
+            /** @description The updated task. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Schedule"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    RunSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Scheduled task identifier returned by `POST /schedules`. */
+                id: components["parameters"]["ScheduleIdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Run requested. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     SearchIllusts: {
