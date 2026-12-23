@@ -1,5 +1,5 @@
 import { HugeiconsIcon } from "@hugeicons/react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, type ReactNode, useId, useState } from "react";
 import Segmented from "@/components/segmented";
 import { Button } from "@/components/ui/button";
@@ -25,13 +25,11 @@ import {
 import { periodLabel, variantLabel } from "@/features/ranking/ranking-labels";
 import { type Restrict, userDetailQueryOptions } from "@/features/users/api";
 import { useLocale, useMessages } from "@/i18n";
-import { type ApiError, useApiErrorMessage } from "@/lib/api";
+import { useApiErrorMessage } from "@/lib/api";
 import { ChevronDownIcon, ChevronLeftIcon, PlusIcon, SearchIcon } from "@/lib/icons";
 import { cn } from "@/lib/utils";
 import {
-    type CreateScheduleRequest,
-    createSchedule,
-    type Schedule,
+    createScheduleMutationOptions,
     type ScheduleSource,
     type ScheduleSourceType,
     type ScheduleTrigger,
@@ -40,7 +38,6 @@ import {
 import { DEFAULT_TRIGGER } from "../frequency";
 import { isSameSource, RANKING_LIMITS } from "../schedule-source";
 import { sourceTypeName } from "../schedule-text";
-import { usePatchSchedules } from "../use-schedules";
 import AuthorPicker, { type Author, AuthorAvatar } from "./author-picker";
 import { FIELD_BUTTON } from "./field-button";
 import FrequencyMenu from "./frequency-menu";
@@ -194,7 +191,7 @@ function SettingsForm({ type, author, isTaken, onDone }: SettingsFormProps) {
     const m = useMessages();
     const { locale } = useLocale();
     const errorMessage = useApiErrorMessage();
-    const patchList = usePatchSchedules();
+    const client = useQueryClient();
     const existingId = useId();
     const myId = useAuth().status?.user_id;
     const [restrict, setRestrict] = useState<Restrict>(() =>
@@ -210,14 +207,7 @@ function SettingsForm({ type, author, isTaken, onDone }: SettingsFormProps) {
     const profile = useQuery({ ...userDetailQueryOptions(countedId ?? 0), enabled: countedId !== undefined }).data
         ?.profile;
 
-    const create = useMutation<Schedule, ApiError, CreateScheduleRequest>({
-        mutationFn: createSchedule,
-        onSuccess: (created) => {
-            onDone();
-            // The changed event may have fetched it already.
-            patchList((list) => [...list.filter((s) => s.id !== created.id), created]);
-        },
-    });
+    const create = useMutation({ ...createScheduleMutationOptions(client), onSuccess: onDone });
 
     let source: ScheduleSource;
     let count: number | undefined;

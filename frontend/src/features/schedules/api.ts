@@ -1,4 +1,4 @@
-import { queryOptions } from "@tanstack/react-query";
+import { mutationOptions, type QueryClient, queryOptions } from "@tanstack/react-query";
 import { type ApiError, api, type components, unwrap } from "@/lib/api";
 
 export type Schedule = components["schemas"]["Schedule"];
@@ -23,14 +23,27 @@ export function schedulesQueryOptions() {
     });
 }
 
-export async function createSchedule(body: CreateScheduleRequest): Promise<Schedule> {
-    const { data, error } = await api.POST("/schedules", { body });
-    return unwrap({ data: data ?? null, error: error ?? null });
+// An SSE refresh can already have seen the run finish by the time a write
+// returns. Reconcile from the list instead of replaying an older snapshot.
+export function createScheduleMutationOptions(client: QueryClient) {
+    return mutationOptions<void, ApiError, CreateScheduleRequest>({
+        mutationFn: async (body) => {
+            const { error } = await api.POST("/schedules", { body });
+            if (error) throw error;
+        },
+        onSettled: () => client.invalidateQueries({ queryKey: SCHEDULES_QUERY_KEY }),
+    });
 }
 
-export async function updateSchedule(id: string, body: UpdateScheduleRequest): Promise<Schedule> {
-    const { data, error } = await api.PATCH("/schedules/{id}", { params: { path: { id } }, body });
-    return unwrap({ data: data ?? null, error: error ?? null });
+export function updateScheduleMutationOptions(client: QueryClient, id: string) {
+    return mutationOptions<void, ApiError, UpdateScheduleRequest>({
+        scope: { id: `schedule:${id}` },
+        mutationFn: async (body) => {
+            const { error } = await api.PATCH("/schedules/{id}", { params: { path: { id } }, body });
+            if (error) throw error;
+        },
+        onSettled: () => client.invalidateQueries({ queryKey: SCHEDULES_QUERY_KEY }),
+    });
 }
 
 export async function deleteSchedule(id: string): Promise<void> {

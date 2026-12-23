@@ -1,4 +1,4 @@
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useState } from "react";
 import ActionIconButton from "@/components/action-icon-button";
 import PximgImage from "@/components/pximg-image";
@@ -10,10 +10,9 @@ import { useLocale, useMessages } from "@/i18n";
 import { type ApiError, useApiErrorMessage } from "@/lib/api";
 import { DeleteIcon, RunNowIcon } from "@/lib/icons";
 import { cn } from "@/lib/utils";
-import { deleteSchedule, runSchedule, type Schedule, type UpdateScheduleRequest, updateSchedule } from "../api";
+import { deleteSchedule, runSchedule, SCHEDULES_QUERY_KEY, type Schedule, updateScheduleMutationOptions } from "../api";
 import { compareSources, groupOf, SOURCE_GROUPS, type SourceGroup } from "../schedule-source";
 import { runErrorText, sourceName, untilText } from "../schedule-text";
-import { usePatchSchedules } from "../use-schedules";
 import FrequencyMenu from "./frequency-menu";
 import Presence from "./presence";
 import SourceMark from "./source-mark";
@@ -65,16 +64,13 @@ function ScheduleRow({ schedule, now }: { schedule: Schedule; now: number }) {
     const m = useMessages();
     const { locale } = useLocale();
     const { openById } = useIllustViewer();
-    const patchList = usePatchSchedules();
+    const client = useQueryClient();
 
-    const update = useMutation<Schedule, ApiError, UpdateScheduleRequest>({
-        mutationFn: (body) => updateSchedule(schedule.id, body),
-        onSuccess: (next) => patchList((list) => list.map((s) => (s.id === next.id ? next : s))),
-    });
+    const update = useMutation(updateScheduleMutationOptions(client, schedule.id));
     const run = useMutation<void, ApiError>({ mutationFn: () => runSchedule(schedule.id) });
     const remove = useMutation<void, ApiError>({
         mutationFn: () => deleteSchedule(schedule.id),
-        onSuccess: () => patchList((list) => list.filter((s) => s.id !== schedule.id)),
+        onSuccess: () => client.invalidateQueries({ queryKey: SCHEDULES_QUERY_KEY }),
     });
 
     // The row shows a choice at once, and falls back if it is refused.
