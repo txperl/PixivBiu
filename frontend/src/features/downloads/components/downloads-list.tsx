@@ -1,5 +1,6 @@
 import { HugeiconsIcon } from "@hugeicons/react";
 import { memo, type ReactNode, useState } from "react";
+import ActionIconButton from "@/components/action-icon-button";
 import PximgImage from "@/components/pximg-image";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
@@ -7,7 +8,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { DownloadApiError, DownloadJob, DownloadStatus, DownloadTask } from "@/features/downloads";
 import { isTerminalStatus, useDownloadMutations } from "@/features/downloads";
-import ActionIconButton from "@/features/downloads/components/action-icon-button";
 import { useIllustViewer } from "@/features/illusts/illust-viewer";
 import { useLocale, useMessages } from "@/i18n";
 import { formatBytes, formatRelativeTime, hueFromId } from "@/lib/format";

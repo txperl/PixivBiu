@@ -2,8 +2,7 @@ import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 import { type ReactElement, type ReactNode, useState } from "react";
 import ConfirmPopover from "@/components/confirm-popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import type { DownloadApiError } from "@/features/downloads";
-import { useApiErrorMessage } from "@/lib/api";
+import { type ApiError, useApiErrorMessage } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 export type ActionIconConfirm = {
@@ -18,7 +17,7 @@ export type ActionIconButtonProps = {
     ariaLabel?: string;
     onAction: () => Promise<void>;
     confirm?: ActionIconConfirm;
-    error?: DownloadApiError;
+    error?: ApiError;
     className?: string;
 };
 

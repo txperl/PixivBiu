@@ -14,7 +14,7 @@ export const RANKING_PERIODS = ["day", "week", "month"] as const;
 export type RankingPeriod = (typeof RANKING_PERIODS)[number];
 
 // Variants carry a stable `key` only — the human-readable label is resolved in
-// the consuming component (ranking-filters.tsx) via useMessages(), so labels
+// ranking-labels.ts from the component's useMessages(), so labels
 // stay locale-aware without baking UI text into this non-component module.
 export const RANKING_VARIANTS = {
     day: [
