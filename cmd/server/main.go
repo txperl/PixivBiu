@@ -149,6 +149,10 @@ func run() error {
 	a.dlMgr.Start(ctx)
 	defer a.dlMgr.Shutdown()
 
+	// After the download manager and stopped before it: a run submits jobs.
+	a.schedMgr.Start(ctx)
+	defer a.schedMgr.Shutdown()
+
 	a.updSvc.Start(ctx, a.logger)
 	a.imgProxy.Start(ctx)
 
@@ -177,11 +181,12 @@ func run() error {
 		}
 		// syscall.Exec replaces the image, so the deferred Shutdowns
 		// above would never run — flush their state explicitly here
-		// (dlMgr persists the job index; svc stops the refresh loop).
+		// (schedMgr and dlMgr persist their stores; svc stops the refresh loop).
 		// In-flight downloads are reset to queued and re-enqueued on the
 		// next boot (Manager.Start), so the restart is non-destructive.
 		// stop() (signal cleanup) is intentionally omitted: exec resets
 		// signal dispositions, and the deferred stop() covers a failed reexec.
+		a.schedMgr.Shutdown()
 		a.dlMgr.Shutdown()
 		a.svc.Shutdown()
 		a.logger.Info("re-executing to apply restart-required settings")

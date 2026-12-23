@@ -19,6 +19,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -42,6 +43,10 @@ type downloadE2E struct {
 	app       *app
 	mediaGets atomic.Int64
 	started   chan struct{}
+
+	listMu  sync.Mutex
+	feed    []int       // every scheduled source lists these, newest first
+	listErr atomic.Bool // the lists answer with Pixiv's rate limit
 }
 
 func newDownloadE2E(t *testing.T) *downloadE2E {
@@ -59,7 +64,7 @@ func newDownloadE2E(t *testing.T) *downloadE2E {
 			t.Fatal(err)
 		}
 	}
-	f := &downloadE2E{t: t, root: t.TempDir(), started: make(chan struct{}, 1)}
+	f := &downloadE2E{t: t, root: t.TempDir(), started: make(chan struct{}, 1), feed: []int{103, 102, 101}}
 	if err := config.NewStore(filepath.Join(f.root, "settings.json")).Save(map[string]any{
 		"app.language": "en", "app.open_browser": false, "app.update.enabled": false,
 		"log.level": "error", "download.output_dir": "./files",
@@ -111,6 +116,31 @@ func newDownloadE2E(t *testing.T) *downloadE2E {
 				illusts = append(illusts, f.illust(id))
 			}
 			_ = json.NewEncoder(w).Encode(map[string]any{"illusts": illusts, "next_url": nil})
+		case "/v2/illust/follow", "/v1/user/bookmarks/illust", "/v1/user/illusts", "/v1/illust/ranking":
+			if f.listErr.Load() {
+				w.WriteHeader(http.StatusForbidden)
+				_, _ = io.WriteString(w, `{"error":{"message":"Rate Limit"}}`)
+				return
+			}
+			illusts := []any{}
+			f.listMu.Lock()
+			for _, id := range f.feed {
+				illusts = append(illusts, f.illust(id))
+			}
+			f.listMu.Unlock()
+			if r.URL.Query().Get("type") == "manga" {
+				illusts = []any{}
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"illusts": illusts, "next_url": nil})
+		case "/v1/user/detail":
+			id, _ := strconv.Atoi(r.URL.Query().Get("user_id"))
+			_ = json.NewEncoder(w).Encode(map[string]any{"user": f.user(id)})
+		case "/v1/search/user":
+			previews := []any{}
+			for _, id := range []int{501, 502, 503} {
+				previews = append(previews, map[string]any{"user": f.user(id), "illusts": []any{}, "novels": []any{}, "is_muted": false})
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{"user_previews": previews, "next_url": nil})
 		case "/v1/ugoira/metadata":
 			_ = json.NewEncoder(w).Encode(map[string]any{"ugoira_metadata": map[string]any{
 				"zip_urls": map[string]string{"medium": f.upstream.URL + "/media/103.zip"},
@@ -156,6 +186,13 @@ func newDownloadE2E(t *testing.T) *downloadE2E {
 	return f
 }
 
+func (f *downloadE2E) user(id int) map[string]any {
+	return map[string]any{
+		"id": id, "name": fmt.Sprintf("作者・Author %d", id), "account": fmt.Sprintf("e2e_%d", id),
+		"profile_image_urls": map[string]string{"medium": f.upstream.URL + "/preview.png"}, "is_followed": false,
+	}
+}
+
 func (f *downloadE2E) illust(id int) map[string]any {
 	urls := map[string]string{"square_medium": f.upstream.URL + "/preview.png", "medium": f.upstream.URL + "/preview.png", "large": f.upstream.URL + "/preview.png"}
 	title, kind, count := "Single image — 完整标题", "illust", 1
@@ -185,7 +222,7 @@ func (f *downloadE2E) illust(id int) map[string]any {
 		"meta_single_page": map[string]string{"original_image_url": fmt.Sprintf("%s/media/%d.png", f.upstream.URL, id)},
 		"user":             map[string]any{"id": 123, "name": "作者・Author", "account": "e2e", "profile_image_urls": map[string]string{"medium": urls["medium"]}, "is_followed": false},
 		"tags":             []any{map[string]any{"name": strings.Repeat("完整标签", 100), "translated_name": "complete tag"}},
-		"tools":            []string{}, "create_date": "2026-10-16T00:00:00+00:00", "restrict": 0, "x_restrict": 0,
+		"tools":            []string{}, "create_date": "2020-10-16T00:00:00+00:00", "restrict": 0, "x_restrict": 0,
 		"sanity_level": 2, "total_view": 10, "total_bookmarks": 2, "is_bookmarked": false,
 		"visible": true, "is_muted": false, "total_comments": 0,
 	}
@@ -202,6 +239,7 @@ func (f *downloadE2E) start(address string) {
 	pixivgo.WithHTTPClient(f.upstream.Client())(a.svc.Client())
 	a.registerReloadHooks()
 	a.dlMgr.Start(context.Background())
+	a.schedMgr.Start(context.Background())
 	f.app = a
 	f.server = httptest.NewUnstartedServer(a.srv.Handler)
 	if address != "" {
@@ -218,6 +256,7 @@ func (f *downloadE2E) stop() {
 	if f.server != nil {
 		f.app.hub.Shutdown()
 		f.server.Close()
+		f.app.schedMgr.Shutdown()
 		f.app.dlMgr.Shutdown()
 		f.app.svc.Shutdown()
 		f.server = nil
@@ -531,6 +570,9 @@ func TestDownloadBrowserFixture(t *testing.T) {
 			if _, err := os.Stat(filepath.Join(f.root, "stop")); err == nil {
 				return
 			}
+			// "fail" makes the scheduled sources answer with a rate limit.
+			_, err := os.Stat(filepath.Join(f.root, "fail"))
+			f.listErr.Store(err == nil)
 		}
 	}
 }

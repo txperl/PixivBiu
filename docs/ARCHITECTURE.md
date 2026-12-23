@@ -19,7 +19,7 @@ flowchart LR
     Renderer["Electron SPA: pixivbiu://core"] --> Protocol["Main-process protocol proxy"]
     Protocol --> Core
     Core --> Pixiv["Pixiv API / CDN"]
-    Core --> State["Settings / token state / download index"]
+    Core --> State["Settings / token state / download index / scheduled tasks"]
     Core --> Files["Artwork files / image cache"]
     Core --> Hub["In-memory event hub"]
     Hub -. SSE .-> Browser
@@ -37,13 +37,14 @@ The SPA calls `/api/v1` in every mode. Production assets come from [internal/web
 | [internal/config](../internal/config) / [runtimepath](../internal/runtimepath) | Layered settings, reflected schema, atomic persistence, portable path resolution |
 | [internal/pixiv](../internal/pixiv) / [auth](../internal/auth) / [state](../internal/state) | Upstream client, session lifecycle, PKCE verifiers, token store |
 | [internal/download](../internal/download) | Jobs/tasks, workers, filenames, conversion and download index |
+| [internal/schedule](../internal/schedule) | Scheduled tasks: finding new works and queueing them |
 | [internal/inbox](../internal/inbox) | Ephemeral pub/sub, replay buffer and SSE |
 | [internal/imgcache](../internal/imgcache) | Same-origin image proxy and on-disk cache |
 | [internal/update](../internal/update) | Release discovery, checksum/signature validation and binary replacement |
 | [internal/atomicfile](../internal/atomicfile) | Shared temp-file + rename writer |
 | [internal/browser](../internal/browser) / [sysproxy](../internal/sysproxy) | Browser launching and OS proxy discovery |
 
-Construction does not start background work. The entrypoint owns service starts, context cancellation, and cleanup. Shutdown closes hub subscriptions first, then drains HTTP with the configured timeout, so SSE cannot hold the drain open. Normal shutdown reports a drain error. Restart logs a timeout, force-closes HTTP, explicitly shuts down download/Pixiv services, and still re-execs. In standalone mode, Unix replaces the process image and Windows launches a successor through the platform helper. With `-desktop-managed=1`, restart returns exit code 75 only after worker cleanup and the Electron supervisor creates the successor. The private stdin pipe carries stop requests and cancels the normal lifecycle when the parent disappears; managed startup advertises `pixivbiu-desktop/1` on stdout. See the [desktop lifecycle protocol](../desktop/README.md#managed-lifecycle-protocol) for handshake, retry and shutdown deadlines.
+Construction does not start background work. The entrypoint owns service starts, context cancellation, and cleanup. Shutdown closes hub subscriptions first, then drains HTTP with the configured timeout, so SSE cannot hold the drain open. Normal shutdown reports a drain error. Restart logs a timeout, force-closes HTTP, explicitly shuts down schedule/download/Pixiv services, and still re-execs. In standalone mode, Unix replaces the process image and Windows launches a successor through the platform helper. With `-desktop-managed=1`, restart returns exit code 75 only after worker cleanup and the Electron supervisor creates the successor. The private stdin pipe carries stop requests and cancels the normal lifecycle when the parent disappears; managed startup advertises `pixivbiu-desktop/1` on stdout. See the [desktop lifecycle protocol](../desktop/README.md#managed-lifecycle-protocol) for handshake, retry and shutdown deadlines.
 
 Port fallback tries up to ten consecutive ports, bounded by 65535. Only platform-classified unavailable-port errors trigger it; Windows includes reserved ports reported as access denied. The actual bound URL is printed and used for browser auto-open. Standalone Windows startup errors pause when launched as the sole console owner so double-click failures remain visible. Managed startup never pauses and returns exit code 76 for a platform-classified port conflict, allowing the shell to retry without treating arbitrary startup failures as port races.
 
@@ -123,6 +124,28 @@ Templates are parsed at startup and on settings validation. Titles/usernames are
 Ugoira format is pinned per job: animated WebP uses pure-Go nativewebp, GIF uses the standard library with a Plan9 palette, and `none` keeps the zip. Conversion runs in the worker; errors fail the job. Format changes cannot change an already submitted job's reserved extension.
 
 Downloads and zoom prefer per-page originals for multi-page works, or `meta_single_page.original_image_url` for single pages, with a large-image fallback.
+
+## Scheduled tasks
+
+A task is a source (new works from following, bookmarks, one artist, or a ranking) plus a trigger (an interval from 15 minutes to 7 days, or daily at a local time). Its only action is handing works to the download Manager, which owns everything after that, retries included.
+
+Each run lists the source newest first down to the task's marks, skips works in the archive, submits the rest oldest first, and moves the marks only once all of them are queued. The archive is the set of works any task has queued, kept apart from download history so that clearing history downloads nothing again. A run that fails or is interrupted leaves the marks alone, and the next one lists the same range and skips what the archive holds. Works already queued, running or completed in the Manager are archived without being submitted, which also covers a crash between submitting and saving the archive.
+
+| Source | Mark |
+| --- | --- |
+| Following, artist (illustrations and manga separately) | The highest work ID seen, so newly followed artists don't bring in old works |
+| Bookmarks | The first page's work IDs and its `max_bookmark_id` cursor. When a page crosses the previous cursor, fetching from that cursor again identifies older bookmarks shifted up by removals. |
+| Ranking | None: each run takes the current top N |
+
+A new task runs at once, except one for new bookmarks only, described below. When existing works are excluded, the first successful following or artist scan uses Pixiv's `create_date` to include works published strictly after task creation, even after a delayed start, retry or restart. Missing or invalid publication dates are skipped during that scan. Pixiv omits bookmark timestamps, so creation of a task for new bookmarks reads and saves the starting page before returning success, possibly alongside another task's run. That counts as its first run, and the next one follows the trigger. If the lookup fails, no task is created. Rankings always take the current top works.
+
+Works Pixiv marks as invisible or answers with 404 are skipped. Other errors end the run. The scheduler rechecks download history after waiting for capacity. The download Manager checks again under the job insertion lock to catch intervening manual submissions. Explicit manual downloads can still request another copy.
+
+One goroutine compares the wall clock every minute and runs due tasks one after another, spacing its Pixiv requests and waiting while 50 downloads are active. The next run is derived from the last one rather than stored, so runs missed during sleep or downtime collapse into one and time-zone changes need no migration. Intervals count from the start of a run, to the minute; runs never overlap, and one that outlasts its interval is followed by a single run. Failures retry after 15 minutes, doubling, but never later than the regular time. Tasks belong to the Pixiv account that created them and neither run nor appear for another. Disabling or deleting a task cancels its run. The scheduler starts after the download Manager and stops before it, because a run submits jobs.
+
+A first run that includes existing works reads the whole source before queueing, so its progress has a total: the count found while listing, then how many are dealt with. Progress lives in memory only and is published at most once a second. Pausing keeps it on show; resuming lists again, and archived works bring the count back to where it was.
+
+Tasks and the archive share `usr/schedules.json`. The `schedule.changed` event carries no data; clients refetch `GET /schedules`.
 
 ## Events and resynchronization
 

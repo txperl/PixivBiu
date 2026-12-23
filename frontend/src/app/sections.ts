@@ -5,7 +5,7 @@ import { readTab, type Tab } from "@/pages/user/tabs";
  * highlight the owning item, remember the section's last URL, and key kept-alive pages.
  * The signed-in user's own `/user/:id` page splits into three sections by tab group.
  */
-export type SectionId = "home" | "search" | "rank" | "bookmark" | "follow" | "self" | "dl" | "settings";
+export type SectionId = "home" | "search" | "rank" | "bookmark" | "follow" | "self" | "dl" | "schedules" | "settings";
 
 type Loc = { pathname: string; search: string };
 type SelfId = number | null | undefined;
@@ -29,6 +29,7 @@ export function sectionOf(loc: Loc, selfId: SelfId): SectionId | null {
     if (path === "/search" || path.startsWith("/search/")) return "search";
     if (path === "/ranking") return "rank";
     if (path === "/downloads") return "dl";
+    if (path === "/schedules") return "schedules";
     if (path === "/settings") return "settings";
     if (selfId != null && path === `/user/${selfId}`) return selfTabSection(readTab(new URLSearchParams(loc.search)));
     return null;
@@ -45,6 +46,8 @@ export function sectionDefaultUrl(id: SectionId, selfId: SelfId): string | null 
             return "/ranking";
         case "dl":
             return "/downloads";
+        case "schedules":
+            return "/schedules";
         case "settings":
             return "/settings";
         case "bookmark":

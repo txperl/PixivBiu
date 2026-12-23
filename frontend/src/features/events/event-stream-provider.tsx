@@ -29,6 +29,7 @@ const KNOWN_EVENTS = [
     "download.task.completed",
     "download.task.failed",
     "download.task.cancelled",
+    "schedule.changed",
     "system.resync",
 ] as const;
 
@@ -46,7 +47,7 @@ export function EventStreamProvider({ children }: { children: ReactNode }) {
             return;
         }
 
-        const es = new EventSource("/api/v1/events?topics=download");
+        const es = new EventSource("/api/v1/events?topics=download,schedule");
         es.onopen = () => setConnected(true);
         const handlers: { name: string; fn: (ev: MessageEvent) => void }[] = [];
         for (const name of KNOWN_EVENTS) {

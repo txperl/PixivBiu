@@ -2,7 +2,7 @@
 // Topic strings are open-ended on the wire; backend convention is "<topic>.<type>"
 // in the SSE `event:` line, while the JSON payload carries them as separate fields.
 
-export type EventTopic = "download" | "auth" | "system";
+export type EventTopic = "download" | "schedule" | "auth" | "system";
 
 export interface InboxEvent<T = unknown> {
     id: string;

@@ -19,6 +19,7 @@ import (
 	"github.com/txperl/PixivBiu/internal/imgcache"
 	"github.com/txperl/PixivBiu/internal/inbox"
 	"github.com/txperl/PixivBiu/internal/pixiv"
+	"github.com/txperl/PixivBiu/internal/schedule"
 	"github.com/txperl/PixivBiu/internal/update"
 )
 
@@ -27,6 +28,8 @@ type APIHandler struct {
 	hub  *inbox.Hub
 	dl   *download.Manager
 	pkce *auth.Store
+	// sched backs the /schedules endpoints.
+	sched *schedule.Manager
 	// heartbeat is the SSE keep-alive interval in nanoseconds, read per
 	// connection so a hot-reload of inbox.heartbeat affects new streams.
 	heartbeat *atomic.Int64
@@ -49,8 +52,8 @@ type APIHandler struct {
 	img *imgcache.Proxy
 }
 
-func NewHandler(svc *pixiv.Service, hub *inbox.Hub, dl *download.Manager, pkce *auth.Store, heartbeat *atomic.Int64, searchSamplePages *atomic.Int64, searchSampleConcurrency *atomic.Int64, cfgMgr *config.Manager, restart func(), upd *update.Service, img *imgcache.Proxy, version string) *APIHandler {
-	return &APIHandler{svc: svc, hub: hub, dl: dl, pkce: pkce, heartbeat: heartbeat, searchSamplePages: searchSamplePages, searchSampleConcurrency: searchSampleConcurrency, cfgMgr: cfgMgr, restart: restart, upd: upd, version: version, img: img}
+func NewHandler(svc *pixiv.Service, hub *inbox.Hub, dl *download.Manager, sched *schedule.Manager, pkce *auth.Store, heartbeat *atomic.Int64, searchSamplePages *atomic.Int64, searchSampleConcurrency *atomic.Int64, cfgMgr *config.Manager, restart func(), upd *update.Service, img *imgcache.Proxy, version string) *APIHandler {
+	return &APIHandler{svc: svc, hub: hub, dl: dl, sched: sched, pkce: pkce, heartbeat: heartbeat, searchSamplePages: searchSamplePages, searchSampleConcurrency: searchSampleConcurrency, cfgMgr: cfgMgr, restart: restart, upd: upd, version: version, img: img}
 }
 
 var _ ServerInterface = (*APIHandler)(nil)
@@ -111,6 +114,9 @@ var sentinelErrors = []struct {
 	{download.ErrNotFound, ErrorCodeNotFound, http.StatusNotFound},
 	{download.ErrAlreadyTerminal, ErrorCodeConflict, http.StatusConflict},
 	{download.ErrStillRunning, ErrorCodeConflict, http.StatusConflict},
+	{schedule.ErrNotFound, ErrorCodeNotFound, http.StatusNotFound},
+	{schedule.ErrDuplicate, ErrorCodeConflict, http.StatusConflict},
+	{schedule.ErrBusy, ErrorCodeConflict, http.StatusConflict},
 	{ErrMissingAppHeader, ErrorCodeForbidden, http.StatusForbidden},
 	{imgcache.ErrInvalidURL, ErrorCodeBadRequest, http.StatusBadRequest},
 }
@@ -126,6 +132,10 @@ func classify(err error) (int, Error) {
 	}
 	if validation, ok := errors.AsType[*ValidationError](err); ok {
 		return http.StatusBadRequest, Error{Code: ErrorCodeBadRequest, Kind: ErrorKindValidation, Fields: &validation.Fields}
+	}
+	if invalid, ok := errors.AsType[*schedule.InvalidError](err); ok {
+		fields := map[string]string{invalid.Field: invalid.Message}
+		return http.StatusBadRequest, Error{Code: ErrorCodeBadRequest, Kind: ErrorKindValidation, Fields: &fields}
 	}
 	if errors.Is(err, pixiv.ErrInvalidBookmarkTags) {
 		fields := map[string]string{"tags": "Use at most 10 tags without internal whitespace."}

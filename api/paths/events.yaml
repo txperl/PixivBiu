@@ -5,7 +5,7 @@ stream:
     description: |
       Long-lived `text/event-stream` connection. Events are typed
       envelopes `{id, ts, topic, type, data}` emitted by internal
-      subsystems (downloads, auth, system). The client may filter
+      subsystems (downloads, schedules, auth, system). The client may filter
       topics via the `topics` query parameter; if omitted, every
       topic is delivered.
 

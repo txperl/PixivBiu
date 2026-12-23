@@ -17,7 +17,7 @@ cd frontend && bun run paraglide:compile
 
 - Single-layer **snake_case** with a **domain prefix**:
   `common_`, `nav_`, `login_`, `downloads_`, `search_`, `filter_`, `ranking_`,
-  `user_`, `home_`, `status_`, `error_`, `settings_`, `cfg_`.
+  `user_`, `home_`, `status_`, `error_`, `settings_`, `cfg_`, `schedules_`.
 - No nested objects — keys are flat, e.g. `error_rate_limited`,
   `settings_section_download`, `cfg_pixiv_proxy`.
 

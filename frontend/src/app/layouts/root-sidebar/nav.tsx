@@ -12,6 +12,7 @@ import { useDownloadCounts } from "@/features/downloads";
 import { useUpdate } from "@/features/system";
 import { useMessages } from "@/i18n";
 import {
+    ClockIcon,
     DownloadIcon,
     FollowIcon,
     HeartIcon,
@@ -164,10 +165,16 @@ function Nav() {
         badge: activeCount > 0 ? activeCount : undefined,
     };
 
+    const schedulesItem: NavItemDef = {
+        id: "schedules",
+        label: m.nav_schedules(),
+        icon: ClockIcon,
+    };
+
     const groups: NavGroupDef[] = [
         browseGroup,
         { id: "personal", label: m.nav_group_personal(), items: personalItems },
-        { id: "app", label: m.nav_group_app(), items: [downloadsItem, settingsItem] },
+        { id: "app", label: m.nav_group_app(), items: [downloadsItem, schedulesItem, settingsItem] },
     ];
 
     return (

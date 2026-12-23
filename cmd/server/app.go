@@ -18,6 +18,7 @@ import (
 	"github.com/txperl/PixivBiu/internal/pixiv"
 	"github.com/txperl/PixivBiu/internal/pximg"
 	"github.com/txperl/PixivBiu/internal/runtimepath"
+	"github.com/txperl/PixivBiu/internal/schedule"
 	"github.com/txperl/PixivBiu/internal/server"
 	"github.com/txperl/PixivBiu/internal/state"
 	"github.com/txperl/PixivBiu/internal/update"
@@ -39,6 +40,7 @@ type app struct {
 	hub      *inbox.Hub
 	dlPub    *download.Publisher
 	dlMgr    *download.Manager
+	schedMgr *schedule.Manager
 	updSvc   *update.Service
 	imgProxy *imgcache.Proxy
 
@@ -168,6 +170,13 @@ func newApp(root, cacheRoot, settingsPath string, openFlag *bool, openFlagSet bo
 	}
 	a.dlMgr = dlMgr
 
+	schedMgr, err := schedule.NewManager(schedule.Client{Svc: svc}, dlMgr, a.hub,
+		schedule.NewStore(runtimepath.Anchor(root, "usr/schedules.json")), logger)
+	if err != nil {
+		return nil, fmt.Errorf("init scheduled tasks: %w", err)
+	}
+	a.schedMgr = schedMgr
+
 	a.hbAtomic = new(atomic.Int64)
 	a.hbAtomic.Store(int64(a.cfg.Inbox.Heartbeat))
 
@@ -207,7 +216,7 @@ func newApp(root, cacheRoot, settingsPath string, openFlag *bool, openFlagSet bo
 	a.imgProxy = imgProxy
 
 	pkce := auth.NewStore()
-	handler := api.NewHandler(a.svc, a.hub, a.dlMgr, pkce, a.hbAtomic, a.searchPagesAtomic, a.searchConcurrencyAtomic, a.cfgMgr, a.triggerRestart, a.updSvc, a.imgProxy, version)
+	handler := api.NewHandler(a.svc, a.hub, a.dlMgr, a.schedMgr, pkce, a.hbAtomic, a.searchPagesAtomic, a.searchConcurrencyAtomic, a.cfgMgr, a.triggerRestart, a.updSvc, a.imgProxy, version)
 
 	httpHandler := server.New(a.cfg, logger, handler)
 	a.srv = &http.Server{

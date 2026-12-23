@@ -87,6 +87,7 @@ Non-empty data/cache flags win over their environment fallback. Relative data/ca
 | Settings | `<dataRoot>/usr/settings.json` |
 | Auth tokens | `<dataRoot>/usr/state.json` |
 | Download history | `<dataRoot>/usr/downloads.json` |
+| Scheduled tasks | `<dataRoot>/usr/schedules.json` (fixed) |
 | Downloaded artwork | `<dataRoot>/downloads` |
 | Image cache | `<cacheRoot>/img` |
 | Slog output | stdout, unless `log.file` selects a file |

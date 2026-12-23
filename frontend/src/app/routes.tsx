@@ -14,12 +14,14 @@ const uncached: KeepAliveHandle = { keepAlive: false };
 const pageLoaders = {
     downloads: () => import("@/pages/downloads"),
     ranking: () => import("@/pages/ranking"),
+    schedules: () => import("@/pages/schedules"),
     settings: () => import("@/pages/settings"),
     user: () => import("@/pages/user"),
 } satisfies Record<string, () => Promise<{ default: ComponentType }>>;
 
 const DownloadsPage = lazy(pageLoaders.downloads);
 const RankingPage = lazy(pageLoaders.ranking);
+const SchedulesPage = lazy(pageLoaders.schedules);
 const SettingsPage = lazy(pageLoaders.settings);
 const UserPage = lazy(pageLoaders.user);
 
@@ -70,6 +72,14 @@ export const appRoutes: RouteObject[] = [
         element: (
             <PageSuspense>
                 <DownloadsPage />
+            </PageSuspense>
+        ),
+    },
+    {
+        path: "schedules",
+        element: (
+            <PageSuspense>
+                <SchedulesPage />
             </PageSuspense>
         ),
     },

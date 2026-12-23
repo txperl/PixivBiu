@@ -1,0 +1,96 @@
+root:
+  get:
+    operationId: listSchedules
+    summary: List scheduled tasks
+    description: |
+      The signed-in account's tasks, oldest first. Clients refetch this on
+      the `schedule.changed` event, which carries no data.
+    tags: [schedules]
+    responses:
+      '200':
+        description: The tasks.
+        content:
+          application/json:
+            schema: { $ref: '../openapi.yaml#/components/schemas/ScheduleList' }
+      '401': { $ref: '../openapi.yaml#/components/responses/Unauthenticated' }
+  post:
+    operationId: createSchedule
+    summary: Create a scheduled task
+    description: |
+      The task runs once right away. Unless `include_existing` is set,
+      following and artist tasks start with works published after creation.
+      A new-only bookmark task instead reads its starting page before creation
+      succeeds, and first runs when its trigger next fires. Rankings always take the current top works. Returns `409`
+      when the account already has a task for the same source.
+    tags: [schedules]
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../openapi.yaml#/components/schemas/CreateScheduleRequest' }
+    responses:
+      '201':
+        description: Task created.
+        content:
+          application/json:
+            schema: { $ref: '../openapi.yaml#/components/schemas/Schedule' }
+      '400': { $ref: '../openapi.yaml#/components/responses/BadRequest' }
+      '401': { $ref: '../openapi.yaml#/components/responses/Unauthenticated' }
+      '403': { $ref: '../openapi.yaml#/components/responses/Forbidden' }
+      '404': { $ref: '../openapi.yaml#/components/responses/NotFound' }
+      '409': { $ref: '../openapi.yaml#/components/responses/Conflict' }
+      '429': { $ref: '../openapi.yaml#/components/responses/Upstream' }
+      '502': { $ref: '../openapi.yaml#/components/responses/Upstream' }
+
+byId:
+  patch:
+    operationId: updateSchedule
+    summary: Change when a task runs, or turn it on or off
+    description: |
+      The source can't be changed; create another task instead. Turning a
+      task off also stops its current run. Works it already queued stay in
+      the download queue.
+    tags: [schedules]
+    parameters:
+      - $ref: '../openapi.yaml#/components/parameters/ScheduleIdPath'
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../openapi.yaml#/components/schemas/UpdateScheduleRequest' }
+    responses:
+      '200':
+        description: The updated task.
+        content:
+          application/json:
+            schema: { $ref: '../openapi.yaml#/components/schemas/Schedule' }
+      '400': { $ref: '../openapi.yaml#/components/responses/BadRequest' }
+      '401': { $ref: '../openapi.yaml#/components/responses/Unauthenticated' }
+      '404': { $ref: '../openapi.yaml#/components/responses/NotFound' }
+  delete:
+    operationId: deleteSchedule
+    summary: Delete a scheduled task
+    description: Stops its current run. Downloaded files and queued downloads stay.
+    tags: [schedules]
+    parameters:
+      - $ref: '../openapi.yaml#/components/parameters/ScheduleIdPath'
+    responses:
+      '204': { $ref: '../openapi.yaml#/components/responses/NoContent' }
+      '401': { $ref: '../openapi.yaml#/components/responses/Unauthenticated' }
+      '404': { $ref: '../openapi.yaml#/components/responses/NotFound' }
+
+byIdRun:
+  post:
+    operationId: runSchedule
+    summary: Run a scheduled task now
+    description: |
+      Also works for a task that is turned off. Returns `409` when it is
+      already queued or running.
+    tags: [schedules]
+    parameters:
+      - $ref: '../openapi.yaml#/components/parameters/ScheduleIdPath'
+    responses:
+      '202': { description: Run requested. }
+      '401': { $ref: '../openapi.yaml#/components/responses/Unauthenticated' }
+      '404': { $ref: '../openapi.yaml#/components/responses/NotFound' }
+      '409': { $ref: '../openapi.yaml#/components/responses/Conflict' }
