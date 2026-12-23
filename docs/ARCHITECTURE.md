@@ -134,10 +134,12 @@ Each run lists the source newest first down to the task's marks, skips works in 
 | Source | Mark |
 | --- | --- |
 | Following, artist (illustrations and manga separately) | The highest work ID seen, so newly followed artists don't bring in old works |
-| Bookmarks | The `max_bookmark_id` cursor under page 1, plus the works on pages 1 and 2; bookmark order says nothing about work IDs, and removed bookmarks shift older ones up |
+| Bookmarks | The first page’s work IDs and its `max_bookmark_id` cursor. When a page crosses the previous cursor, fetching from that cursor again identifies older bookmarks shifted up by removals. |
 | Ranking | None: each run takes the current top N |
 
-A new task runs at once. Unless it includes existing works, that first run only sets the marks. Works Pixiv marks as not visible, or answers with 404, are skipped; any other error ends the run.
+A new task runs at once. When existing works are excluded, the first successful following or artist scan uses Pixiv’s `create_date` to include works published strictly after task creation, even after a delayed start, retry or restart. Missing or invalid publication dates are skipped during that scan. Pixiv omits bookmark timestamps, so creation of a task for new bookmarks reads and saves the starting page before returning success. If the lookup fails, no task is created. Rankings always take the current top works.
+
+Works Pixiv marks as invisible or answers with 404 are skipped. Other errors end the run. The scheduler rechecks download history after waiting for capacity. The download Manager checks again under the job insertion lock to catch intervening manual submissions. Explicit manual downloads can still request another copy.
 
 One goroutine compares the wall clock every minute and runs due tasks one after another, spacing its Pixiv requests and waiting while 50 downloads are active. The next run is derived from the last one rather than stored, so runs missed during sleep or downtime collapse into one and time-zone changes need no migration. Intervals count from the start of a run, to the minute; runs never overlap, and one that outlasts its interval is followed by a single run. Failures retry after 15 minutes, doubling, but never later than the regular time. Tasks belong to the Pixiv account that created them and neither run nor appear for another. Disabling or deleting a task cancels its run. The scheduler starts after the download Manager and stops before it, because a run submits jobs.
 

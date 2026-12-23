@@ -595,10 +595,11 @@ export interface paths {
         put?: never;
         /**
          * Create a scheduled task
-         * @description The task runs once right away. Unless `include_existing` is set, that
-         *     first run only records where new works begin and downloads nothing
-         *     (`ranking` always downloads). Returns `409` when the account already
-         *     has a task for the same source.
+         * @description The task runs once right away. Unless `include_existing` is set,
+         *     following and artist tasks start with works published after creation.
+         *     A new-only bookmark task reads its starting page before creation
+         *     succeeds. Rankings always take the current top works. Returns `409`
+         *     when the account already has a task for the same source.
          */
         post: operations["CreateSchedule"];
         delete?: never;
@@ -2598,8 +2599,10 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            429: components["responses"]["Upstream"];
             502: components["responses"]["Upstream"];
         };
     };

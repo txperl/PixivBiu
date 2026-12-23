@@ -2,6 +2,7 @@ package download
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"testing"
@@ -72,6 +73,34 @@ func TestSubmitIllust_UsesListEntry(t *testing.T) {
 	}
 	if !m.Has(42) {
 		t.Fatal("submitted work not reported by Has")
+	}
+}
+
+func TestSubmitIllust_ConcurrentSubmissions(t *testing.T) {
+	m := newTestManager(t)
+	m.ctx, m.stopFn = context.WithCancel(t.Context())
+	t.Cleanup(m.Shutdown)
+	info := pixivgo.IllustrationInfo{
+		ID: 42, Type: "illust", PageCount: 1,
+		MetaSinglePage: pixivgo.MetaSinglePage{OriginalImageURL: strPtr("https://i.pximg.net/a/42_p0.png")},
+	}
+	results := make(chan error, 8)
+	for range cap(results) {
+		go func() {
+			_, err := m.SubmitIllust(m.ctx, info)
+			results <- err
+		}()
+	}
+	submitted := 0
+	for range cap(results) {
+		if err := <-results; err == nil {
+			submitted++
+		} else if !errors.Is(err, ErrAlreadySubmitted) {
+			t.Errorf("submit: %v", err)
+		}
+	}
+	if submitted != 1 || len(m.List()) != 1 {
+		t.Fatalf("submitted %d, jobs %d", submitted, len(m.List()))
 	}
 }
 

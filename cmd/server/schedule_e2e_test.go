@@ -36,6 +36,38 @@ func (f *downloadE2E) settled(after time.Time) (api.Schedule, []api.DownloadJob)
 	return api.Schedule{}, nil
 }
 
+func TestScheduleBookmarkBaselineHTTP(t *testing.T) {
+	f := newDownloadE2E(t)
+	f.start("")
+	body := map[string]any{
+		"source":  map[string]any{"type": "bookmarks", "restrict": "public"},
+		"trigger": map[string]any{"every": "1h"},
+	}
+	f.listErr.Store(true)
+	f.request("POST", "/schedules", body, 403, nil)
+	var list api.ScheduleList
+	f.request("GET", "/schedules", nil, 200, &list)
+	if len(list.Schedules) != 0 {
+		t.Fatal("saved a bookmark task without a starting page")
+	}
+	f.listErr.Store(false)
+	var task api.Schedule
+	f.request("POST", "/schedules", body, 201, &task)
+	if task.LastRun == nil || task.LastRun.Queued != 0 {
+		t.Fatal("missing bookmark baseline at creation")
+	}
+	f.listMu.Lock()
+	f.feed = append([]int{50}, f.feed...)
+	f.listMu.Unlock()
+	f.stop()
+	f.start("")
+	f.request("POST", "/schedules/"+task.Id+"/run", nil, 202, nil)
+	_, jobs := f.settled(task.LastRun.At)
+	if len(jobs) != 1 || jobs[0].IllustId != 50 || jobs[0].Status != "completed" {
+		t.Fatalf("expected only the newly bookmarked work: %+v", jobs)
+	}
+}
+
 func TestScheduleHTTP(t *testing.T) {
 	f := newDownloadE2E(t)
 	f.start("")

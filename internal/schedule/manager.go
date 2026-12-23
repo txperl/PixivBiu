@@ -162,8 +162,7 @@ func (m *Manager) viewLocked(t *Task) View {
 	return v
 }
 
-// Create adds a task for the signed-in account. It is due at once: the first
-// run takes the existing works, or marks where new ones begin.
+// Create adds a task for the signed-in account. The first run is due at once.
 func (m *Manager) Create(ctx context.Context, src Source, trig Trigger, includeExisting bool) (View, error) {
 	src, err := src.normalize()
 	if err != nil {
@@ -193,10 +192,24 @@ func (m *Manager) Create(ctx context.Context, src Source, trig Trigger, includeE
 		CreatedAt:       m.now().UTC(),
 		IncludeExisting: includeExisting && src.Type != SourceRanking,
 	}
+	// Pixiv supplies publication dates but no bookmark dates. Get the
+	// starting page before acknowledging a new-only bookmark task, even
+	// when the worker is busy with another import.
+	if src.Type == SourceBookmarks && !includeExisting {
+		page, err := m.pixiv.List(ctx, account, src, string(SourceBookmarks), nil)
+		if err != nil {
+			return View{}, err
+		}
+		t.Marks = map[string]Mark{string(SourceBookmarks): bookmarkMark(page)}
+		t.LastRun = &Run{At: t.CreatedAt}
+	}
+	if m.pixiv.Account() != account {
+		return View{}, pixiv.ErrNotAuthenticated
+	}
 
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	// Again under the lock: the artist lookup left time for a second request.
+	// Upstream lookups left time for a second request.
 	if m.hasSourceLocked(account, src) {
 		return View{}, ErrDuplicate
 	}
@@ -456,17 +469,11 @@ func (m *Manager) runTask(ctx context.Context, t *Task) (map[string]Mark, int, e
 		if !il.Visible || m.archived(id) {
 			continue
 		}
-		if m.dl.Has(id) {
+		job, err := m.submit(ctx, t.AccountID, il)
+		if errors.Is(err, download.ErrAlreadySubmitted) {
 			m.addToArchive(id)
 			continue
 		}
-		if err := m.waitForCapacity(ctx); err != nil {
-			return nil, queued, err
-		}
-		if m.pixiv.Account() != t.AccountID {
-			return nil, queued, errAccountChanged
-		}
-		job, err := m.dl.SubmitIllust(ctx, il)
 		if isUnavailable(err) {
 			m.logger.Warn("scheduled work skipped", slog.String("task_id", t.ID),
 				slog.Int64("illust_id", id), slog.Any("error", err))
@@ -530,13 +537,24 @@ func (m *Manager) addToArchive(id int64) {
 	m.archive[id] = struct{}{}
 }
 
-func (m *Manager) waitForCapacity(ctx context.Context) error {
+// Recheck history after every wait. The download manager makes the final
+// check at insertion, including after any upstream detail or frame request.
+func (m *Manager) submit(ctx context.Context, account int64, il pixivgo.IllustrationInfo) (*download.Job, error) {
 	for {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		if m.pixiv.Account() != account {
+			return nil, errAccountChanged
+		}
+		if m.dl.Has(int64(il.ID)) {
+			return nil, download.ErrAlreadySubmitted
+		}
 		if active, _ := m.dl.Counts(); active < maxActiveJobs {
-			return ctx.Err()
+			return m.dl.SubmitIllust(ctx, il)
 		}
 		if err := sleep(ctx, capacityInterval); err != nil {
-			return err
+			return nil, err
 		}
 	}
 }

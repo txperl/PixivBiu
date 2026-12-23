@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"time"
 
 	"github.com/txperl/pixivgo"
 
@@ -99,10 +100,8 @@ func (c Client) List(ctx context.Context, account int64, src Source, list string
 // Works in the following feed and on an artist's page appear in id order, so
 // the highest id seen is enough, and stays right when works are deleted or an
 // artist is newly followed. Bookmarks appear in the order they were made,
-// which their works' ids say nothing about. Pixiv only reveals that order as
-// the cursor between pages, so the mark is the cursor under page 1, plus the
-// works on pages 1 and 2: enough to recognise everything on the page that
-// straddles the cursor after some bookmarks were removed.
+// which their works' ids say nothing about. Keep the first page's ids and
+// its continuation cursor so we can recognise the old tail after removals.
 type Mark struct {
 	MaxID  int64   `json:"max_id,omitempty"`
 	Cursor int64   `json:"cursor,omitempty"`
@@ -121,21 +120,30 @@ type fetchFunc func(cursor *int64) (Page, error)
 
 // collect returns the works the source has beyond the task's marks, in the
 // order they should be queued, with the marks to store once they all are.
-// A task that is new and leaves existing works alone only gets marks.
+// A delayed first scan still takes works published after task creation.
 func collect(t *Task, fetch func(list string, cursor *int64) (Page, error)) ([]pixivgo.IllustrationInfo, map[string]Mark, error) {
 	if t.Source.Type == SourceRanking {
 		works, err := collectTop(t.Source.Limit, func(c *int64) (Page, error) { return fetch(string(SourceRanking), c) })
 		return works, nil, err
 	}
-	onlyMark := t.Marks == nil && !t.IncludeExisting
+	first := t.Marks == nil && !t.IncludeExisting
+	if t.Source.Type == SourceBookmarks {
+		list := string(SourceBookmarks)
+		works, mark, err := walkBookmarks(t.Marks[list], first, func(c *int64) (Page, error) { return fetch(list, c) })
+		if err != nil {
+			return nil, nil, err
+		}
+		slices.Reverse(works)
+		return works, map[string]Mark{list: mark}, nil
+	}
+	var since time.Time
+	if first {
+		since = t.CreatedAt
+	}
 	marks := make(map[string]Mark)
 	var works []pixivgo.IllustrationInfo
 	for _, list := range t.Source.lists() {
-		walk := walkByID
-		if t.Source.Type == SourceBookmarks {
-			walk = walkBookmarks
-		}
-		found, mark, err := walk(t.Marks[list], onlyMark, func(c *int64) (Page, error) { return fetch(list, c) })
+		found, mark, err := walkByID(t.Marks[list], since, func(c *int64) (Page, error) { return fetch(list, c) })
 		if err != nil {
 			return nil, nil, err
 		}
@@ -166,7 +174,7 @@ func collectTop(limit int, fetch fetchFunc) ([]pixivgo.IllustrationInfo, error) 
 	}
 }
 
-func walkByID(mark Mark, onlyMark bool, fetch fetchFunc) ([]pixivgo.IllustrationInfo, Mark, error) {
+func walkByID(mark Mark, since time.Time, fetch fetchFunc) ([]pixivgo.IllustrationInfo, Mark, error) {
 	var works []pixivgo.IllustrationInfo
 	next := Mark{MaxID: mark.MaxID}
 	var cursor *int64
@@ -183,13 +191,16 @@ func walkByID(mark Mark, onlyMark bool, fetch fetchFunc) ([]pixivgo.Illustration
 		for _, il := range page.Illusts {
 			id := int64(il.ID)
 			next.MaxID = max(next.MaxID, id)
+			if !since.IsZero() {
+				published, err := time.Parse(time.RFC3339, il.CreateDate)
+				if err != nil || !published.After(since) {
+					continue
+				}
+			}
 			if id > mark.MaxID {
 				fresh = true
 				works = append(works, il)
 			}
-		}
-		if onlyMark {
-			return nil, next, nil
 		}
 		if !fresh || !advances(cursor, page.Next) {
 			return works, next, nil
@@ -198,36 +209,53 @@ func walkByID(mark Mark, onlyMark bool, fetch fetchFunc) ([]pixivgo.Illustration
 	}
 }
 
+func bookmarkMark(page Page) Mark {
+	var mark Mark
+	if page.Next != nil {
+		mark.Cursor = *page.Next
+	}
+	for _, il := range page.Illusts {
+		mark.IDs = append(mark.IDs, int64(il.ID))
+	}
+	return mark
+}
+
 func walkBookmarks(mark Mark, onlyMark bool, fetch fetchFunc) ([]pixivgo.IllustrationInfo, Mark, error) {
 	var works []pixivgo.IllustrationInfo
 	var next Mark
 	var cursor *int64
-	reached := onlyMark // past the old mark: read on only for the new one
-	for n := 1; ; n++ {
+	for {
 		page, err := fetch(cursor)
 		if err != nil {
 			return nil, Mark{}, err
 		}
-		for _, il := range page.Illusts {
-			id := int64(il.ID)
-			if n <= 2 {
-				next.IDs = append(next.IDs, id)
+		if cursor == nil {
+			next = bookmarkMark(page)
+			if onlyMark { // A task saved before it had a starting page.
+				return nil, next, nil
 			}
-			if !reached && !slices.Contains(mark.IDs, id) {
+		}
+		if cursor != nil && page.Next != nil && *page.Next >= *cursor {
+			return nil, Mark{}, errors.New("schedule: bookmark cursor did not advance")
+		}
+
+		// A page crossing the previous cursor can contain arbitrarily old
+		// bookmarks. Reading from that cursor again gives the old suffix,
+		// even if every bookmark on the previous first page was removed.
+		known := mark.IDs
+		if mark.Cursor != 0 && (page.Next == nil || *page.Next < mark.Cursor) {
+			tail, err := fetch(&mark.Cursor)
+			if err != nil {
+				return nil, Mark{}, err
+			}
+			known = append(slices.Clone(known), bookmarkMark(tail).IDs...)
+		}
+		for _, il := range page.Illusts {
+			if !slices.Contains(known, int64(il.ID)) {
 				works = append(works, il)
 			}
 		}
-		if page.Next == nil || (cursor != nil && *page.Next >= *cursor) {
-			return works, next, nil
-		}
-		if n == 1 {
-			next.Cursor = *page.Next
-		}
-		if *page.Next <= mark.Cursor {
-			reached = true
-		}
-		// Page 2 is always read, for the new mark.
-		if reached && n >= 2 {
+		if page.Next == nil || *page.Next <= mark.Cursor {
 			return works, next, nil
 		}
 		cursor = page.Next

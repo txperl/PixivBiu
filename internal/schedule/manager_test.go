@@ -23,14 +23,16 @@ type bookmark struct{ id, work int64 }
 
 // fakePixiv serves lists held newest first, paged like Pixiv.
 type fakePixiv struct {
-	mu        sync.Mutex
-	account   int64
-	lists     map[string][]int64 // by list name
-	bookmarks []bookmark
-	hidden    map[int64]bool
-	calls     int
-	fail      func(call int) error
-	onList    func()
+	mu             sync.Mutex
+	account        int64
+	lists          map[string][]int64 // by list name
+	bookmarks      []bookmark
+	lastBookmarkID int64
+	hidden         map[int64]bool
+	published      map[int64]string
+	calls          int
+	fail           func(call int) error
+	onList         func()
 }
 
 func (f *fakePixiv) Account() int64 {
@@ -95,7 +97,7 @@ func (f *fakePixiv) List(ctx context.Context, _ int64, src Source, list string, 
 }
 
 func (f *fakePixiv) work(id int64) pixivgo.IllustrationInfo {
-	return pixivgo.IllustrationInfo{ID: pixivgo.FlexInt(id), Type: "illust", Visible: !f.hidden[id]}
+	return pixivgo.IllustrationInfo{ID: pixivgo.FlexInt(id), Type: "illust", Visible: !f.hidden[id], CreateDate: f.published[id]}
 }
 
 // post puts works on top of a list, as if published in this order.
@@ -107,11 +109,9 @@ func (f *fakePixiv) post(list string, ids ...int64) {
 
 func (f *fakePixiv) bookmark(works ...int64) {
 	for _, w := range works {
-		id := int64(1000)
-		if len(f.bookmarks) > 0 {
-			id = f.bookmarks[0].id + 3
-		}
-		f.bookmarks = slices.Insert(f.bookmarks, 0, bookmark{id, w})
+		// Removing the newest bookmarks must not recycle their cursors.
+		f.lastBookmarkID += 3
+		f.bookmarks = slices.Insert(f.bookmarks, 0, bookmark{f.lastBookmarkID, w})
 	}
 }
 
@@ -253,6 +253,29 @@ func TestFollowing_IncludeExisting(t *testing.T) {
 	f.want(f.pass(6 * time.Hour))
 }
 
+func TestFirstScanAfterFailureUsesCreationTime(t *testing.T) {
+	for _, src := range []Source{following, {Type: SourceUser, UserID: 7}} {
+		t.Run(string(src.Type), func(t *testing.T) {
+			f := newFixture(t)
+			list := src.lists()[0]
+			f.px.post(list, 1, 2)
+			v := f.create(src, false)
+			f.px.fail = func(int) error { return &pixivgo.PixivError{StatusCode: 429} }
+			f.want(f.pass(0))
+			f.reopen()
+			f.px.fail = nil
+			f.px.post(list, seq(3, 40)...)
+			f.px.published = map[int64]string{1: "invalid", 2: v.CreatedAt.Format(time.RFC3339)}
+			published := v.CreatedAt.Add(time.Minute).In(time.FixedZone("JST", 9*3600)).Format(time.RFC3339)
+			for id := int64(3); id <= 40; id++ {
+				f.px.published[id] = published
+			}
+			f.want(f.pass(firstRetry), seq(3, 40)...)
+			f.want(f.pass(6 * time.Hour))
+		})
+	}
+}
+
 func TestFollowing_EndsWherePixivRefusesDeeperOffsets(t *testing.T) {
 	f := newFixture(t)
 	f.px.post("following", seq(1, 100)...)
@@ -308,6 +331,39 @@ func TestBookmarks_RemovalDoesNotSurfaceOldOnes(t *testing.T) {
 	f.px.bookmarks = f.px.bookmarks[5:]
 	f.px.bookmark(1)
 	f.want(f.pass(6*time.Hour), 1)
+
+	// The new first page can be wholly outside the old first two pages.
+	f.px.bookmarks = f.px.bookmarks[31:]
+	f.want(f.pass(6 * time.Hour))
+	f.px.bookmarks = f.px.bookmarks[100:]
+	f.px.bookmark(seq(20, 55)...)
+	f.want(f.pass(6*time.Hour), seq(20, 55)...)
+	f.px.bookmarks = f.px.bookmarks[70:]
+	f.px.bookmark(5)
+	f.want(f.pass(6*time.Hour), 5)
+}
+
+func TestBookmarks_BoundaryFetchFailureKeepsMark(t *testing.T) {
+	f := newFixture(t)
+	f.px.bookmark(seq(1, 100)...)
+	f.create(bookmarks, false)
+	f.pass(0)
+	f.px.bookmarks = f.px.bookmarks[90:]
+	f.px.bookmark(101)
+	f.px.calls = 0
+	f.px.fail = func(call int) error {
+		if call == 2 {
+			return errors.New("old cursor unavailable")
+		}
+		return nil
+	}
+	f.want(f.pass(6 * time.Hour))
+	if f.List()[0].LastRun.Error == "" {
+		t.Fatal("missing boundary error")
+	}
+	f.px.fail = nil
+	f.reopen()
+	f.want(f.pass(firstRetry), 101)
 }
 
 func TestBookmarks_ManyNewAcrossPages(t *testing.T) {
@@ -526,6 +582,31 @@ func TestRun_WaitsForTheDownloadQueue(t *testing.T) {
 		synctest.Wait()
 		f.want(f.dl.take(), 1)
 		f.Shutdown()
+	})
+}
+
+func TestRun_ManualDownloadDuringWait(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		f := newFixture(t)
+		f.px.post("following", 401)
+		f.dl.active = maxActiveJobs
+		f.create(following, true)
+		f.Start(t.Context())
+		defer f.Shutdown()
+		synctest.Wait()
+		if f.List()[0].State != StateRunning {
+			t.Fatal("expected the task to wait for capacity")
+		}
+		f.dl.mu.Lock()
+		f.dl.history[401] = true
+		f.dl.active = 0
+		f.dl.mu.Unlock()
+		time.Sleep(capacityInterval)
+		synctest.Wait()
+		f.want(f.dl.take())
+		if v := f.List()[0]; !f.archived(401) || v.LastRun == nil || v.LastRun.Queued != 0 || len(v.Recent) != 0 {
+			t.Fatalf("expected only an archive entry: %+v", v)
+		}
 	})
 }
 

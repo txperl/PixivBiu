@@ -222,7 +222,7 @@ func (f *downloadE2E) illust(id int) map[string]any {
 		"meta_single_page": map[string]string{"original_image_url": fmt.Sprintf("%s/media/%d.png", f.upstream.URL, id)},
 		"user":             map[string]any{"id": 123, "name": "作者・Author", "account": "e2e", "profile_image_urls": map[string]string{"medium": urls["medium"]}, "is_followed": false},
 		"tags":             []any{map[string]any{"name": strings.Repeat("完整标签", 100), "translated_name": "complete tag"}},
-		"tools":            []string{}, "create_date": "2026-10-16T00:00:00+00:00", "restrict": 0, "x_restrict": 0,
+		"tools":            []string{}, "create_date": "2020-10-16T00:00:00+00:00", "restrict": 0, "x_restrict": 0,
 		"sanity_level": 2, "total_view": 10, "total_bookmarks": 2, "is_bookmarked": false,
 		"visible": true, "is_muted": false, "total_comments": 0,
 	}

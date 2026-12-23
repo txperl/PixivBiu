@@ -17,10 +17,11 @@ root:
     operationId: createSchedule
     summary: Create a scheduled task
     description: |
-      The task runs once right away. Unless `include_existing` is set, that
-      first run only records where new works begin and downloads nothing
-      (`ranking` always downloads). Returns `409` when the account already
-      has a task for the same source.
+      The task runs once right away. Unless `include_existing` is set,
+      following and artist tasks start with works published after creation.
+      A new-only bookmark task reads its starting page before creation
+      succeeds. Rankings always take the current top works. Returns `409`
+      when the account already has a task for the same source.
     tags: [schedules]
     requestBody:
       required: true
@@ -35,8 +36,10 @@ root:
             schema: { $ref: '../openapi.yaml#/components/schemas/Schedule' }
       '400': { $ref: '../openapi.yaml#/components/responses/BadRequest' }
       '401': { $ref: '../openapi.yaml#/components/responses/Unauthenticated' }
+      '403': { $ref: '../openapi.yaml#/components/responses/Forbidden' }
       '404': { $ref: '../openapi.yaml#/components/responses/NotFound' }
       '409': { $ref: '../openapi.yaml#/components/responses/Conflict' }
+      '429': { $ref: '../openapi.yaml#/components/responses/Upstream' }
       '502': { $ref: '../openapi.yaml#/components/responses/Upstream' }
 
 byId:

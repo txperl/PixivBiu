@@ -512,6 +512,10 @@ func (m *Manager) RemoveTerminal(statuses []Status) (int, error) {
 func (m *Manager) Has(illustID int64) bool {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
+	return m.hasLocked(illustID)
+}
+
+func (m *Manager) hasLocked(illustID int64) bool {
 	for _, j := range m.jobs {
 		if j.IllustID == illustID && j.Status != StatusFailed && j.Status != StatusCancelled {
 			return true
@@ -520,9 +524,12 @@ func (m *Manager) Has(illustID int64) bool {
 	return false
 }
 
-// Submit creates a Job for the given illust ID. It fetches the illust detail
-// and hands it to SubmitIllust.
+// Submit allows an explicit manual download even if the work is in history.
 func (m *Manager) Submit(ctx context.Context, illustID int64) (*Job, error) {
+	return m.submitByID(ctx, illustID, false)
+}
+
+func (m *Manager) submitByID(ctx context.Context, illustID int64, skipExisting bool) (*Job, error) {
 	if !m.pixiv.Authenticated() {
 		return nil, pixiv.ErrNotAuthenticated
 	}
@@ -532,18 +539,18 @@ func (m *Manager) Submit(ctx context.Context, illustID int64) (*Job, error) {
 	if err != nil {
 		return nil, fmt.Errorf("fetch illust %d: %w", illustID, err)
 	}
-	return m.submitInfo(ctx, illustID, detail.Illust)
+	return m.submitInfo(ctx, illustID, detail.Illust, skipExisting)
 }
 
 // SubmitIllust creates a Job from an illust that a Pixiv list already returned,
-// saving the detail request. A list entry without original image URLs falls
-// back to Submit, so both paths download the same files.
+// saving the detail request when it has originals. Both paths return
+// ErrAlreadySubmitted if a job exists when the scheduled job would be added.
 func (m *Manager) SubmitIllust(ctx context.Context, info pixivgo.IllustrationInfo) (*Job, error) {
 	illustID := int64(info.ID)
 	if !hasOriginals(info) {
-		return m.Submit(ctx, illustID)
+		return m.submitByID(ctx, illustID, true)
 	}
-	return m.submitInfo(ctx, illustID, info)
+	return m.submitInfo(ctx, illustID, info, true)
 }
 
 // hasOriginals reports whether info names an original image for every page.
@@ -569,7 +576,7 @@ func hasOriginals(info pixivgo.IllustrationInfo) bool {
 
 // submitInfo builds tasks per page (single / multi / ugoira), enqueues them,
 // and returns a deep-copy snapshot of the Job.
-func (m *Manager) submitInfo(ctx context.Context, illustID int64, info pixivgo.IllustrationInfo) (*Job, error) {
+func (m *Manager) submitInfo(ctx context.Context, illustID int64, info pixivgo.IllustrationInfo, skipExisting bool) (*Job, error) {
 	st := m.state.Load()
 	var err error
 	illustType := IllustType(info.Type)
@@ -626,6 +633,12 @@ func (m *Manager) submitInfo(ctx context.Context, illustID int64, info pixivgo.I
 	}
 
 	m.mu.Lock()
+	// A manual job may have arrived during a detail or frame lookup.
+	// Check and insert under the same lock, before reserving filenames.
+	if skipExisting && m.hasLocked(illustID) {
+		m.mu.Unlock()
+		return nil, ErrAlreadySubmitted
+	}
 	m.resolveJobCollisionsLocked(job, m.reservedPathsLocked())
 	m.jobs[jobID] = job
 	jobSnap := m.snapshotJobLocked(job)

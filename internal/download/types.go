@@ -117,6 +117,7 @@ type UgoiraFrame struct {
 var (
 	ErrNotFound          = errors.New("download: job not found")
 	ErrAlreadyTerminal   = errors.New("download: job already in terminal state")
+	ErrAlreadySubmitted  = errors.New("download: work already queued, running or completed")
 	ErrStillRunning      = errors.New("download: job is still running — cancel it first")
 	ErrInvalidIllust     = errors.New("download: illust has no downloadable content")
 	ErrNonTerminalStatus = errors.New("download: clear requires a terminal status")
