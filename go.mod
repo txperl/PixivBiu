@@ -5,7 +5,6 @@ go 1.26.12
 require (
 	aead.dev/minisign v0.2.0
 	github.com/HugoSmits86/nativewebp v1.2.1
-	github.com/getkin/kin-openapi v0.149.0
 	github.com/go-chi/chi/v5 v5.4.0
 	github.com/go-chi/httplog/v3 v3.3.0
 	github.com/go-viper/mapstructure/v2 v2.5.0
@@ -25,6 +24,7 @@ require (
 	github.com/apapsch/go-jsonmerge/v2 v2.0.0 // indirect
 	github.com/dprotaso/go-yit v0.0.0-20220510233725-9ba8df137936 // indirect
 	github.com/fsnotify/fsnotify v1.9.0 // indirect
+	github.com/getkin/kin-openapi v0.149.0 // indirect
 	github.com/go-openapi/jsonpointer v0.22.5 // indirect
 	github.com/go-openapi/swag/jsonname v0.25.5 // indirect
 	github.com/google/uuid v1.6.0 // indirect

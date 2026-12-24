@@ -77,6 +77,7 @@ The core stays portable: it accepts path overrides but does not choose OS applic
 | `-cache-dir <path>` | `PIXIVBIU_CACHE_DIR` | `usr/cache` under the data root; image files go in its `img` child |
 | `-config <path>` | None | Without an explicit flag: `usr/settings.json` under the data root; explicit relative paths use launch CWD |
 | `-open` / `-open=false` | `PIXIVBIU_APP_OPEN_BROWSER` through the config layer | Explicit flag overrides the layered `app.open_browser` value |
+| `-healthcheck` | `PIXIVBIU_SERVER_PORT` (default `4001`) | Probe the running core on IPv4 loopback and exit before loading settings or starting services. Set the environment variable to the actual listening port if it differs from the default. See [health checks](DOCKER.md#health). |
 | `-h` | None | Display CLI help |
 | `-desktop-managed=1` | None | Private desktop lifecycle protocol; default `0` disables it. Requires a parent-owned stdin pipe; see [managed lifecycle](../desktop/README.md#managed-lifecycle-protocol). Not a persisted setting. |
 

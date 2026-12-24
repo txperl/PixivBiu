@@ -44,6 +44,8 @@ The SPA calls `/api/v1` in every mode. Production assets come from [internal/web
 | [internal/atomicfile](../internal/atomicfile) | Shared temp-file + rename writer |
 | [internal/browser](../internal/browser) / [sysproxy](../internal/sysproxy) | Browser launching and OS proxy discovery |
 
+The [Docker health check](DOCKER.md#health) invokes the same executable with `-healthcheck`. This mode probes the running core and exits before the desktop handshake, path resolution or application construction.
+
 Construction does not start background work. The entrypoint owns service starts, context cancellation, and cleanup. Shutdown closes hub subscriptions first, then drains HTTP with the configured timeout, so SSE cannot hold the drain open. Normal shutdown reports a drain error. Restart logs a timeout, force-closes HTTP, explicitly shuts down schedule/download/Pixiv services, and still re-execs. In standalone mode, Unix replaces the process image and Windows launches a successor through the platform helper. With `-desktop-managed=1`, restart returns exit code 75 only after worker cleanup and the Electron supervisor creates the successor. The private stdin pipe carries stop requests and cancels the normal lifecycle when the parent disappears; managed startup advertises `pixivbiu-desktop/1` on stdout. See the [desktop lifecycle protocol](../desktop/README.md#managed-lifecycle-protocol) for handshake, retry and shutdown deadlines.
 
 Port fallback tries up to ten consecutive ports, bounded by 65535. Only platform-classified unavailable-port errors trigger it; Windows includes reserved ports reported as access denied. The actual bound URL is printed and used for browser auto-open. Standalone Windows startup errors pause when launched as the sole console owner so double-click failures remain visible. Managed startup never pauses and returns exit code 76 for a platform-classified port conflict, allowing the shell to retry without treating arbitrary startup failures as port races.
@@ -52,7 +54,7 @@ Port fallback tries up to ten consecutive ports, bounded by 65535. Only platform
 
 The [OpenAPI spec](../api/openapi.yaml) owns routes, types, parameters, and response shapes. Generated methods attach to `APIHandler`; registration uses `api.HandlerWithOptions` with `/api/v1`. See the [generation workflow](DEVELOPMENT.md#openapi-workflow).
 
-`/openapi.json` serves the generator's cached `GetSpecJSON()` bytes directly. References are bundled during generation and must resolve within that document; a contract test checks this before release. Serving API documentation does not load or validate schemas at runtime, fetch external references, or round-trip the document through kin-openapi. Authentication remains in the application handlers, independent of OpenAPI validation middleware.
+`/openapi.json` serves the bundled document directly. The [generator template](../api/cfg.yaml) emits compressed JSON, and [GetSpecJSON](../internal/api/spec.go) decodes and caches the bytes on first use. A contract test checks that every reference resolves within the document. Schema loading stays in the build tools. Authentication remains in the application handlers.
 
 Authentication represents the core's shared Pixiv session. It is not a separate login or authorization boundary for each browser that can reach the server. The portable core binds loopback by default. A deployment exposed to other machines needs access control at its network/reverse-proxy boundary.
 

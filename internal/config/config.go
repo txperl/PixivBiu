@@ -15,6 +15,9 @@ import (
 
 const envPrefix = "PIXIVBIU_"
 
+// DefaultServerPort is shared by the server and its config-free health check.
+const DefaultServerPort = 4001
+
 // SchemaVersion bumps when the shape of settings.json changes in a way
 // that older overrides can't be applied cleanly. The API surfaces it so
 // the frontend can warn / migrate.
@@ -184,7 +187,7 @@ var baseDefaults = sync.OnceValue(func() map[string]any {
 		"app.open_browser":         true,
 		"app.update.enabled":       true,
 		"server.host":              "127.0.0.1",
-		"server.port":              4001,
+		"server.port":              DefaultServerPort,
 		"server.port_fallback":     true,
 		"server.timeouts.read":     "15s",
 		"server.timeouts.write":    "15s",

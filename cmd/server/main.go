@@ -90,12 +90,16 @@ func suppressSIGPIPE() {
 }
 
 func run() error {
+	checkHealth := flag.Bool("healthcheck", false, "check the running core on loopback using PIXIVBIU_SERVER_PORT and exit")
 	flag.IntVar(&desktopManagedVersion, "desktop-managed", 0, "private desktop lifecycle protocol version (0 disables; supported: 1)")
 	configPath := flag.String("config", "./usr/settings.json", "path to runtime settings file (managed via API)")
 	openFlag := flag.Bool("open", false, "open the web UI in the default browser at startup (overrides app.open_browser)")
 	dataDir := flag.String("data-dir", "", "base directory for runtime files (settings, auth state, default downloads, and the image cache unless -cache-dir is set); defaults to the executable's directory. Also settable via PIXIVBIU_DATA_DIR; desktop builds point this at the OS user-data dir.")
 	cacheDir := flag.String("cache-dir", "", "base directory for purgeable caches (image cache); defaults to usr/cache under the data root. Also settable via PIXIVBIU_CACHE_DIR; desktop builds point this at the OS cache dir so a large regenerable cache stays out of the app-data dir.")
 	flag.Parse()
+	if *checkHealth {
+		os.Exit(healthcheckExitCode())
+	}
 	if desktopManagedVersion != 0 && desktopManagedVersion != 1 {
 		return fmt.Errorf("unsupported desktop lifecycle protocol version")
 	}
