@@ -186,6 +186,9 @@ jobs:
           echo "checksums.txt.minisig does not verify under any trusted key" >&2
           exit 1
 
+      - name: Report core package sizes
+        run: node scripts/report-core-size.mjs dist/PixivBiu_*.tar.gz dist/PixivBiu_*.zip >> "$GITHUB_STEP_SUMMARY"
+
       # The desktop jobs bundle these exact archives: the binary inside each
       # desktop app is byte-for-byte the one CLI users download.
       - uses: actions/upload-artifact@v4

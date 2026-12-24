@@ -155,14 +155,15 @@ The helper runs as root to preserve archive ownership. Check that the restored d
 
 ## Health
 
-The image's dedicated healthcheck binary probes `GET /api/v1/health`:
+Docker runs `/pixivbiu -healthcheck` every 30 seconds. The core sends a single `GET` to `http://127.0.0.1:<port>/api/v1/health` using `PIXIVBIU_SERVER_PORT` (default `4001`). It exits with code 0 for HTTP 200 and 1 for any other status, an invalid port, a connection error or a three-second timeout. It does not follow redirects or load settings.
 
 ```sh
 docker inspect --format '{{.State.Health.Status}}' pixivbiu
+docker exec pixivbiu /pixivbiu -healthcheck
 docker compose logs --tail=100 pixivbiu
 ```
 
-Health confirms core HTTP availability, not Pixiv connectivity or authentication. The healthcheck executable ships only in Docker, not in the portable archives.
+The probe checks only the local HTTP service. It works without a Pixiv connection or login.
 
 ## Troubleshooting
 

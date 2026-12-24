@@ -29,9 +29,13 @@ app.whenReady().then(async () => {
     assert.equal(ses.isPersistent(), false);
     const store = new PreferenceStore(path.join(dir, "ui-preferences.json"));
     store.write("PARAGLIDE_LOCALE", "ja");
-    const adapter = ts.transpileModule(fs.readFileSync(path.join(__dirname, "../frontend/src/lib/preferences.ts"), "utf8"), {
-        compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-    }).outputText;
+    const modules = new Map(["preferences", "desktop"].map(name => {
+        const source = fs.readFileSync(path.join(__dirname, `../frontend/src/lib/${name}.ts`), "utf8");
+        return [`/${name}`, ts.transpileModule(source, {
+            compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+        }).outputText];
+    }));
+    modules.set("/adapter.js", 'import * as preferences from "/preferences"; window.preferences = preferences;');
     server = http.createServer((req, res) => {
         if (req.url.startsWith("/api/v1/proxy/img")) {
             res.writeHead(200, { "Content-Type": "image/jpeg" });
@@ -44,12 +48,12 @@ app.whenReady().then(async () => {
         } else if (req.url === "/api/v1/health") {
             res.setHeader("Content-Type", "application/json");
             res.end('{"status":"ok"}');
-        } else if (req.url === "/adapter.js") {
+        } else if (modules.has(req.url)) {
             res.setHeader("Content-Type", "application/javascript");
-            res.end(`const exports = {};\n${adapter}\nwindow.preferences = exports;`);
+            res.end(modules.get(req.url));
         } else {
             res.setHeader("Content-Type", "text/html");
-            res.end('<!doctype html><html><head><script src="/adapter.js"></script></head><body>Session smoke fixture</body></html>');
+            res.end('<!doctype html><script type="module" src="/adapter.js"></script>Session smoke fixture');
         }
     });
     await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));

@@ -26,8 +26,6 @@ const scalarHTML = `<!doctype html>
 
 // handleOpenAPI serves the embedded spec at /openapi.json.
 func handleOpenAPI(w http.ResponseWriter, r *http.Request) {
-	// The generator caches the decompressed JSON. References are bundled at
-	// generation time; serving docs does not need a runtime schema loader.
 	data, err := api.GetSpecJSON()
 	if err != nil {
 		http.Error(w, "OpenAPI document unavailable", http.StatusInternalServerError)

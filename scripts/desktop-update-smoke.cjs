@@ -130,9 +130,9 @@ app.whenReady().then(async () => {
         locale = language; offer(); activeCount = 3; taskStatusFails = false; failDownload = false;
         const m = JSON.parse(fs.readFileSync(path.join(__dirname, "../frontend/src/i18n/messages", locale + ".json"), "utf8"));
         await open();
-        // The desktop version is the product's; the core's own is not shown.
-        await waitFor(`document.body.innerText.includes("1.0.0")`);
-        assert.equal(await win.webContents.executeJavaScript(`document.body.innerText.includes("3.9.0-core")`), false);
+        // About shows the installed and offered product versions, even if the core reports a different one.
+        await waitFor(`document.body.innerText.includes("1.0.0") && document.body.innerText.includes("1.1.0") && document.body.innerText.includes("go1.26.1")`);
+        assert.equal(await win.webContents.executeJavaScript('document.body.innerText.includes("3.9.0-core")'), false);
         const before = downloads;
         await clickText(m.settings_about_download_update);
         await waitFor(progressAt(35));

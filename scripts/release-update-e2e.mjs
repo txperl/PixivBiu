@@ -112,7 +112,7 @@ async function run(label, file, args, { cwd = repo, env = cleanEnv(), timeout = 
   let output = "", tail = "", failure;
   const child = spawn(file, args, { cwd, env, detached: true, stdio: ["ignore", "pipe", "pipe"] });
   const record = (data) => fs.appendFileSync(path.join(reports, "commands.log"), data);
-  fs.appendFileSync(path.join(reports, "commands.log"), `\n$ [${label}] ${file} ${args.join(" ")}\n`);
+  fs.appendFileSync(path.join(reports, "commands.log"), `\n$ [${label}] ${file} ${args.join(" ").replaceAll(password, "[redacted]")}\n`);
   child.stdout.on("data", (data) => { record(data); tail = (tail + data).slice(-4000); if (capture) output += data; });
   child.stderr.on("data", (data) => { record(data); tail = (tail + data).slice(-4000); });
   const stop = (reason) => {
@@ -575,6 +575,13 @@ async function cutRelease(tag) {
   const coreAssets = fs.readdirSync(path.join(clone, "dist")).filter((n) => /^PixivBiu_.*\.(tar\.gz|zip)$/.test(n) || n === "checksums.txt" || n === "checksums.txt.minisig");
   for (const name of coreAssets) putAsset(MAIN, tag, name, fs.readFileSync(path.join(clone, "dist", name)));
   await runStep(core, "core", "Verify checksums signature", { tag, env: { UPDATE_PUBLIC_KEYS: anchor.public_keys } });
+  await runStep(core, "core", "Report core package sizes", { tag });
+  const summary = fs.readFileSync(path.join(runnerTemp, "summary.md"), "utf8");
+  for (const file of coreAssets.filter((name) => name.startsWith("PixivBiu_"))) {
+    const bytes = fs.statSync(path.join(clone, "dist", file)).size;
+    assert.ok(summary.includes(`| ${file} | ${bytes} |`), `missing or incorrect size for ${file}`);
+  }
+  fs.writeFileSync(path.join(reports, `core-summary-${tag}.md`), summary);
 
   // desktop job (the macOS runner)
   fs.mkdirSync(path.join(clone, "core-archives"));
@@ -678,6 +685,12 @@ async function cliUpdate(version, notes) {
   await run("Extract archive", "tar", ["-xzf", archive, "-C", extracted]);
   assert.notEqual(sha256(cli.binary), before);
   assert.equal(sha256(cli.binary), sha256(path.join(extracted, "pixivbiu")), "installed binary is the signed archive's binary");
+  await run("Check upgraded Core", cli.binary, ["-healthcheck"], {
+    cwd: extracted, env: cleanEnv({ PIXIVBIU_SERVER_PORT: new URL(cli.base).port }), timeout: 10000,
+  });
+  const spec = await fetch(`${cli.base}/openapi.json`);
+  assert.equal(spec.status, 200);
+  assert.ok((await spec.json()).paths["/health"], "upgraded Core serves the bundled API document");
   assert.equal((await (await fetch(`${cli.base}/api/v1/auth/status`)).json()).authenticated, true);
   passed(`CLI self-updated to ${version} from the unified release (minisign + SHA-256 verified, re-exec'd, session kept)`);
 }

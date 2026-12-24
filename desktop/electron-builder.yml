@@ -112,6 +112,10 @@ mac:
     - target: zip
       arch: [x64, arm64]
 
+# Compress the installer independently of the updater's ZIP.
+dmg:
+  format: UDBZ
+
 win:
   artifactName: ${productName}-Desktop-${version}-windows-${arch}.${ext}
   icon: icon.ico
@@ -162,3 +166,6 @@ linux:
       arch: [x64]
     - target: rpm
       arch: [x64]
+
+appImage:
+  compression: xz

@@ -3,8 +3,8 @@
 # Multi-stage build for PixivBiu — a single self-contained Go binary with the
 # React SPA baked in via go:embed. Three stages:
 #   1. web   — build the SPA with bun (arch-independent; built once, natively)
-#   2. build — cross-compile the Go binary + healthcheck for the target arch
-#   3. final — copy the static binaries into a distroless, non-root runtime
+#   2. build — cross-compile the Go binary for the target arch
+#   3. final — copy the static binary into a distroless, non-root runtime
 #
 # The web/build stages pin to $BUILDPLATFORM and Go cross-compiles via
 # GOOS/GOARCH, so a multi-arch `buildx` build never pays for QEMU emulation.
@@ -24,7 +24,7 @@ COPY scripts/clean-build.mjs /src/scripts/clean-build.mjs
 # vite.config.ts emits to ../internal/web/dist (i.e. /src/internal/web/dist).
 RUN bun run build
 
-# --- Stage 2: compile the Go binaries ---------------------------------------
+# --- Stage 2: compile the Go binary -----------------------------------------
 FROM --platform=$BUILDPLATFORM golang:1.26-alpine AS build
 WORKDIR /src
 COPY go.mod go.sum ./
@@ -46,14 +46,11 @@ ARG TARGETARCH
 ARG UPDATE_PUBLIC_KEYS=
 # CGO_ENABLED=0 → fully static, portable binary. -buildvcs=false because the
 # build context excludes .git (see .dockerignore), so VCS stamping would error.
-# Both binaries build in one layer; they share the warm module cache. `keys`
-# normalizes the trusted-key list to a single -X-safe token (see release.yml for why).
+# Normalize the trusted-key list to a single -X-safe token (see release.yml).
 RUN keys="$(printf '%s' "${UPDATE_PUBLIC_KEYS}" | tr -s '[:space:],' ',')"; keys="${keys#,}"; keys="${keys%,}"; \
     CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
       go build -trimpath -buildvcs=false \
-        -ldflags "-s -w -X main.version=${VERSION} -X main.updateTrustedKeysRaw=${keys}" -o /out/pixivbiu ./cmd/server \
- && CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
-      go build -trimpath -buildvcs=false -ldflags "-s -w" -o /out/healthcheck ./cmd/healthcheck
+        -ldflags "-s -w -X main.version=${VERSION} -X main.updateTrustedKeysRaw=${keys}" -o /out/pixivbiu ./cmd/server
 
 # Pre-create the runtime dirs owned by the distroless non-root uid (65532) so a
 # freshly-initialised named volume inherits writable ownership from the image.
@@ -67,15 +64,13 @@ LABEL org.opencontainers.image.source="https://github.com/txperl/PixivBiu" \
       org.opencontainers.image.licenses="MIT"
 
 COPY --from=build /out/pixivbiu /pixivbiu
-COPY --from=build /out/healthcheck /healthcheck
 COPY --from=build --chown=65532:65532 /out/data /data
 COPY --from=build --chown=65532:65532 /out/downloads /downloads
 
 # Container-appropriate config. Overrides of internal/config/config.go defaults:
 # host 127.0.0.1→0.0.0.0, port_fallback true→false, open_browser true→false, and
 # output_dir → the split /downloads volume (no date subfolder). DATA_DIR roots all
-# state under /data; PORT restates the default so the server and /healthcheck share
-# one declared value.
+# state under /data. PORT pins the same port for the server and -healthcheck.
 ENV PIXIVBIU_SERVER_HOST=0.0.0.0 \
     PIXIVBIU_SERVER_PORT=4001 \
     PIXIVBIU_SERVER_PORT_FALLBACK=false \
@@ -88,6 +83,6 @@ VOLUME ["/data", "/downloads"]
 USER nonroot
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD ["/healthcheck"]
+  CMD ["/pixivbiu", "-healthcheck"]
 
 ENTRYPOINT ["/pixivbiu"]
