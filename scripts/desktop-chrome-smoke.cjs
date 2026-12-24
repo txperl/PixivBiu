@@ -266,6 +266,9 @@ app.whenReady().then(async () => {
     });
     ipcMain.handle('pixivbiu:preferences-read', () => ({ PARAGLIDE_LOCALE: 'en' }));
     ipcMain.handle('pixivbiu:preferences-write', () => {});
+    ipcMain.handle('pixivbiu:update-read', () => ({
+        sequence: 1, currentVersion: '1.0.0', format: 'unsupported', installMode: 'disabled', state: 'idle', readyToInstall: false,
+    }));
     ipcMain.handle('pixivbiu:update-check', () => {});
 
     const modes = viewerOnly ? ['browser', 'native'] : ['win32', 'darwin', 'linux', 'browser', 'old-shell', ...(process.argv.includes('--layout-only') ? [] : ['native'])];
