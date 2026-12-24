@@ -104,7 +104,7 @@ func (s *Service) loop(ctx context.Context, logger *slog.Logger) {
 type releaseInfo struct {
 	tag         string
 	version     string // normalized semver with leading "v"
-	notes       string
+	notes       []ReleaseNote
 	htmlURL     string
 	publishedAt time.Time
 	assets      map[string]ghAsset
@@ -213,7 +213,7 @@ func (s *Service) resolveLatest(ctx context.Context) (*releaseInfo, error) {
 	return &releaseInfo{
 		tag:         normalizeVersion(best.TagName),
 		version:     bestVer,
-		notes:       aggregateNotes(releases, floor, s.current),
+		notes:       collectNotes(releases, floor, s.current),
 		htmlURL:     best.HTMLURL,
 		publishedAt: best.PublishedAt,
 		assets:      assets,
@@ -223,7 +223,7 @@ func (s *Service) resolveLatest(ctx context.Context) (*releaseInfo, error) {
 // applicableVersion reports whether r is a release this channel can offer — not a
 // draft, a valid semver tag, and at or above the channel's maturity floor — and
 // returns its normalized version so callers reuse it without re-parsing. Shared by
-// resolveLatest (which picks the single newest) and aggregateNotes (which collects
+// resolveLatest (which picks the single newest) and collectNotes (which collects
 // the whole in-range set) so the predicate can't drift between them.
 func applicableVersion(r *ghRelease, floor int) (string, bool) {
 	if r.Draft {
@@ -237,12 +237,17 @@ func applicableVersion(r *ghRelease, floor int) (string, bool) {
 }
 
 // Release bodies published since the shared notes generator fence their
-// display-ready changelog with these markers. Mirrored in
+// display-ready changelog with these markers: English in the plain pair, each
+// translation in a pair naming its locale (see translatedNotes). Mirrored in
 // scripts/release-notes.mjs (which writes them) and desktop/src/release-notes.ts.
 const (
 	changelogStart = "<!-- pixivbiu:changelog:start -->"
 	changelogEnd   = "<!-- pixivbiu:changelog:end -->"
 )
+
+// translationStartRe matches the marker that opens a translated changelog, e.g.
+// "<!-- pixivbiu:changelog:zh-CN:start -->".
+var translationStartRe = regexp.MustCompile(`<!-- pixivbiu:changelog:([A-Za-z0-9-]+):start -->`)
 
 // Patterns that turn a legacy GoReleaser release body (published before the
 // markers) into the same display format. The app is the single authority for
@@ -260,8 +265,8 @@ var (
 	conventionalRe = regexp.MustCompile(`^\w+(?:\([^)]*\))?(!)?:\s*(.+)$`)
 )
 
-// displayNotes turns a release body into display-ready markdown. A body with
-// the changelog markers yields just the fenced section. A legacy GoReleaser
+// displayNotes turns a release body into display-ready English markdown. A body
+// with the changelog markers yields just the fenced section. A legacy GoReleaser
 // body loses its leading "## Changelog" heading and, from each bullet, the
 // commit SHA, the trailing "(@author)", and the "feat(scope): " prefix, so its
 // items read like the generated notes ("Add fullscreen artwork preview"). The
@@ -296,6 +301,23 @@ func displayNotes(body string) string {
 	return strings.TrimSpace(strings.Join(lines, "\n"))
 }
 
+// translatedNotes returns a release body's translated changelogs by locale. The
+// locales come from the markers, so a new one needs no change here.
+func translatedNotes(body string) map[string]string {
+	notes := map[string]string{}
+	for _, m := range translationStartRe.FindAllStringSubmatchIndex(body, -1) {
+		locale, rest := body[m[2]:m[3]], body[m[1]:]
+		end := strings.Index(rest, "<!-- pixivbiu:changelog:"+locale+":end -->")
+		if end < 0 {
+			continue
+		}
+		if text := strings.TrimSpace(rest[:end]); text != "" {
+			notes[locale] = text
+		}
+	}
+	return notes
+}
+
 func capitalize(s string) string {
 	r, size := utf8.DecodeRuneInString(s)
 	if r == utf8.RuneError {
@@ -304,56 +326,37 @@ func capitalize(s string) string {
 	return string(unicode.ToUpper(r)) + s[size:]
 }
 
-// aggregateNotes builds the display-ready release-notes markdown for an update
-// that may span several versions. It gathers every applicable release strictly
-// newer than current, newest-first, normalizes each body (displayNotes),
-// and — when more than one version is in range — stitches them under per-version
-// "## <tag>" headings, so a user who skipped intermediate versions sees all of
-// their changelogs, not just the newest hop.
+// collectNotes gathers the changelogs of an update that may span several
+// versions: every applicable release strictly newer than current, newest first,
+// so a user who skipped intermediate versions sees all of their changelogs, not
+// just the newest hop. Releases without any notes are left out.
 //
 // When current is not valid semver (a dev build, where updates are never offered
 // anyway) the lower bound is meaningless, so only the newest applicable release
 // is kept.
-func aggregateNotes(releases []ghRelease, floor int, current string) string {
+func collectNotes(releases []ghRelease, floor int, current string) []ReleaseNote {
 	cur := normalizeVersion(current)
 
-	var inRange []*ghRelease
+	var collected []ReleaseNote
 	for i := range releases {
 		r := &releases[i]
 		v, ok := applicableVersion(r, floor)
-		if !ok {
+		if !ok || (semver.IsValid(cur) && semver.Compare(v, cur) <= 0) {
 			continue
 		}
-		if semver.IsValid(cur) && semver.Compare(v, cur) <= 0 {
+		en := displayNotes(r.Body)
+		if en == "" {
 			continue
 		}
-		inRange = append(inRange, r)
+		notes := translatedNotes(r.Body)
+		notes["en"] = en
+		collected = append(collected, ReleaseNote{Version: v, Notes: notes})
 	}
-	if len(inRange) == 0 {
-		return ""
-	}
-	sort.Slice(inRange, func(i, j int) bool {
-		return semver.Compare(normalizeVersion(inRange[i].TagName), normalizeVersion(inRange[j].TagName)) > 0
+	sort.Slice(collected, func(i, j int) bool {
+		return semver.Compare(collected[i].Version, collected[j].Version) > 0
 	})
-
-	// Nothing to stitch — one release, or a dev build with no usable lower bound:
-	// just the newest body, normalized, with no per-version heading.
-	if len(inRange) == 1 || !semver.IsValid(cur) {
-		return displayNotes(inRange[0].Body)
+	if !semver.IsValid(cur) && len(collected) > 1 {
+		collected = collected[:1]
 	}
-
-	var b strings.Builder
-	for i, r := range inRange {
-		if i > 0 {
-			b.WriteString("\n\n")
-		}
-		// "##" nests above the notes' "### <group>" titles (New / Improved /
-		// Fixed from scripts/release-notes.mjs, or a legacy body's Features / Bug
-		// fixes); the frontend maps h2 -> version heading, h3 -> group label.
-		b.WriteString("## ")
-		b.WriteString(normalizeVersion(r.TagName))
-		b.WriteString("\n\n")
-		b.WriteString(displayNotes(r.Body))
-	}
-	return b.String()
+	return collected
 }

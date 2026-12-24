@@ -1439,6 +1439,18 @@ export interface components {
         };
         /** @enum {string} */
         RankingMode: "day" | "week" | "month" | "day_male" | "day_female" | "week_original" | "week_rookie" | "day_manga" | "day_r18" | "day_male_r18" | "day_female_r18" | "week_r18" | "week_r18g";
+        /** @description The changelog of one release. */
+        ReleaseNote: {
+            /**
+             * @description Markdown by locale (`en`, `zh-CN`, …). `en` is always present; the
+             *     others only when the release was published with translations.
+             */
+            notes: {
+                [key: string]: string;
+            };
+            /** @description Release tag (normalized, e.g. v3.1.0). */
+            version: string;
+        };
         /**
          * @default public
          * @enum {string}
@@ -1612,8 +1624,11 @@ export interface components {
              * @description When `latest_version` was published.
              */
             published_at?: string | null;
-            /** @description Release body (markdown) as published on GitHub. */
-            release_notes?: string;
+            /**
+             * @description Changelogs of the releases between the running version and
+             *     `latest_version`, newest first.
+             */
+            release_notes?: components["schemas"]["ReleaseNote"][];
             /** @description GitHub release page for `latest_version`. */
             release_url?: string;
             /** @description A newer release exists AND this is a real release build. */

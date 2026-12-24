@@ -28,6 +28,7 @@ The running core serves Scalar API Reference at `/docs` and its OpenAPI document
 ## Release and maintain
 
 - [Release checklist](RELEASE.md): one-time setup, core/desktop publishing steps, and failed-release recovery.
+- [Changelog guide](changelog/README.md): writing a release's changelog in every UI language.
 - [Release reference](RELEASE_REFERENCE.md): artifacts, channels, verification, key rotation, forks, and local rehearsals.
 - [Documentation maintenance](DEVELOPMENT.md#documentation-maintenance): which document owns each subject and what to verify when changing it.
 

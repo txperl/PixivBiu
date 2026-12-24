@@ -7,7 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
-	"regexp"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -320,58 +320,70 @@ func TestCheckSignedBuildRequiresSignatureAsset(t *testing.T) {
 }
 
 // An update that skips intermediate versions should surface every skipped
-// version's changelog, newest-first, each under its own "## <tag>" heading — not
-// just the newest hop — with each body normalized (commit SHA, "(@author)", the
-// conventional prefix, and the per-release "## Changelog" heading stripped).
-func TestCheckAggregatesNotesAcrossVersions(t *testing.T) {
+// version's changelog, newest-first — not just the newest hop — with each body
+// normalized (commit SHA, "(@author)", the conventional prefix, and the
+// per-release "## Changelog" heading stripped).
+func TestCheckCollectsNotesAcrossVersions(t *testing.T) {
 	s := newTestService(t, "3.0.0", "stable", []ghRelease{
+		{TagName: "v3.0.0", Body: "installed"},
 		{TagName: "v3.1.0", Body: "## Changelog\n### Features\n* 12d8eaacc0b65e76dede78bc67252c8f3be31827: feat: thing one (@txperl)"},
 		{TagName: "v3.2.0", Body: "## Changelog\n### Bug fixes\n* a6f4c52a5b4900fef85a47c7eaf523c758d0c4c3: fix: thing two (@txperl)"},
+		{TagName: "v3.2.1"}, // published without a body
 		withAssets(ghRelease{TagName: "v3.3.0", HTMLURL: "https://example/v3.3.0", Body: "## Changelog\n### Features\n* fbb56ddb997b8608aae3cd048f3ecae5b6543025: feat: thing three (@txperl)"}),
 	})
 	st, err := s.Check(context.Background())
 	if err != nil {
 		t.Fatalf("Check: %v", err)
 	}
-
-	notes := st.ReleaseNotes
-	for _, want := range []string{"## v3.3.0", "## v3.2.0", "## v3.1.0", "Thing one", "Thing two", "Thing three"} {
-		if !strings.Contains(notes, want) {
-			t.Errorf("aggregated notes missing %q\n%s", want, notes)
-		}
+	want := []ReleaseNote{
+		{Version: "v3.3.0", Notes: map[string]string{"en": "### Features\n* Thing three"}},
+		{Version: "v3.2.0", Notes: map[string]string{"en": "### Bug fixes\n* Thing two"}},
+		{Version: "v3.1.0", Notes: map[string]string{"en": "### Features\n* Thing one"}},
 	}
-	assertCleanedNotes(t, notes)
-	// Newest-first ordering.
-	i3, i2, i1 := strings.Index(notes, "## v3.3.0"), strings.Index(notes, "## v3.2.0"), strings.Index(notes, "## v3.1.0")
-	if !(i3 < i2 && i2 < i1) {
-		t.Errorf("versions not newest-first: v3.3.0@%d v3.2.0@%d v3.1.0@%d", i3, i2, i1)
+	if !reflect.DeepEqual(st.ReleaseNotes, want) {
+		t.Errorf("ReleaseNotes =\n%q\nwant\n%q", st.ReleaseNotes, want)
 	}
 }
 
-// A single-version jump carries no synthetic "## <tag>" heading, but the body is
-// still normalized for display (see displayNotes).
-func TestCheckSingleVersionNotesCleaned(t *testing.T) {
+// Translations travel in the release body beside the English changelog. Each
+// version carries the locales it was published with, and an unterminated or
+// empty one is dropped without affecting the rest.
+func TestCheckReadsTranslatedNotes(t *testing.T) {
+	fence := func(locale, text string) string {
+		return "<!-- pixivbiu:changelog:" + locale + ":start -->\n\n" + text + "\n\n<!-- pixivbiu:changelog:" + locale + ":end -->\n"
+	}
+	english := func(text string) string { return changelogStart + "\n\n" + text + "\n\n" + changelogEnd + "\n\n" }
 	s := newTestService(t, "3.0.0", "stable", []ghRelease{
-		{TagName: "v3.0.0"},
-		withAssets(ghRelease{TagName: "v3.1.0", HTMLURL: "https://example/v3.1.0", Body: "## Changelog\n### Features\n* 12d8eaacc0b65e76dede78bc67252c8f3be31827: feat: only hop (@txperl)"}),
+		withAssets(ghRelease{TagName: "v3.2.0", Body: english("- Two") +
+			"<details>\n<summary>简体中文</summary>\n\n" + fence("zh-CN", "- 二") + "\n</details>\n\n" + fence("ja", "- に") +
+			fence("fr", "") + "<!-- pixivbiu:changelog:zh-TW:start -->\n\n- 未完\n\n## Download"}),
+		{TagName: "v3.1.0", Body: english("- One") + "## Download"},
 	})
 	st, err := s.Check(context.Background())
 	if err != nil {
 		t.Fatalf("Check: %v", err)
 	}
-	notes := st.ReleaseNotes
-	if !strings.Contains(notes, "Only hop") {
-		t.Errorf("single-version notes lost the changelog text\n%s", notes)
+	want := []ReleaseNote{
+		{Version: "v3.2.0", Notes: map[string]string{"en": "- Two", "zh-CN": "- 二", "ja": "- に"}},
+		{Version: "v3.1.0", Notes: map[string]string{"en": "- One"}},
 	}
-	if strings.Contains(notes, "## v3.1.0") {
-		t.Errorf("single-version notes should not get a synthetic version heading\n%s", notes)
+	if !reflect.DeepEqual(st.ReleaseNotes, want) {
+		t.Errorf("ReleaseNotes =\n%q\nwant\n%q", st.ReleaseNotes, want)
 	}
-	assertCleanedNotes(t, notes)
+}
+
+// A dev build has no usable lower bound, so it gets the newest release only.
+func TestCollectNotesDevBuild(t *testing.T) {
+	got := collectNotes([]ghRelease{{TagName: "v3.1.0", Body: "one"}, {TagName: "v3.2.0", Body: "two"}}, channelFloor["stable"], "dev")
+	want := []ReleaseNote{{Version: "v3.2.0", Notes: map[string]string{"en": "two"}}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("collectNotes = %q, want %q", got, want)
+	}
 }
 
 // Bodies from the shared notes generator yield only their fenced changelog; a
-// legacy GoReleaser body is normalized into the same item wording, so a stitched
-// range spanning the switch reads consistently.
+// legacy GoReleaser body is normalized into the same item wording, so a range
+// spanning the switch reads consistently.
 func TestDisplayNotes(t *testing.T) {
 	cases := []struct{ name, body, want string }{
 		{
@@ -397,24 +409,6 @@ func TestDisplayNotes(t *testing.T) {
 				t.Errorf("displayNotes =\n%q\nwant\n%q", got, c.want)
 			}
 		})
-	}
-}
-
-// assertCleanedNotes fails if display-ready notes still carry a commit SHA, an
-// "(@author)" suffix, a conventional-commit prefix, or a "## Changelog" heading.
-func assertCleanedNotes(t *testing.T, notes string) {
-	t.Helper()
-	if strings.Contains(notes, "## Changelog") {
-		t.Errorf("notes still contain a \"## Changelog\" heading\n%s", notes)
-	}
-	if strings.Contains(notes, "(@txperl)") {
-		t.Errorf("notes still contain an \"(@author)\" suffix\n%s", notes)
-	}
-	if regexp.MustCompile(`[0-9a-f]{40}`).MatchString(notes) {
-		t.Errorf("notes still contain a commit SHA\n%s", notes)
-	}
-	if regexp.MustCompile(`(?m)^\s*[-*]\s+\w+(\(.*\))?!?:`).MatchString(notes) {
-		t.Errorf("notes still contain a conventional-commit prefix\n%s", notes)
 	}
 }
 

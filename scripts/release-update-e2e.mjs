@@ -12,15 +12,19 @@
 // assets are uploaded to the loopback GitHub instead of github.com; the app is
 // signed with a disposable identity and gets an isolated name/bundle ID; the
 // feed host is the loopback server; the core build adds one -X flag pointing
-// its updater at that server; Windows/Linux assets are placeholders.
+// its updater at that server, and the shell reads release notes from it too;
+// Windows/Linux assets are placeholders.
 //
 // The rehearsal cuts the next minor release after the newest stable tag (X.Y+1.0)
-// and its patch (X.Y+1.1). Scenarios, all with real installs and restarts:
+// and a later patch (X.Y+1.2) with a changelog in every UI language; X.Y+1.1 is
+// a placeholder with English notes only. Scenarios, all with real installs and
+// restarts:
 //   CLI      The newest stable release (built from its tag) self-updates to
-//            X.Y+1.0, then X.Y+1.1, ignoring a semver-higher beta.
+//            X.Y+1.0, then X.Y+1.2, ignoring a semver-higher beta.
 //   Bridge   Desktop 1.0.6 (built from desktop-v1.0.6) updates from the legacy
 //            feed to X.Y+1.0, mirrored there by the workflow's bridge job.
-//   Crossover  The bridged app updates to X.Y+1.1 from the main repository.
+//   Crossover  The bridged app updates to X.Y+1.2 from the main repository,
+//            after showing both releases' notes in every UI language.
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
@@ -32,6 +36,7 @@ import os from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { changelogLocales, fenceChangelog, groupLabels, readChangelog } from "./release-notes.mjs";
 
 const require = createRequire(import.meta.url);
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -53,7 +58,8 @@ assert.ok(stableTags.length, "no stable v* tag; fetch tags first");
 const [major, minor, patch] = stableTags.at(-1);
 const BASE = `${major}.${minor}.${patch}`;
 const FIRST = `${major}.${minor + 1}.0`;
-const SECOND = `${major}.${minor + 1}.1`;
+const HOTFIX = `${major}.${minor + 1}.1`;
+const SECOND = `${major}.${minor + 1}.2`;
 const BETA = `${major}.${minor + 2}.0-beta.1`;
 const LEGACY_DESKTOP = "desktop-v1.0.6";
 const MAIN = "txperl/PixivBiu";
@@ -374,16 +380,28 @@ async function prepare() {
   const config = fs.readFileSync(goreleaser, "utf8");
   assert.ok(config.includes(marker), "GoReleaser trust-anchor ldflag moved");
   fs.writeFileSync(goreleaser, config.replace(marker, `${marker}      - -X github.com/txperl/PixivBiu/internal/update.githubAPI=${baseUrl()}/api/v3\n`));
-  await git("commit", "-qam", "chore(e2e): point the core updater at the loopback GitHub");
+  const shellUpdater = path.join(clone, "desktop/src/updater.ts");
+  const updaterSource = fs.readFileSync(shellUpdater, "utf8");
+  assert.ok(updaterSource.includes('"https://api.github.com/repos/"'), "the shell's release-notes endpoint moved");
+  fs.writeFileSync(shellUpdater, updaterSource.replace('"https://api.github.com/repos/"', `"${baseUrl()}/api/v3/repos/"`));
+  await git("commit", "-qam", "chore(e2e): point both updaters at the loopback GitHub");
   await git("tag", "-a", `v${FIRST}`, "-m", "One version for the core, the desktop app, and Docker.");
   await git("commit", "--allow-empty", "-qm", "fix: keep downloads going after a network change");
   await git("commit", "--allow-empty", "-qm", "feat(desktop): remember the window on every display");
+  const changelog = path.join(clone, "docs/changelog", `v${SECOND}`);
+  fs.mkdirSync(changelog, { recursive: true });
+  for (const locale of changelogLocales()) {
+    const [added, , fixed] = groupLabels(locale);
+    fs.writeFileSync(path.join(changelog, `${locale}.md`), `Highlight (${locale}).\n\n### ${added}\n\n- Added (${locale})\n\n### ${fixed}\n\n- Fixed (${locale})\n`);
+  }
+  await git("add", "-A");
+  await git("commit", "-qm", "docs: write the changelog");
   await git("tag", `v${SECOND}`);
   result.deviations.push(
     "Assets go to a loopback GitHub, not github.com (gh is a shim; GoReleaser runs with --skip=publish; electron-builder with --publish never)",
     "Apps carry an isolated name/bundle ID and a disposable signing identity (ad-hoc nested, identity on the outer bundle, as in test:install:mac); no notarization",
     "The feed host is the loopback server (publish.host/protocol override); owner/repo stay production",
-    "The core build adds -X internal/update.githubAPI so the CLI updater reaches the loopback server",
+    "The core build adds -X internal/update.githubAPI so the CLI updater reaches the loopback server; the shell's release-notes endpoint is replaced likewise",
     "Windows and Linux assets are placeholders; macOS builds both architectures, the arm64 build is installed",
   );
 }
@@ -479,6 +497,13 @@ function seedFeeds() {
 function seedBeta() {
   createRelease(MAIN, { tag: `v${BETA}`, body: "<!-- pixivbiu:changelog:start -->\n\n- Beta only\n\n<!-- pixivbiu:changelog:end -->\n", draft: false, prerelease: true });
   for (const name of [`PixivBiu_${BETA}_darwin_arm64.tar.gz`, "checksums.txt"]) putAsset(MAIN, `v${BETA}`, name, "beta placeholder");
+}
+
+// A release between the two real ones, published without translations.
+const hotfixNotes = "### Fixed\n\n- English-only hotfix";
+function seedHotfix() {
+  createRelease(MAIN, { tag: `v${HOTFIX}`, body: fenceChangelog(hotfixNotes), draft: false, latest: true });
+  for (const name of [`PixivBiu_${HOTFIX}_darwin_arm64.tar.gz`, "checksums.txt", "checksums.txt.minisig"]) putAsset(MAIN, `v${HOTFIX}`, name, "hotfix placeholder");
 }
 
 // ---------------------------------------------------------------------------
@@ -594,11 +619,25 @@ async function cutRelease(tag) {
   for (const name of bridged.assets.keys()) assert.equal(sha256(bridged.assets.get(name)), sha256(release.assets.get(name)), `${name} mirrored byte for byte`);
   const macFeed = yaml.load(fs.readFileSync(release.assets.get("latest-mac.yml"), "utf8"));
   assert.equal(macFeed.releaseNotes.trim(), notes.trim());
+  // One release's notes as the clients should report them, by locale.
+  const written = readChangelog(tag, clone) ?? { en: notes };
+  const localized = Object.fromEntries(Object.entries(written).map(([locale, text]) => [locale, text.trim()]));
+  assert.equal(notes.trim(), localized.en, "latest*.yml and the first fence carry the English changelog");
+  for (const [locale, text] of Object.entries(localized)) assert.ok(release.body.includes(fenceChangelog(text, locale === "en" ? undefined : locale)), `the release page has the ${locale} changelog`);
   fs.writeFileSync(path.join(reports, `release-body-${tag}.md`), release.body);
   fs.writeFileSync(path.join(reports, `changelog-${tag}.md`), notes);
   json(path.join(reports, `release-assets-${tag}.json`), [...release.assets.keys()].sort());
   passed(`${tag}: the workflow steps verified ${release.assets.size} assets, published one release (latest), and mirrored its desktop files to the legacy feed`);
-  return { notes, names };
+  return { version: tag, notes: localized };
+}
+
+// Clients before v3.3.0 read one string, which must stay English only; later
+// ones report every release's notes in every language it was published in.
+function assertNotes(actual, expected) {
+  if (typeof actual !== "string") return assert.deepEqual(actual, expected);
+  for (const { notes } of expected) {
+    for (const [locale, text] of Object.entries(notes)) assert.equal(actual.includes(text), locale === "en", `${locale} notes in an older client: ${actual}`);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -628,7 +667,7 @@ async function cliUpdate(version, notes) {
   const status = await (await fetch(`${cli.base}/api/v1/system/update/check`, { method: "POST", headers })).json();
   assert.equal(status.update_available, true, JSON.stringify(status));
   assert.equal(status.latest_version.replace(/^v/, ""), version, "stable channel ignores the semver-higher beta");
-  if (notes) assert.ok(status.release_notes?.includes(notes.trim().split("\n").at(-1)), "release notes come from the fenced changelog");
+  assertNotes(status.release_notes, notes);
   const before = sha256(cli.binary);
   const apply = await fetch(`${cli.base}/api/v1/system/update/apply`, { method: "POST", headers });
   assert.equal(apply.status, 202, await apply.text());
@@ -732,13 +771,20 @@ async function quit(app) {
   await quitApp();
 }
 
-async function updateTo(app, version, { feed }) {
+// The shell first offers the feed's own English notes, then the full ones once
+// the Releases API answers.
+const offeredNotes = (app, notes) => until(async () => {
+  assertNotes((await app.page.evaluate("window.pixivbiu.updates.read()")).notes, notes);
+  return true;
+}, "release notes reach the app", 15000);
+
+async function updateTo(app, version, { feed, notes }) {
   const requestsBefore = fs.readFileSync(path.join(reports, "github-requests.jsonl"), "utf8").split("\n").length;
   await app.page.evaluate("window.pixivbiu.updates.check()");
   let snapshot = await app.page.evaluate("window.pixivbiu.updates.read()");
   assert.equal(snapshot.state, "available", JSON.stringify(snapshot));
   assert.equal(snapshot.version, version);
-  assert.ok(snapshot.notes, "release notes reach the app");
+  await offeredNotes(app, notes);
   const requests = fs.readFileSync(path.join(reports, "github-requests.jsonl"), "utf8").split("\n").slice(requestsBefore - 1).filter(Boolean).map(JSON.parse).filter((r) => r.agent !== "PixivBiu-updater");
   assert.ok(requests.some((r) => r.path === `/${feed}/releases/download/v${version}/latest-mac.yml`), `latest-mac.yml read from ${feed}`);
   assert.ok(requests.every((r) => r.path.includes(`/${feed}/`)), `every feed request went to ${feed}`);
@@ -781,6 +827,27 @@ async function aboutText(app) {
   return until(() => app.page.evaluate(`(() => { const s = document.querySelector('[data-section-id="about"]'); return s && /\\d+\\.\\d+\\.\\d+/.test(s.innerText) && s.innerText; })()`), "About section", 60000);
 }
 
+// Opens What's new in every UI language and compares it with the written notes:
+// a release without a translation shows English under localized group labels.
+async function verifyNotesDialog(app, notes) {
+  await offeredNotes(app, notes);
+  for (const locale of changelogLocales()) {
+    const m = JSON.parse(fs.readFileSync(path.join(clone, "frontend/src/i18n/messages", `${locale}.json`), "utf8"));
+    const status = await app.page.evaluate(`fetch("/api/v1/config", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: ${JSON.stringify(JSON.stringify({ app: { language: locale } }))} }).then(r => r.status)`);
+    assert.equal(status, 200, `set the UI language to ${locale}`);
+    await app.page.evaluate("location.reload(), true").catch(() => {});
+    const button = `Array.from(document.querySelectorAll('[data-section-id="about"] button')).find(b => b.innerText.trim() === ${JSON.stringify(m.settings_about_whats_new)})`;
+    await until(() => app.page.evaluate(`document.documentElement.lang === ${JSON.stringify(locale)} && !!(${button})`), `About in ${locale}`);
+    await app.page.evaluate(`(${button}).click()`);
+    const shown = await until(() => app.page.evaluate(`(() => { const s = Array.from(document.querySelectorAll('[data-slot="dialog-content"] section')); return s.length && s.map(e => [e.querySelector("[lang]").lang, e.innerText.split(/\\n+/)]); })()`), `What's new in ${locale}`);
+    const english = groupLabels("en"), labels = groupLabels(locale);
+    assert.deepEqual(shown, notes.map(({ version, notes: byLocale }) => {
+      const lines = (byLocale[locale] ?? byLocale.en).split(/\n+/).map((line) => line.replace(/^(### |- )/, ""));
+      return [byLocale[locale] ? locale : "en", [version, ...lines.map((line) => labels[english.indexOf(line)] ?? line)]];
+    }));
+  }
+}
+
 // ---------------------------------------------------------------------------
 
 async function main() {
@@ -809,15 +876,17 @@ async function main() {
   const first = await cutRelease(`v${FIRST}`);
 
   log(`CLI v${BASE} -> v${FIRST}`);
-  await cliUpdate(FIRST, first.notes);
+  await cliUpdate(FIRST, [first]);
 
   log(`desktop 1.0.6 -> v${FIRST} through the bridged legacy feed`);
   app = await launch("1.0.6");
-  await updateTo(app, FIRST, { feed: LEGACY });
+  await updateTo(app, FIRST, { feed: LEGACY, notes: [first] });
   app = await verifyInstalled(FIRST, { feedRepo: "PixivBiu" });
   passed(`Desktop 1.0.6 installed v${FIRST} from the bridged legacy feed; it relaunched with the release's core, session and settings, and now reads the main repository`);
 
+  seedHotfix();
   const second = await cutRelease(`v${SECOND}`);
+  const offered = [second, { version: `v${HOTFIX}`, notes: { en: hotfixNotes } }];
 
   log(`desktop v${FIRST} -> v${SECOND} from the main repository`);
   await app.page.evaluate("window.pixivbiu.updates.check()");
@@ -827,13 +896,15 @@ async function main() {
   assert.match(about, new RegExp(`PixivBiu\\s*${escape(FIRST)}\\s*${escape(SECOND)}`), `About reads PixivBiu ${FIRST} → ${SECOND}`);
   assert.doesNotMatch(about, /Core (version|版本|バージョン)/, "About has no separate core version");
   passed(`About shows one product version and the offered update (PixivBiu ${FIRST} → ${SECOND})`);
-  await updateTo(app, SECOND, { feed: MAIN });
+  await verifyNotesDialog(app, offered);
+  passed(`What's new shows v${SECOND} in every UI language and v${HOTFIX} in English`);
+  await updateTo(app, SECOND, { feed: MAIN, notes: offered });
   app = await verifyInstalled(SECOND, { feedRepo: "PixivBiu" });
   passed(`Desktop v${FIRST} installed v${SECOND} from the main repository's mixed release, past older core-only and beta releases`);
   await quit(app);
 
   log(`CLI v${FIRST} -> v${SECOND}`);
-  await cliUpdate(SECOND, second.notes);
+  await cliUpdate(SECOND, offered);
   result.passed = true;
 }
 

@@ -22,10 +22,17 @@ let win, server, state, locale = "en", activeCount = 0, taskStatusFails = false,
 let downloads = 0, restarts = 0, stopBarrier, queueReads = 0;
 const rendererErrors = [];
 
+const languages = ["en", "zh-CN", "zh-TW", "ja"];
+// The offered release is translated; the skipped one was published in English only.
+const releaseNotes = [
+    { version: "v1.1.0", notes: Object.fromEntries(languages.map(language => [language, `Synthetic highlight (${language}).`])) },
+    { version: "v1.0.1", notes: { en: "### Fixed\n\n- Synthetic English item" } },
+];
+
 function offer(format = "nsis") {
     state = { sequence: (state?.sequence ?? 0) + 1, currentVersion: "1.0.0", format,
         installMode: ["deb", "rpm"].includes(format) ? "external" : "in-app", state: "available",
-        version: "1.1.0", notes: "### Update fixture\n\nSynthetic release notes.",
+        version: "1.1.0", notes: releaseNotes,
         lastChecked: "2026-10-09T00:00:00Z", readyToInstall: false,
         releaseUrl: "https://example.invalid/releases/v1.1.0", installerUrl: "https://example.invalid/Desktop." + format };
 }
@@ -119,11 +126,13 @@ app.whenReady().then(async () => {
     });
     handle("pixivbiu:update-install", () => assert.fail("modern UI used legacy combined action"));
 
-    for (const language of ["en", "zh-CN", "zh-TW", "ja"]) {
+    for (const language of languages) {
         locale = language; offer(); activeCount = 3; taskStatusFails = false; failDownload = false;
         const m = JSON.parse(fs.readFileSync(path.join(__dirname, "../frontend/src/i18n/messages", locale + ".json"), "utf8"));
         await open();
-        await waitFor(`document.body.innerText.includes("1.0.0") && document.body.innerText.includes("3.9.0-core")`);
+        // The desktop version is the product's; the core's own is not shown.
+        await waitFor(`document.body.innerText.includes("1.0.0")`);
+        assert.equal(await win.webContents.executeJavaScript(`document.body.innerText.includes("3.9.0-core")`), false);
         const before = downloads;
         await clickText(m.settings_about_download_update);
         await waitFor(progressAt(35));
@@ -137,6 +146,13 @@ app.whenReady().then(async () => {
         // The release notes footer shows the same in-button progress.
         await clickText(m.settings_about_whats_new);
         await waitFor(progressAt(35, '[data-slot="dialog-content"]'));
+        // Each release shows in the UI language, or in English when it has no translation.
+        const sections = `Array.from(document.querySelectorAll('[data-slot="dialog-content"] section'))`;
+        await waitFor(`${sections}.length === 2`);
+        assert.deepEqual(await win.webContents.executeJavaScript(`${sections}.map(s => [s.querySelector("[lang]").lang, s.innerText.split(/\\n+/)])`), [
+            [language, ["v1.1.0", `Synthetic highlight (${language}).`]],
+            ["en", ["v1.0.1", m.settings_about_notes_fixed, "Synthetic English item"]],
+        ]);
         await key("Escape"); await waitFor(`!document.querySelector('[data-slot="dialog-content"]')`);
         publish({ state: "downloaded", readyToInstall: true, percent: undefined });
         win.webContents.reload();

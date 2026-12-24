@@ -1,11 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { noteGroup, withVersionHeading } from "../src/pages/settings/components/release-notes";
+import { localizedNotes, noteGroup } from "../src/pages/settings/components/release-notes";
 
 describe("release notes", () => {
-    test("a single-version update gets the same version section as a stitched one", () => {
-        expect(withVersionHeading("### New\n\n- A", "v3.1.7")).toBe("## v3.1.7\n\n### New\n\n- A");
-        const stitched = "## v3.1.7\n\n- A\n\n## v3.1.6\n\n- B";
-        expect(withVersionHeading(stitched, "v3.1.7")).toBe(stitched);
+    test("notes follow the UI language and fall back to English per release", () => {
+        const translated = { en: "- A", "zh-CN": "- 甲" };
+        expect(localizedNotes(translated, "zh-CN")).toEqual({ locale: "zh-CN", text: "- 甲" });
+        expect(localizedNotes(translated, "ja")).toEqual({ locale: "en", text: "- A" });
+        expect(localizedNotes({ en: "- A" }, "zh-CN")).toEqual({ locale: "en", text: "- A" });
     });
 
     test("current and legacy group titles map onto the same groups", () => {
@@ -14,6 +15,7 @@ describe("release notes", () => {
         expect(noteGroup("Performance")).toBe("improved");
         expect(noteGroup(" bug fixes ")).toBe("fixed");
         expect(noteGroup("Highlights")).toBe("highlights");
+        expect(noteGroup("新功能")).toBeUndefined();
         expect(noteGroup("Refactors")).toBeUndefined();
         expect(noteGroup("constructor")).toBeUndefined();
     });

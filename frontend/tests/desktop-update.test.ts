@@ -97,18 +97,21 @@ describe("desktop update snapshots", () => {
         expect(supportsTwoPhaseUpdates(f.bridge)).toBe(false);
         expect(f.calls).toEqual(["subscribe", "check"]);
         f.emit({ state: "available", version: "1.1.0", notes: "Notes" });
-        expect(buildDesktopStatus(f.received[0], "1.0.0")?.latest_version).toBe("1.1.0");
+        const status = buildDesktopStatus(f.received[0], "1.0.0");
+        expect(status?.latest_version).toBe("1.1.0");
+        expect(status?.release_notes).toEqual([{ version: "1.1.0", notes: { en: "Notes" } }]);
         f.stop();
     });
 
     test("progress and errors retain Desktop version and offer without inventing a successful check", () => {
+        const notes = [{ version: "v1.1.0", notes: { en: "Notes", ja: "ノート" } }];
         const status = buildDesktopStatus(
-            snapshot(9, { state: "error", error: "download_failed", notes: "Notes" }),
+            snapshot(9, { state: "error", error: "download_failed", notes }),
             "3.9.0-core",
         );
         expect(status?.current_version).toBe("1.0.0");
         expect(status?.latest_version).toBe("1.1.0");
-        expect(status?.release_notes).toBe("Notes");
+        expect(status?.release_notes).toBe(notes);
         expect(status?.last_checked).toBeUndefined();
         expect(buildDesktopStatus(snapshot(10, { installMode: "disabled" }), "core")?.is_dev).toBe(true);
         expect(

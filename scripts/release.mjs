@@ -4,13 +4,13 @@
 // one vX.Y.Z tag publishes the core archives, the desktop installers, and their
 // update metadata together, titled by the tag alone. This script verifies the
 // draft holds exactly the expected assets and renders its body: the fenced changelog
-// (scripts/release-notes.mjs) followed by a download table built from the same
-// asset names it verified.
+// and its translations (scripts/release-notes.mjs) followed by a download table
+// built from the same asset names it verified.
 
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { fenceChangelog, releaseTagPattern } from "./release-notes.mjs";
+import { fenceChangelog, readChangelog, releaseTagPattern } from "./release-notes.mjs";
 
 const repositoryPattern = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const metadataNames = ["latest-mac.yml", "latest.yml", "latest-linux.yml"];
@@ -98,6 +98,16 @@ const productNote = [
   "> **Core** 拥有完整前后端功能，适合轻量、可控、服务器的使用需求；**Desktop** 是对 Core 使用的封装，功能上与 Core 完全相同，适合桌面系统使用。",
 ].join("\n");
 
+// Translations fold under their own names, below the English changelog.
+const localeNames = { "zh-CN": "简体中文", "zh-TW": "繁體中文", ja: "日本語" };
+
+function renderTranslations(translations) {
+  return Object.entries(translations).flatMap(([locale, changelog]) => {
+    if (!localeNames[locale]) throw new Error(`no display name for changelog locale ${JSON.stringify(locale)}`);
+    return ["<details>", `<summary>${localeNames[locale]}</summary>`, "", fenceChangelog(changelog, locale), "</details>", ""];
+  });
+}
+
 function assertRepository(repository) {
   if (!repositoryPattern.test(repository)) {
     throw new Error(`invalid repository ${JSON.stringify(repository)}; expected owner/name`);
@@ -112,7 +122,7 @@ function badge(label, message, color, logo, href) {
   return `[![${label} ${message}](${image})](${href})`;
 }
 
-export function renderReleaseBody(info, repository, changelog) {
+export function renderReleaseBody(info, repository, changelog, translations = {}) {
   assertRepository(repository);
   if (typeof changelog !== "string" || changelog.trim() === "") {
     throw new Error("release changelog must be non-empty Markdown");
@@ -129,6 +139,7 @@ export function renderReleaseBody(info, repository, changelog) {
 
   return [
     fenceChangelog(changelog),
+    ...renderTranslations(translations),
     // GitHub gives release headings no ids; this anchor lets links such as
     // /releases/latest#user-content-download land on the table.
     '<a id="download"></a>',
@@ -184,7 +195,7 @@ export function expectedAssets(version) {
   ];
 }
 
-export function verifyRelease({ tag, repository, assets, metadata, changelog }) {
+export function verifyRelease({ tag, repository, assets, metadata, changelog, translations }) {
   const info = parseReleaseTag(tag);
   if (!Array.isArray(assets) || assets.some((name) => typeof name !== "string" || name.length === 0)) {
     throw new Error("release asset manifest must be an array of non-empty filenames");
@@ -222,7 +233,7 @@ export function verifyRelease({ tag, repository, assets, metadata, changelog }) 
     assertExactMembers(parsed.urls, expectedMetadata[filename], `${filename} files`);
   }
 
-  return { info, body: renderReleaseBody(info, repository, changelog) };
+  return { info, body: renderReleaseBody(info, repository, changelog, translations) };
 }
 
 function usage() {
@@ -233,11 +244,18 @@ function usage() {
   ].join("\n");
 }
 
+// The translations written for this tag; none when its changelog was generated.
+function readTranslations(tag) {
+  const { en: _, ...translations } = readChangelog(tag) ?? {};
+  return translations;
+}
+
 function main(argv) {
   const [command, ...args] = argv;
   if (command === "body" && args.length === 4) {
     const [tag, repository, changelogPath, bodyPath] = args;
-    fs.writeFileSync(bodyPath, renderReleaseBody(parseReleaseTag(tag), repository, fs.readFileSync(changelogPath, "utf8")));
+    const changelog = fs.readFileSync(changelogPath, "utf8");
+    fs.writeFileSync(bodyPath, renderReleaseBody(parseReleaseTag(tag), repository, changelog, readTranslations(tag)));
     return;
   }
   if (command === "verify" && args.length === 6) {
@@ -246,7 +264,8 @@ function main(argv) {
     const metadata = Object.fromEntries(
       metadataNames.map((filename) => [filename, fs.readFileSync(path.join(metadataDir, filename), "utf8")]),
     );
-    const result = verifyRelease({ tag, repository, assets, metadata, changelog: fs.readFileSync(changelogPath, "utf8") });
+    const changelog = fs.readFileSync(changelogPath, "utf8");
+    const result = verifyRelease({ tag, repository, assets, metadata, changelog, translations: readTranslations(tag) });
     fs.writeFileSync(bodyPath, result.body, "utf8");
     process.stdout.write(`verified ${assets.length} assets for ${tag}\n`);
     return;
