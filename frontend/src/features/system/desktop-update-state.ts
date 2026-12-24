@@ -73,7 +73,7 @@ export function buildDesktopStatus(status: DesktopUpdateStatus, legacyVersion: s
             ...base,
             update_available: true,
             latest_version: status.version,
-            release_notes: status.notes,
+            release_notes: status.notes ? [{ version: status.version, notes: { en: status.notes } }] : undefined,
             last_checked: new Date().toISOString(),
         };
     }

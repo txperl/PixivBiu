@@ -10,8 +10,12 @@ import {
   changelogEndMarker,
   changelogStartMarker,
   fenceChangelog,
+  changelogLocales,
   generateChangelog,
+  groupLabels,
   parseCommitSubject,
+  readChangelog,
+  releaseTagPattern,
   renderChangelog,
 } from "./release-notes.mjs";
 
@@ -65,6 +69,58 @@ test("dependency bumps collapse into one Fixed line", () => {
 
 test("fenced changelog uses the updaters' markers", () => {
   assert.equal(fenceChangelog("- A\n"), `${changelogStartMarker}\n\n- A\n\n${changelogEndMarker}\n`);
+  assert.equal(
+    fenceChangelog("- 甲\n", "zh-CN"),
+    "<!-- pixivbiu:changelog:zh-CN:start -->\n\n- 甲\n\n<!-- pixivbiu:changelog:zh-CN:end -->\n",
+  );
+});
+
+test("every changelog in docs/changelog is complete", () => {
+  const root = path.resolve(path.dirname(script), "..");
+  const entries = fs.readdirSync(path.join(root, "docs/changelog")).filter((name) => name !== "README.md" && !name.startsWith("."));
+  for (const tag of entries) {
+    assert.match(tag, releaseTagPattern, `docs/changelog/${tag} is not named after a release tag`);
+    assert.deepEqual(Object.keys(readChangelog(tag, root)), changelogLocales());
+  }
+});
+
+test("a written changelog must match across languages", (t) => {
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "pixivbiu-changelog-"));
+  t.after(() => fs.rmSync(cwd, { recursive: true, force: true }));
+  const dir = path.join(cwd, "docs/changelog/v3.2.0");
+  const valid = Object.fromEntries(
+    changelogLocales().map((locale) => {
+      const [added, , fixed] = groupLabels(locale);
+      return [locale, `Lead (${locale}).\n\n### ${added}\n\n- A\n- B\n\n### ${fixed}\n\n- C\n`];
+    }),
+  );
+  const write = (files) => {
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.mkdirSync(dir, { recursive: true });
+    for (const [locale, text] of Object.entries(files)) fs.writeFileSync(path.join(dir, `${locale}.md`), text);
+  };
+  const read = () => readChangelog("v3.2.0", cwd);
+
+  assert.equal(read(), undefined, "not written");
+  write(Object.fromEntries(Object.entries(valid).map(([locale, text]) => [locale, text.replaceAll("\n", "\r\n")])));
+  assert.deepEqual(read(), valid);
+  assert.equal(generateChangelog({ tag: "v3.2.0", previous: "v3.1.0", cwd }), valid.en, "written notes replace the commits");
+
+  const { ja: _, ...withoutJapanese } = valid;
+  write(withoutJapanese);
+  assert.throws(read, /missing ja\.md/);
+  for (const [override, message] of [
+    [{ fr: "- A\n" }, /unexpected fr\.md/],
+    [{ ja: "\n" }, /ja\.md is empty/],
+    [{ ja: valid.en }, /ja\.md: unexpected heading "### New"/],
+    [{ ja: `## v3.2.0\n\n${valid.ja}` }, /unexpected heading "## v3\.2\.0"/],
+    [{ ja: valid.ja.replace("- B\n", "") }, /ja\.md has highlights, New \(1\), Fixed \(1\); en\.md has highlights, New \(2\), Fixed \(1\)/],
+    [{ ja: valid.ja.replace("Lead (ja).\n\n", "") }, /ja\.md has New \(2\)/],
+    [{ ja: `${valid.ja}\n${changelogEndMarker}\n` }, /must not contain HTML comments/],
+  ]) {
+    write({ ...valid, ...override });
+    assert.throws(read, message);
+  }
 });
 
 test("the changelog reads every user-facing commit between release tags", (t) => {

@@ -1,14 +1,20 @@
-// Pure helpers for stitching desktop release notes across skipped versions.
-// electron-updater only embeds the newest release's notes (latest*.yml), so a
-// user jumping 3.2.0 → 3.2.3 would miss 3.2.1/3.2.2. The main process fetches
-// the release list and stitches each version's changelog section, mirroring
-// the core's aggregateNotes (internal/update/checker.go). No Electron imports
-// here, so the logic stays unit-testable under plain node.
+// Pure helpers for collecting desktop release notes across skipped versions.
+// electron-updater only embeds the newest release's English notes
+// (latest*.yml), so a user jumping 3.2.0 → 3.2.3 would miss 3.2.1/3.2.2 and
+// every translation. The main process fetches the release list and collects
+// each version's changelog, mirroring the core's collectNotes
+// (internal/update/checker.go). No Electron imports here, so the logic stays
+// unit-testable under plain node.
+
+import type { ReleaseNote } from "./update-types";
 
 // Must match scripts/release-notes.mjs, whose markers scripts/release.mjs
-// fences the changelog with in each GitHub release body.
+// fences the changelog with in each GitHub release body: English in the plain
+// pair, each translation in a pair naming its locale.
 export const CHANGELOG_START = "<!-- pixivbiu:changelog:start -->";
 export const CHANGELOG_END = "<!-- pixivbiu:changelog:end -->";
+
+const TRANSLATION_START = /<!-- pixivbiu:changelog:([A-Za-z0-9-]+):start -->/g;
 
 export interface GitHubRelease {
     tag_name: string;
@@ -44,44 +50,51 @@ function compare(a: ParsedVersion, b: ParsedVersion): number {
     return 0;
 }
 
-// extractChangelog returns the fenced changelog section of a release body, or
-// undefined for releases published before the markers existed.
-export function extractChangelog(body: string | null | undefined): string | undefined {
-    if (!body) return undefined;
-    const start = body.indexOf(CHANGELOG_START);
-    if (start < 0) return undefined;
-    const from = start + CHANGELOG_START.length;
-    const end = body.indexOf(CHANGELOG_END, from);
-    if (end < 0) return undefined;
-    const section = body.slice(from, end).trim();
-    return section || undefined;
+function section(body: string, from: number, end: string): string | undefined {
+    const to = body.indexOf(end, from);
+    return to < 0 ? undefined : body.slice(from, to).trim() || undefined;
 }
 
-// stitchReleaseNotes joins the changelogs of every release in (current, latest],
-// newest first, under "## vX" headings (the SPA renders h2 as a version heading
-// and the changelog's own h3 groups beneath it). Prereleases in between only
-// count for a user already on a prerelease — electron-updater's allowPrerelease
-// default — while the offered release itself is always included. Returns
-// undefined when there is nothing to stitch, so the caller keeps its notes.
-export function stitchReleaseNotes(releases: GitHubRelease[], current: string, latest: string): string | undefined {
+// extractNotes returns the changelog of a release body by locale, or undefined
+// for releases published before the markers existed. English is always present.
+export function extractNotes(body: string | null | undefined): Record<string, string> | undefined {
+    const start = body?.indexOf(CHANGELOG_START) ?? -1;
+    if (!body || start < 0) return undefined;
+    const en = section(body, start + CHANGELOG_START.length, CHANGELOG_END);
+    if (!en) return undefined;
+    const notes: Record<string, string> = {};
+    for (const match of body.matchAll(TRANSLATION_START)) {
+        const locale = match[1] as string;
+        const text = section(body, match.index + match[0].length, `<!-- pixivbiu:changelog:${locale}:end -->`);
+        if (text) notes[locale] = text;
+    }
+    return { ...notes, en };
+}
+
+// collectReleaseNotes returns the changelog of every release in
+// (current, latest], newest first. Prereleases in between only count for a user
+// already on a prerelease — electron-updater's allowPrerelease default — while
+// the offered release itself is always included. Returns undefined when the
+// offered release has no notes here, so the caller keeps its embedded ones.
+export function collectReleaseNotes(releases: GitHubRelease[], current: string, latest: string): ReleaseNote[] | undefined {
     const cur = parseVersion(current);
     const target = parseVersion(latest);
     if (!cur || !target || compare(target, cur) <= 0) return undefined;
 
-    const sections: Array<{ version: ParsedVersion; label: string; notes: string }> = [];
+    const collected: Array<{ parsed: ParsedVersion; note: ReleaseNote }> = [];
     for (const release of releases) {
         if (release.draft) continue;
-        const version = parseVersion(release.tag_name);
-        if (!version || compare(version, cur) <= 0 || compare(version, target) > 0) continue;
-        if (version.prerelease && !cur.prerelease && compare(version, target) !== 0) continue;
-        const notes = extractChangelog(release.body);
+        const parsed = parseVersion(release.tag_name);
+        if (!parsed || compare(parsed, cur) <= 0 || compare(parsed, target) > 0) continue;
+        if (parsed.prerelease && !cur.prerelease && compare(parsed, target) !== 0) continue;
+        const notes = extractNotes(release.body);
         if (!notes) continue;
-        sections.push({ version, label: `v${release.tag_name.replace(/^v/, "")}`, notes });
+        collected.push({ parsed, note: { version: `v${release.tag_name.replace(/^v/, "")}`, notes } });
     }
-    if (sections.length < 2) return undefined;
-
-    sections.sort((a, b) => compare(b.version, a.version));
-    return sections.map((s) => `## ${s.label}\n\n${s.notes}`).join("\n\n");
+    collected.sort((a, b) => compare(b.parsed, a.parsed));
+    const newest = collected[0];
+    if (!newest || compare(newest.parsed, target) !== 0) return undefined;
+    return collected.map(({ note }) => note);
 }
 
 // parseFeedRepository reads owner/repo from the packaged app-update.yml, which

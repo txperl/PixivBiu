@@ -172,13 +172,24 @@ func updateStatusToWire(s update.Status) UpdateStatus {
 		IsDev:           s.IsDev,
 		LatestVersion:   strPtrOrNil(s.LatestVersion),
 		ReleaseUrl:      strPtrOrNil(s.ReleaseURL),
-		ReleaseNotes:    strPtrOrNil(s.ReleaseNotes),
+		ReleaseNotes:    releaseNotesToWire(s.ReleaseNotes),
 		AssetName:       strPtrOrNil(s.AssetName),
 		LastError:       strPtrOrNil(s.LastError),
 		PublishedAt:     timePtrOrNil(s.PublishedAt),
 		LastChecked:     timePtrOrNil(s.LastChecked),
 	}
 	return out
+}
+
+func releaseNotesToWire(notes []update.ReleaseNote) *[]ReleaseNote {
+	if len(notes) == 0 {
+		return nil
+	}
+	out := make([]ReleaseNote, len(notes))
+	for i, n := range notes {
+		out[i] = ReleaseNote{Version: n.Version, Notes: n.Notes}
+	}
+	return &out
 }
 
 func strPtrOrNil(s string) *string {

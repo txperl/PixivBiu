@@ -199,16 +199,18 @@ test("late progress, unrelated completion and release notes cannot regress opera
     f.driver.emit("update-not-available", {});
     f.driver.emit("update-downloaded", { ...f.info, version: "0.9.0", downloadedFile: f.file });
     assert.equal(f.controller.read().sequence, sequence);
-    notes.resolve("Stitched notes"); await tick();
-    assert.equal(f.controller.read().state, "downloaded"); assert.equal(f.controller.read().notes, "Stitched notes");
+    const collected = [{ version: "v1.1.0", notes: { en: "Notes", ja: "ノート" } }];
+    assert.deepEqual(f.controller.read().notes, [{ version: "v1.1.0", notes: { en: "Latest notes" } }], "embedded notes come first");
+    notes.resolve(collected); await tick();
+    assert.equal(f.controller.read().state, "downloaded"); assert.deepEqual(f.controller.read().notes, collected);
 });
 
 test("late notes from an older offer do not replace the latest offer", async t => {
     const notes = deferred(); const f = fixture(t, { notes: () => notes.promise }); await f.controller.check();
     f.driver.checkForUpdates = async () => ({ isUpdateAvailable: true, updateInfo: { ...f.info, version: "1.2.0", releaseNotes: "New offer" } });
     f.settings.notes = async () => undefined; await f.controller.check();
-    notes.resolve("Old notes"); await tick();
-    assert.equal(f.controller.read().version, "1.2.0"); assert.equal(f.controller.read().notes, "New offer");
+    notes.resolve([{ version: "v1.1.0", notes: { en: "Old notes" } }]); await tick();
+    assert.equal(f.controller.read().version, "1.2.0"); assert.deepEqual(f.controller.read().notes, [{ version: "v1.2.0", notes: { en: "New offer" } }]);
 });
 
 for (const format of ["deb", "rpm", "unsupported"]) {

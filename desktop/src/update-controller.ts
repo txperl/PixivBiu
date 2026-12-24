@@ -3,7 +3,7 @@ import path from "node:path";
 import type { AppUpdater, UpdateDownloadedEvent, UpdateInfo } from "electron-updater";
 import { CancellationToken } from "electron-updater";
 import { UpdateStore, verifyPending, type PendingUpdate } from "./update-store";
-import type { UpdateErrorCode, UpdateFormat, UpdateSnapshot } from "./update-types";
+import type { ReleaseNote, UpdateErrorCode, UpdateFormat, UpdateSnapshot } from "./update-types";
 
 type Driver = Pick<AppUpdater, "on" | "checkForUpdates" | "downloadUpdate" | "quitAndInstall" | "autoDownload" | "autoInstallOnAppQuit">;
 interface Options {
@@ -16,13 +16,15 @@ interface Options {
     send(snapshot: UpdateSnapshot): void;
     log(action: string, error?: unknown): void;
     links(info: UpdateInfo): Promise<{ releaseUrl?: string; installerUrl?: string }>;
-    notes(info: UpdateInfo): Promise<string | undefined>;
+    notes(info: UpdateInfo): Promise<ReleaseNote[] | undefined>;
     appImageFile?: string;
 }
 
-function normalizeNotes(notes: UpdateInfo["releaseNotes"]): string | undefined {
-    if (typeof notes === "string") return notes;
-    return notes?.map(note => note.note ?? "").filter(Boolean).join("\n\n") || undefined;
+// The feed's own notes: the offered release's, in English.
+function embeddedNotes({ version, releaseNotes }: UpdateInfo): ReleaseNote[] | undefined {
+    const en = typeof releaseNotes === "string" ? releaseNotes
+        : releaseNotes?.map(note => note.note ?? "").filter(Boolean).join("\n\n");
+    return en ? [{ version: "v" + version, notes: { en } }] : undefined;
 }
 
 export class UpdateController {
@@ -142,11 +144,11 @@ export class UpdateController {
                 if (pending && !this.ready) this.options.store.savePending(undefined);
                 const links = await this.options.links(info);
                 this.publish({ state: this.ready ? "downloaded" : "available", version: info.version,
-                    notes: normalizeNotes(info.releaseNotes), publishedAt: info.releaseDate,
+                    notes: embeddedNotes(info), publishedAt: info.releaseDate,
                     lastChecked: new Date().toISOString(), percent: undefined, ...links });
                 // Notes only enrich the same offer; never regress the operation state.
                 void this.options.notes(info).then(notes => {
-                    if (notes && this.info === info && this.snapshot.notes !== notes) this.publish({ notes });
+                    if (notes && this.info === info) this.publish({ notes });
                 }).catch(error => this.options.log("notes-unavailable", error));
             } catch (error) { this.info = undefined; this.ready = false; throw this.fail("check_failed", error); }
         }).finally(() => { this.checkOperation = undefined; });

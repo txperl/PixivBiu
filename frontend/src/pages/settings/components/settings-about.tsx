@@ -72,9 +72,8 @@ export function SettingsAbout() {
         actions = (
             <>
                 <UpdateActions onApply={onApply} />
-                {status?.release_notes ? (
+                {status?.release_notes?.length ? (
                     <ReleaseNotesDialog
-                        version={latest}
                         notes={status.release_notes}
                         releaseUrl={status.release_url ?? undefined}
                         applying={applying}

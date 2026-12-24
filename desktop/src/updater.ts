@@ -5,15 +5,15 @@ import { autoUpdater, type NsisUpdater, type UpdateInfo } from "electron-updater
 import { CoreDiagnostics } from "./core-diagnostics";
 import { UpdateController } from "./update-controller";
 import { UpdateStore } from "./update-store";
-import type { UpdateFormat } from "./update-types";
-import { type GitHubRelease, parseFeedRepository, stitchReleaseNotes } from "./release-notes";
+import type { ReleaseNote, UpdateFormat } from "./update-types";
+import { type GitHubRelease, collectReleaseNotes, parseFeedRepository } from "./release-notes";
 import { isTrustedIPCEvent } from "./security";
 
 // Named import: electron-updater is CJS with __esModule but no default export.
 type GetWindow = () => BrowserWindow | null;
 const RELEASES_FETCH_TIMEOUT_MS = 5_000;
 
-async function fetchStitchedNotes(latest: string): Promise<string | undefined> {
+async function fetchReleaseNotes(latest: string): Promise<ReleaseNote[] | undefined> {
     try {
         const feed = parseFeedRepository(await readFile(path.join(process.resourcesPath, "app-update.yml"), "utf8"));
         if (!feed) return undefined;
@@ -22,7 +22,7 @@ async function fetchStitchedNotes(latest: string): Promise<string | undefined> {
                 headers: { Accept: "application/vnd.github+json" }, signal: AbortSignal.timeout(RELEASES_FETCH_TIMEOUT_MS),
             });
         if (!response.ok) return undefined;
-        return stitchReleaseNotes((await response.json()) as GitHubRelease[], app.getVersion(), latest);
+        return collectReleaseNotes((await response.json()) as GitHubRelease[], app.getVersion(), latest);
     } catch { return undefined; }
 }
 
@@ -72,7 +72,7 @@ export function initUpdater(getWindow: GetWindow, prepareQuit: () => Promise<voi
             store: new UpdateStore(path.join(app.getPath("userData"), "update-state.json")),
             prepareQuit, resume: resumeAfterFailedUpdate, appImageFile: process.env.APPIMAGE,
             send: status => getWindow()?.webContents.send("pixivbiu:update-status", status), log,
-            notes: info => fetchStitchedNotes(info.version),
+            notes: info => fetchReleaseNotes(info.version),
             links: async (info: UpdateInfo) => {
                 if (!feed) return {};
                 const releaseBase = "https://github.com/" + feed.owner + "/" + feed.repo + "/releases/";

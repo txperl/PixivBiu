@@ -11,6 +11,10 @@ export type DesktopUpdateErrorCode =
     | "stop_failed"
     | "install_failed"
     | "not_supported";
+export interface DesktopReleaseNote {
+    version: string;
+    notes: Record<string, string>;
+}
 export interface DesktopUpdateSnapshot {
     sequence: number;
     currentVersion: string;
@@ -27,7 +31,7 @@ export interface DesktopUpdateSnapshot {
         | "installing"
         | "error";
     version?: string;
-    notes?: string;
+    notes?: DesktopReleaseNote[];
     releaseUrl?: string;
     installerUrl?: string;
     publishedAt?: string;

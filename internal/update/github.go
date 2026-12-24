@@ -40,7 +40,7 @@ const maxReleasesBody = 4 << 20 // 4 MiB
 // Releases API. The request is unauthenticated — the anonymous 60 req/h/IP
 // budget is ample for the 3-hour cadence plus manual checks; a rate-limit 403
 // surfaces as upstream and the next cycle retries. The page size also bounds
-// how far back aggregateNotes can stitch changelogs for a multi-version jump
+// how far back collectNotes can gather changelogs for a multi-version jump
 // (20 covers any realistic gap between checks for this cadence).
 func (s *Service) fetchReleases(ctx context.Context) ([]ghRelease, error) {
 	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)

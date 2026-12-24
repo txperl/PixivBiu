@@ -72,11 +72,12 @@ jobs:
             echo "reusing draft release $RELEASE_TAG"
           fi
 
-      # User-facing notes from Conventional Commits since the base tag; an
-      # annotated tag's message leads as hand-written highlights. checkout
-      # rewrites the triggering tag as a lightweight ref, so refetch tags to
-      # restore it. Generated once and shared: the desktop jobs embed it in
-      # latest*.yml and the publish job fences it into the release page.
+      # The English changelog: docs/changelog/<tag>/, validated with its
+      # translations, or else generated from Conventional Commits since the base
+      # tag, led by an annotated tag's message. checkout rewrites the triggering
+      # tag as a lightweight ref, so refetch tags to restore it. Shared: the
+      # desktop jobs embed it in latest*.yml, and the publish job fences it into
+      # the release page together with the translations from its own checkout.
       - name: Generate changelog
         shell: bash
         run: |
@@ -310,7 +311,8 @@ jobs:
   # Flip the draft live only after every platform uploaded, the draft holds
   # exactly the expected core and desktop assets, and the updater metadata
   # references those exact filenames and embeds the changelog. The body is
-  # rendered from the same verified names: changelog, then the download table.
+  # rendered from the same verified names: changelog and translations, then the
+  # download table.
   publish:
     name: Publish
     needs: desktop

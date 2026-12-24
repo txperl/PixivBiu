@@ -3,8 +3,9 @@ import Markdown, { type Components } from "react-markdown";
 import rehypeRaw from "rehype-raw";
 import rehypeSanitize from "rehype-sanitize";
 import remarkGfm from "remark-gfm";
-import { useMessages } from "@/i18n";
-import { noteGroup } from "./release-notes";
+import type { UpdateStatus } from "@/features/system/api";
+import { useLocale, useMessages } from "@/i18n";
+import { localizedNotes, noteGroup } from "./release-notes";
 
 // Core and desktop notes are Markdown in the format of scripts/release-notes.mjs;
 // desktop releases published before embedded notes fell back to the GitHub
@@ -12,16 +13,9 @@ import { noteGroup } from "./release-notes";
 // same components. The project ships no @tailwindcss/typography plugin, so each
 // element is mapped here.
 //
-// Two heading tiers: "## vX" (h1/h2) starts a version section — every section,
-// a single-version update included (see withVersionHeading) — and "### New /
-// Improved / Fixed" (h3/h4) labels a group, localized here. The content itself
-// reads at full contrast; only structure is muted.
-const VersionHeading = ({ children }: { children?: ReactNode }) => (
-    <p className="mt-6 mb-2 border-border/60 border-t pt-5 font-medium font-mono text-foreground text-sm first:mt-0 first:border-t-0 first:pt-0">
-        {children}
-    </p>
-);
-
+// Every release is a section under its version; inside it, headings label the
+// New / Improved / Fixed groups, localized here when the notes are in English.
+// The content itself reads at full contrast; only structure is muted.
 function GroupHeading({ children }: { children?: ReactNode }) {
     const m = useMessages();
     const text = Children.toArray(children)
@@ -35,11 +29,7 @@ function GroupHeading({ children }: { children?: ReactNode }) {
         improved: m.settings_about_notes_improved(),
         fixed: m.settings_about_notes_fixed(),
     };
-    return (
-        <p className="mt-4 mb-1 font-medium text-muted-foreground text-xs first:mt-0">
-            {group ? labels[group] : children}
-        </p>
-    );
+    return <p className="mt-4 mb-1 font-medium text-muted-foreground text-xs">{group ? labels[group] : children}</p>;
 }
 
 // Hoisted so the plugin list keeps a stable identity across renders.
@@ -47,8 +37,8 @@ const releaseNotesPlugins = [remarkGfm];
 const releaseNotesHtmlPlugins = [rehypeRaw, rehypeSanitize];
 
 const releaseNotesComponents: Components = {
-    h1: VersionHeading,
-    h2: VersionHeading,
+    h1: GroupHeading,
+    h2: GroupHeading,
     h3: GroupHeading,
     h4: GroupHeading,
     p: ({ children }) => <p className="my-2 leading-6">{children}</p>,
@@ -77,16 +67,30 @@ const releaseNotesComponents: Components = {
 
 // Loaded on demand by ReleaseNotesDialog: the Markdown/HTML pipeline is a
 // large share of the bundle and only this dialog uses it.
-export default function ReleaseNotesMarkdown({ notes }: { notes: string }) {
+export default function ReleaseNotesMarkdown({ notes }: { notes: NonNullable<UpdateStatus["release_notes"]> }) {
+    const { locale } = useLocale();
     return (
         <div className="text-foreground/90">
-            <Markdown
-                remarkPlugins={releaseNotesPlugins}
-                rehypePlugins={releaseNotesHtmlPlugins}
-                components={releaseNotesComponents}
-            >
-                {notes}
-            </Markdown>
+            {notes.map((release) => {
+                const { locale: lang, text } = localizedNotes(release.notes, locale);
+                return (
+                    <section
+                        key={release.version}
+                        className="mt-6 border-border/60 border-t pt-5 first:mt-0 first:border-t-0 first:pt-0"
+                    >
+                        <h3 className="mb-2 font-medium font-mono text-foreground text-sm">{release.version}</h3>
+                        <div lang={lang}>
+                            <Markdown
+                                remarkPlugins={releaseNotesPlugins}
+                                rehypePlugins={releaseNotesHtmlPlugins}
+                                components={releaseNotesComponents}
+                            >
+                                {text}
+                            </Markdown>
+                        </div>
+                    </section>
+                );
+            })}
         </div>
     );
 }

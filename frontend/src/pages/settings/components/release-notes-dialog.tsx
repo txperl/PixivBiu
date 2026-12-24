@@ -5,17 +5,16 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogT
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useUpdate } from "@/features/system";
+import type { UpdateStatus } from "@/features/system/api";
 import { UpdateActions } from "@/features/system/update-actions";
 import { useMessages } from "@/i18n";
 import { ExternalLinkIcon } from "@/lib/icons";
-import { withVersionHeading } from "./release-notes";
 
 const loadReleaseNotesMarkdown = () => import("./release-notes-markdown");
 const ReleaseNotesMarkdown = lazy(loadReleaseNotesMarkdown);
 
 interface ReleaseNotesDialogProps {
-    version: string;
-    notes: string;
+    notes: NonNullable<UpdateStatus["release_notes"]>;
     releaseUrl?: string;
     applying: boolean;
     onApply: () => void;
@@ -24,7 +23,7 @@ interface ReleaseNotesDialogProps {
 // The "What's new" preview launched from the update row. Every version in the
 // update gets the same section (a single hop included), and the footer carries
 // the shared update button, whose download progress plays right there.
-export function ReleaseNotesDialog({ version, notes, releaseUrl, applying, onApply }: ReleaseNotesDialogProps) {
+export function ReleaseNotesDialog({ notes, releaseUrl, applying, onApply }: ReleaseNotesDialogProps) {
     const m = useMessages();
     const { twoPhaseUpdates, desktopUpdate } = useUpdate();
     const [open, setOpen] = useState(false);
@@ -60,7 +59,7 @@ export function ReleaseNotesDialog({ version, notes, releaseUrl, applying, onApp
                                 </div>
                             }
                         >
-                            <ReleaseNotesMarkdown notes={withVersionHeading(notes, version)} />
+                            <ReleaseNotesMarkdown notes={notes} />
                         </Suspense>
                     </div>
                 </ScrollArea>

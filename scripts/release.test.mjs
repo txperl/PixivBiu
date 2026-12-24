@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { changelogEndMarker, changelogStartMarker } from "./release-notes.mjs";
+import { changelogEndMarker, changelogLocales, changelogStartMarker } from "./release-notes.mjs";
 import { artifactNames, expectedAssets, parseReleaseTag, renderReleaseBody, verifyRelease } from "./release.mjs";
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -144,6 +144,25 @@ test("the release body leads with the changelog, then a platform by product down
   assert.ok(body.includes("https://img.shields.io/badge/Deb-x64-e95420?logo=debian&"));
   assert.ok(body.includes("https://img.shields.io/badge/Setup-x64-0078d4?labelColor=555555"));
   assert.doesNotMatch(body, /\[!WARNING\]/);
+});
+
+test("translations fold between the English changelog and the downloads", () => {
+  const info = parseReleaseTag("v3.2.0");
+  const body = renderReleaseBody(info, "txperl/PixivBiu", changelog, { "zh-CN": "- 甲\n", ja: "- あ\n" });
+  const plain = renderReleaseBody(info, "txperl/PixivBiu", changelog);
+  const english = plain.slice(0, plain.indexOf('<a id="download">'));
+  const folded = [
+    "<details>\n<summary>简体中文</summary>\n\n<!-- pixivbiu:changelog:zh-CN:start -->\n\n- 甲\n\n<!-- pixivbiu:changelog:zh-CN:end -->\n\n</details>\n\n",
+    "<details>\n<summary>日本語</summary>\n\n<!-- pixivbiu:changelog:ja:start -->\n\n- あ\n\n<!-- pixivbiu:changelog:ja:end -->\n\n</details>\n\n",
+  ].join("");
+  assert.equal(body, english + folded + plain.slice(english.length));
+  // Apps before v3.3.0 read from the first start marker to the first end marker.
+  const legacy = body.slice(body.indexOf(changelogStartMarker) + changelogStartMarker.length, body.indexOf(changelogEndMarker));
+  assert.equal(legacy.trim(), changelog.trim());
+  assert.throws(() => renderReleaseBody(info, "txperl/PixivBiu", changelog, { fr: "- A" }), /no display name/);
+  for (const locale of changelogLocales().filter((name) => name !== "en")) {
+    assert.doesNotThrow(() => renderReleaseBody(info, "txperl/PixivBiu", changelog, { [locale]: "- A" }), locale);
+  }
 });
 
 test("a complete release verifies and renders its body", () => {

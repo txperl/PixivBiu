@@ -1,19 +1,18 @@
-// Pure helpers for the release-notes dialog. Notes follow the format written by
-// scripts/release-notes.mjs: "## vX" per version (stitched by the core or the
-// desktop shell when an update spans several), an optional highlight paragraph,
-// then "### New / Improved / Fixed" groups.
+// Pure helpers for the release-notes dialog. Each release's notes follow the
+// format of scripts/release-notes.mjs: an optional highlight paragraph, then
+// "### New / Improved / Fixed" groups.
 
-// A single-version update arrives without a version heading; give it one so a
-// single hop and a multi-version jump share one layout.
-export function withVersionHeading(notes: string, version: string): string {
-    if (/^#{1,2}\s/m.test(notes)) return notes;
-    return `## ${version}\n\n${notes}`;
+// The notes in the UI language, or in English for a release published without
+// that translation. `locale` is the language the text is really in.
+export function localizedNotes(notes: Record<string, string>, locale: string): { locale: string; text: string } {
+    return notes[locale] ? { locale, text: notes[locale] } : { locale: "en", text: notes.en ?? "" };
 }
 
 export type NoteGroup = "new" | "improved" | "fixed" | "highlights";
 
-// Releases published before the shared generator used GoReleaser's and the
-// desktop script's titles; both map onto the current groups.
+// Only English titles are listed: a translation's are already in its language
+// and show as written. Releases published before the shared generator used
+// GoReleaser's and the desktop script's titles; both map onto the current groups.
 const groupTitles = new Map<string, NoteGroup>([
     ["new", "new"],
     ["features", "new"],

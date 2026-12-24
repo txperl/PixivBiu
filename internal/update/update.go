@@ -38,19 +38,26 @@ import (
 // server-side debugging and satisfies hosts that reject an empty User-Agent.
 const userAgent = "PixivBiu-updater"
 
+// ReleaseNote is the changelog of one release: display-ready markdown by
+// locale. "en" is always present; translations only when the release has them.
+type ReleaseNote struct {
+	Version string            // normalized release tag (e.g. v3.1.0)
+	Notes   map[string]string // locale → markdown
+}
+
 // Status is the cached result of the most recent update check. It is the wire
 // shape the API serves to the frontend (field names map 1:1 in the handler).
 type Status struct {
-	CurrentVersion  string    // running binary version (main.version)
-	LatestVersion   string    // newest release tag seen, normalized (e.g. v3.1.0); empty if unknown
-	UpdateAvailable bool      // a newer release exists AND this is a real release build
-	IsDev           bool      // running a dev/non-release build; updates are never offered
-	ReleaseURL      string    // human-readable GitHub release page for LatestVersion
-	ReleaseNotes    string    // release notes (markdown), cleaned for display; multi-version updates stitched (see aggregateNotes)
-	PublishedAt     time.Time // when LatestVersion was published
-	AssetName       string    // archive asset matching this OS/arch in the latest release
-	LastChecked     time.Time // when this status was produced; zero if never checked
-	LastError       string    // human-safe error from the most recent check, if any
+	CurrentVersion  string        // running binary version (main.version)
+	LatestVersion   string        // newest release tag seen, normalized (e.g. v3.1.0); empty if unknown
+	UpdateAvailable bool          // a newer release exists AND this is a real release build
+	IsDev           bool          // running a dev/non-release build; updates are never offered
+	ReleaseURL      string        // human-readable GitHub release page for LatestVersion
+	ReleaseNotes    []ReleaseNote // changelogs of every release this update spans, newest first (see collectNotes); replaced, never mutated
+	PublishedAt     time.Time     // when LatestVersion was published
+	AssetName       string        // archive asset matching this OS/arch in the latest release
+	LastChecked     time.Time     // when this status was produced; zero if never checked
+	LastError       string        // human-safe error from the most recent check, if any
 }
 
 // Service tracks the running version against the project's GitHub Releases. It
