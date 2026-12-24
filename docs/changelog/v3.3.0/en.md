@@ -6,6 +6,10 @@ Introducing scheduled tasks: PixivBiu can now download new works on its own. On 
 - Check a source at an interval from 15 minutes to 7 days, or daily at a set time
 - Schedules download each work only once, even after you clear the download records
 
+### Improved
+
+- Smaller downloads, especially the core archives and the Linux AppImage
+
 ### Fixed
 
 - Security and dependency updates

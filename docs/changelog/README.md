@@ -30,3 +30,11 @@ One or two sentences on what matters most. Optional.
 2. Write `en.md` for people who use the app. Say what they can now do or what no longer goes wrong, merge commits that make up one change, and leave out what they cannot notice. Dependency bumps share one item, "Security and dependency updates".
 3. Translate the meaning, not the words. Take names of pages, buttons and settings from the messages, and follow their [typography](../../frontend/src/i18n/messages/README.md#typography).
 4. Check with `node --test scripts/release-notes.test.mjs`, and preview the release page with `node scripts/release.mjs body v3.3.0 txperl/PixivBiu docs/changelog/v3.3.0/en.md /dev/stdout`.
+
+## Before tagging
+
+The checks compare the languages with each other, not with the code, so a missing change goes unnoticed. An agent preparing a release does this before creating the tag:
+
+1. Go through every commit since the previous release, from the commit to be tagged. Match each one to an item, or have a reason to leave it out.
+2. Show the maintainer the final copy in every language, with the changes left out and why.
+3. Tag only after the maintainer approves the copy. If anything is merged after that, start again.
