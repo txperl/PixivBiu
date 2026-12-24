@@ -66,7 +66,9 @@ require('../desktop/dist/main');
 async function openWindow() {
     for (let i = 0; i < 300; i++) {
         const win = BrowserWindow.getAllWindows()[0];
-        if (win?.webContents.getURL().startsWith('pixivbiu://core/') && !win.webContents.isLoading()) return win;
+        // The document can finish loading before the SPA registers in-app navigation.
+        if (win?.webContents.getURL().startsWith('pixivbiu://core/') && !win.webContents.isLoading()
+            && await win.webContents.executeJavaScript(`!!document.querySelector('a[href="/settings"]')`)) return win;
         await delay(50);
     }
     throw new Error('Timed out waiting for the core window');

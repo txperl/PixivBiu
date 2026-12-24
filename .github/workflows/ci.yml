@@ -113,6 +113,9 @@ jobs:
       - name: Type check and build
         run: bun run build
 
+      - name: Report embedded frontend size
+        run: bun ../scripts/report-core-size.mjs >> "$GITHUB_STEP_SUMMARY"
+
   desktop:
     name: Desktop (Electron, ${{ matrix.os }})
     strategy:

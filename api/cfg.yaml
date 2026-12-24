@@ -15,3 +15,10 @@ output-options:
   # external to the pruner under self-mapping (~260 lines missing, build breaks). Downside:
   # truly unused schemas are emitted too.
   skip-prune: true
+  # Keep the generator's bundled document without linking its schema loader
+  # into the server. internal/api/spec.go decodes these base64 DEFLATE chunks.
+  user-templates:
+    inline.tmpl: |
+      var swaggerSpec = []string{
+      {{range .SpecParts}}    "{{.}}",
+      {{end}}}

@@ -7,6 +7,7 @@ import { finished } from "node:stream/promises";
 import test from "node:test";
 
 const require = createRequire(new URL("../desktop/package.json", import.meta.url));
+const config = require("js-yaml").load(fs.readFileSync(new URL("../desktop/electron-builder.yml", import.meta.url), "utf8"));
 const asar = createRequire(require.resolve("app-builder-lib/package.json"))("@electron/asar");
 const { languages, verifyAsar, verifyBinary, verifyLocales, verifyPackage, measurePackage, recordPackage, packages } = require("./build/package-audit.cjs");
 const reportPackages = require("./build/package-report.cjs").default;
@@ -157,10 +158,16 @@ test("afterPack checks the staged core before signing and report failures propag
 });
 
 test("packaged languages stay aligned with the SPA and audit hooks stay enabled", () => {
-  const config = require("js-yaml").load(fs.readFileSync(new URL("../desktop/electron-builder.yml", import.meta.url), "utf8"));
   const inlang = JSON.parse(fs.readFileSync(new URL("../frontend/src/i18n/project.inlang/settings.json", import.meta.url)));
   assert.deepEqual(config.electronLanguages, languages);
   assert.deepEqual(languages, inlang.locales);
   assert.equal(config.afterPack, "build/after-pack.cjs");
   assert.equal(config.afterAllArtifactBuild, "build/package-report.cjs");
+});
+
+test("installer compression stays scoped to DMG and AppImage", () => {
+  assert.equal(config.dmg.format, "UDBZ");
+  assert.equal(config.appImage.compression, "xz");
+  assert.equal(config.compression ?? "normal", "normal");
+  assert.ok(config.mac.target.some(({ target }) => target === "zip"));
 });

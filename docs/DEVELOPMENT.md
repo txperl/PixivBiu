@@ -87,7 +87,7 @@ Schemas with `x-go-type` alias upstream pixivgo models. Go generation uses the a
 
 Use the existing `*pixivgoImport` YAML anchor. For a nullable referenced type, use `allOf: [{ $ref: ... }]` alongside `nullable: true`. A bare nullable flag beside a reference is ineffective in OpenAPI 3.0.
 
-The [generator config](../api/cfg.yaml) self-maps `../openapi.yaml` to the current package and enables `skip-prune` for schemas reached through cross-file refs. Keep these settings when adding path files.
+The [generator config](../api/cfg.yaml) self-maps `../openapi.yaml` to the current package and enables `skip-prune` for schemas reached through cross-file refs. Keep these settings when adding path files. Its `inline.tmpl` override emits only the bundled spec chunks. When upgrading oapi-codegen, check the chunk encoding against [spec.go](../internal/api/spec.go), run `go test ./internal/server -run TestOpenAPIDocumentIsSelfContained`, and verify that `go list -deps ./cmd/server` still excludes kin-openapi.
 
 ## Adding or changing a setting
 

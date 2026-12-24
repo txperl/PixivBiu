@@ -84,23 +84,33 @@ module.exports = async function checkViewerKeyboard({ win, click, waitFor, mode,
     await unchanged();
 
     // Real bookmark popup: portal input and roving status controls retain keys.
-    const bookmark = `${dialog} [data-slot="popover-trigger"]`;
+    const bookmark = `${dialog} button[aria-label="Bookmark"][aria-haspopup="dialog"]`;
     await waitFor(`!!document.querySelector(${JSON.stringify(`${bookmark}:not(:disabled)`)})`);
-    await click(bookmark);
+    await focus(bookmark);
+    await key('Down');
+    const editTags = '[data-slot="popover-content"] [data-slot="popover-trigger"]';
+    await waitFor(`!!document.querySelector('${editTags}')`);
+    // Even while focus is back at the trigger, an expanded popup wins.
+    await focus(bookmark);
+    await key('Right');
+    await unchanged();
+    await waitFor(`document.querySelector('${bookmark}').ariaExpanded === 'true'`);
+    await focus(editTags);
+    await key('Right');
     await waitFor(`!!document.querySelector('[data-slot="popover-content"] input')`);
     await focus('[data-slot="popover-content"] input');
     await key('Right');
     await unchanged();
     await key('F');
     assert.equal(await evaluate(`document.querySelector(${JSON.stringify(dialog)}).hasAttribute('data-viewer-fullscreen')`), false);
-    await focus('[data-slot="popover-content"] button[aria-pressed]');
+    await focus('[data-slot="popover-content"]:has(input) button[aria-pressed]');
     const oldFocus = await evaluate('document.activeElement.textContent');
     await key('Right');
     assert.notEqual(await evaluate('document.activeElement.textContent'), oldFocus);
     await unchanged();
-    // Even while focus is back at the trigger, an expanded popup wins.
-    await focus(bookmark);
-    await key('Right');
+    await key('Escape');
+    await waitFor(`!document.querySelector('[data-slot="popover-content"] input')`);
+    await waitFor(`document.activeElement === document.querySelector('${editTags}')`);
     await unchanged();
     await key('Escape');
     await waitFor(`!document.querySelector('[data-slot="popover-content"]')`);

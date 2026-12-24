@@ -40,7 +40,9 @@ latest-mac.yml | latest.yml | latest-linux.yml
 
 Standalone `.blockmap` sidecars accompany the macOS and Windows update artifacts. There are no versionless installer aliases. Each release is titled by its tag; GitHub marks prereleases.
 
-Package size JSON/Markdown reports are Actions artifacts, not release assets or updater inputs. Each platform must pass the [package content checks](../desktop/README.md#package-footprint-and-verification) before the draft can become public. The package audit also requires the core's `pixivbiu-desktop/1` lifecycle marker; the marker is a compatibility check, not signature verification. Reports distinguish compressed artifact bytes from expanded app bytes and identify the Electron version and the staged core hash. Compare like-for-like targets and signing settings, and keep the macOS update ZIPs even when optimizing first-download DMGs.
+The [size report](../scripts/report-core-size.mjs) records the embedded SPA and its font bytes in frontend CI and adds compressed archive sizes in the Core release job. To reproduce the release summary after a snapshot, run `node scripts/report-core-size.mjs dist/PixivBiu_*.tar.gz dist/PixivBiu_*.zip` from the repository root.
+
+Desktop size reports stay in Actions artifacts and job summaries. Each platform must pass the [package content checks](../desktop/README.md#package-footprint-and-verification) before the draft can become public. The package audit also requires the core's `pixivbiu-desktop/1` lifecycle marker as a compatibility check. Reports distinguish compressed artifact bytes from expanded app bytes and identify the Electron version and staged core hash. Compare like-for-like targets and signing settings. Keep the macOS update ZIPs when optimizing first-download DMGs.
 
 The feed is this repository's releases. Every release from v3.2.0 on carries `latest*.yml`, so electron-updater's GitHub provider never lands on a release without desktop metadata; earlier core-only releases are older than any installed desktop version. The `publish` block in [electron-builder.yml](../desktop/electron-builder.yml) sets both the upload destination and the packaged `app-update.yml` feed.
 
@@ -179,6 +181,8 @@ On an Apple silicon Mac with Node, Bun, Go, GoReleaser v2, minisign, OpenSSL and
 ```bash
 npm run test:release:mac --prefix desktop
 ```
+
+The rehearsal compares the workflow's core size summary with the archive bytes and saves it as `core-summary-<tag>.md` for each release. After each CLI upgrade it runs the installed binary's `-healthcheck` on the test port and checks the bundled document at `/openapi.json`.
 
 It snapshots the working tree into a throwaway clone and cuts the next minor release after the newest stable tag, then its patch release, with the Release workflow's own step scripts, real GoReleaser and real electron-builder, publishing into a loopback GitHub that serves the main and legacy desktop feeds. Against those releases it installs and restarts for real: a CLI built from the newest stable tag self-updates twice and ignores a newer beta on the stable channel; a Desktop built from `desktop-v1.0.6` updates through the bridged legacy feed, then from this repository; About shows one version. Each step checks the published asset set and body, the bridge's byte-for-byte mirror, which feed every request went to, the installed binaries and bundles, and that settings and the session survive.
 

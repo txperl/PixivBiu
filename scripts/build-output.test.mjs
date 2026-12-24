@@ -35,6 +35,20 @@ test("build cleanup drops stale assets, preserves .gitkeep and is repeatable", t
   assert.throws(() => clean("../../outside"));
 });
 
+test("size summary separates embedded fonts from compressed downloads", t => {
+  const { root, write } = fixture(t);
+  const report = path.join(root, "scripts/report-core-size.mjs");
+  fs.copyFileSync(new URL("./report-core-size.mjs", import.meta.url), report);
+  write("internal/web/dist/index.html", "page");
+  write("internal/web/dist/assets/ui.woff2", "abc");
+  write("internal/web/dist/assets/brand.woff", "de");
+  write("dist/PixivBiu_test.zip", "archive");
+  const summary = execFileSync(process.execPath, [report, "dist/PixivBiu_test.zip"], { cwd: root, encoding: "utf8" });
+  assert.match(summary, /Embedded SPA \| 9 \|/);
+  assert.match(summary, /Fonts included in SPA \| 5 \|/);
+  assert.match(summary, /PixivBiu_test\.zip \| 7 \|/);
+});
+
 test("cleanup unlinks child links but refuses output and ancestor symlinks", { skip: process.platform === "win32" }, t => {
   const { root, write, clean } = fixture(t);
   write("outside/keep");
