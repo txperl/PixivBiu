@@ -34,15 +34,16 @@ func (s *searchStub) serve(w http.ResponseWriter, r *http.Request) {
 	off, _ := strconv.Atoi(q.Get("offset"))
 	s.mu.Lock()
 	s.calls = append(s.calls, fmt.Sprintf("%s@%d", q.Get("sort"), off))
-	page, ok := s.pages[off]
+	page := s.pages[off]
 	s.mu.Unlock()
+	writeSearchPage(w, page, off)
+}
+
+// writeSearchPage answers with page; the zero page is empty with no next_url.
+func writeSearchPage(w http.ResponseWriter, page searchPage, off int) {
 	if page.status != 0 {
 		w.WriteHeader(page.status)
 		w.Write([]byte(`{"error":{"message":"offset"}}`))
-		return
-	}
-	if !ok {
-		w.Write([]byte(`{"illusts":[]}`))
 		return
 	}
 	illusts := make([]string, 0, len(page.works))
@@ -73,9 +74,9 @@ func (s *searchStub) sortedCalls() []string {
 	return out
 }
 
-func newSearchTestHandler(t *testing.T, stub *searchStub, pages, concurrency int64) http.Handler {
+func newSearchTestHandler(t *testing.T, upstream http.HandlerFunc, pages, concurrency int64) http.Handler {
 	t.Helper()
-	h := &APIHandler{svc: stubPixivService(t, stub.serve), searchSamplePages: &atomic.Int64{}, searchSampleConcurrency: &atomic.Int64{}}
+	h := &APIHandler{svc: stubPixivService(t, upstream), searchSamplePages: &atomic.Int64{}, searchSampleConcurrency: &atomic.Int64{}}
 	h.searchSamplePages.Store(pages)
 	h.searchSampleConcurrency.Store(concurrency)
 	return HandlerWithOptions(h, ChiServerOptions{})
@@ -90,7 +91,12 @@ type searchResult struct {
 
 func doSearch(t *testing.T, stub *searchStub, pages, concurrency int64, query string) searchResult {
 	t.Helper()
-	h := newSearchTestHandler(t, stub, pages, concurrency)
+	return runSearch(t, stub.serve, pages, concurrency, query)
+}
+
+func runSearch(t *testing.T, upstream http.HandlerFunc, pages, concurrency int64, query string) searchResult {
+	t.Helper()
+	h := newSearchTestHandler(t, upstream, pages, concurrency)
 	w := httptest.NewRecorder()
 	h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/search/illusts?word=cat"+query, nil))
 	res := searchResult{status: w.Code, rawBody: w.Body.String()}
@@ -261,5 +267,189 @@ func TestSearchIllustsSinglePageWindow(t *testing.T) {
 	assertNext(t, res.next, 60)
 	if got := stub.sortedCalls(); fmt.Sprint(got) != fmt.Sprint([]string{"popular_desc@30"}) {
 		t.Fatalf("upstream calls = %v", got)
+	}
+}
+
+// popularStub serves the sources behind sort=popular_mix. Pages are keyed
+// "preview" or "<tag>@<offset>"; anything else answers empty, as past the end.
+type popularStub struct {
+	mu    sync.Mutex
+	calls []string
+	pages map[string]searchPage
+	query map[string]string // query params every call must carry
+	t     *testing.T
+}
+
+func (s *popularStub) serve(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	for k, want := range s.query {
+		if got := q.Get(k); got != want {
+			s.t.Errorf("%s: %s = %q, want %q", r.URL.Path, k, got, want)
+		}
+	}
+	off, _ := strconv.Atoi(q.Get("offset"))
+	var key string
+	switch r.URL.Path {
+	case "/v1/search/popular-preview/illust":
+		key = "preview"
+		if got := q.Get("word"); got != "cat" {
+			s.t.Errorf("preview word = %q", got)
+		}
+	case "/v1/search/illust":
+		tag, ok := strings.CutPrefix(q.Get("word"), "cat ")
+		if !ok || q.Get("sort") != "date_desc" {
+			s.t.Errorf("tag search word = %q sort = %q", q.Get("word"), q.Get("sort"))
+		}
+		key = fmt.Sprintf("%s@%d", strings.TrimSuffix(tag, "users入り"), off)
+	default:
+		s.t.Errorf("unexpected path %s", r.URL.Path)
+	}
+	s.mu.Lock()
+	s.calls = append(s.calls, key)
+	s.mu.Unlock()
+	writeSearchPage(w, s.pages[key], off)
+}
+
+func doPopular(t *testing.T, stub *popularStub, pages int64, query string) searchResult {
+	t.Helper()
+	stub.t = t
+	return runSearch(t, stub.serve, pages, 3, "&sort=popular_mix"+query)
+}
+
+func assertCalls(t *testing.T, got []string, want ...string) {
+	t.Helper()
+	got, want = slices.Sorted(slices.Values(got)), slices.Sorted(slices.Values(want))
+	if !slices.Equal(got, want) {
+		t.Fatalf("upstream calls = %v, want %v", got, want)
+	}
+}
+
+func TestSearchIllustsPopularSources(t *testing.T) {
+	t.Run("windows follow the page setting", func(t *testing.T) {
+		stub := &popularStub{}
+		doPopular(t, stub, 5, "")
+		assertCalls(t, stub.calls, "preview", "10000@0", "5000@0", "1000@0", "10000@30")
+		stub = &popularStub{}
+		doPopular(t, stub, 5, "&offset=150")
+		assertCalls(t, stub.calls, "5000@30", "1000@30", "10000@60", "5000@60", "1000@60")
+	})
+	t.Run("small settings still cover every source", func(t *testing.T) {
+		stub := &popularStub{}
+		doPopular(t, stub, 1, "")
+		assertCalls(t, stub.calls, "preview", "10000@0", "5000@0", "1000@0")
+		stub = &popularStub{}
+		doPopular(t, stub, 1, "&offset=30")
+		assertCalls(t, stub.calls, "10000@30", "5000@30", "1000@30", "10000@60")
+	})
+	t.Run("windows neither repeat nor skip a source", func(t *testing.T) {
+		for _, pages := range []int64{1, 3, 4, 5, 10} {
+			seen := map[string]bool{}
+			for window := range int64(6) {
+				stub := &popularStub{}
+				doPopular(t, stub, pages, fmt.Sprintf("&offset=%d", window*pages*upstreamSearchPageSize))
+				if len(stub.calls) != int(max(pages, 4)) {
+					t.Fatalf("pages=%d window=%d: %d calls", pages, window, len(stub.calls))
+				}
+				for _, c := range stub.calls {
+					if seen[c] {
+						t.Fatalf("pages=%d window=%d repeats %s", pages, window, c)
+					}
+					seen[c] = true
+				}
+			}
+			for i := range int(max(pages, 4))*6 - 1 {
+				key := fmt.Sprintf("%s@%d", []string{"10000", "5000", "1000"}[i%3], i/3*upstreamSearchPageSize)
+				if !seen[key] {
+					t.Fatalf("pages=%d skipped %s", pages, key)
+				}
+			}
+		}
+	})
+	t.Run("filters reach every source", func(t *testing.T) {
+		stub := &popularStub{query: map[string]string{
+			"search_target": "exact_match_for_tags", "start_date": "2026-01-01", "end_date": "2026-02-01",
+			"duration": "within_last_week", "search_ai_type": "1", "filter": "for_ios",
+		}}
+		doPopular(t, stub, 5, "&search_target=exact_match_for_tags&start_date=2026-01-01&end_date=2026-02-01&duration=within_last_week&exclude_ai=true")
+		if len(stub.calls) != 5 {
+			t.Fatalf("calls = %v", stub.calls)
+		}
+	})
+}
+
+func TestSearchIllustsPopularMerge(t *testing.T) {
+	stub := &popularStub{pages: map[string]searchPage{
+		"preview": {works: []string{"1:20", "2:9000"}}, // the preview has no minimum
+		"10000@0": {works: []string{"3:12000", "2:9000", "4:999"}},
+		"5000@0":  {works: []string{"5:1000", "6:9000"}},
+		"1000@0":  {works: []string{"3:12000", "7:3"}},
+	}}
+	res := doPopular(t, stub, 5, "")
+	// Ranked by bookmarks, ties in source order; duplicates and mislabelled works dropped.
+	assertIDs(t, res.ids, []int{3, 2, 6, 5, 1})
+	assertNext(t, res.next, -1)
+}
+
+func TestSearchIllustsPopularPaging(t *testing.T) {
+	t.Run("one tag with more keeps paging", func(t *testing.T) {
+		stub := &popularStub{pages: map[string]searchPage{"1000@0": {works: []string{"1:5"}, more: true}}}
+		res := doPopular(t, stub, 5, "")
+		assertIDs(t, res.ids, nil) // all mislabelled, yet more may follow
+		assertNext(t, res.next, 150)
+	})
+	t.Run("next offset uses the client stride below the minimum window", func(t *testing.T) {
+		stub := &popularStub{pages: map[string]searchPage{"5000@30": {more: true}}}
+		assertNext(t, doPopular(t, stub, 2, "&offset=60").next, 120)
+	})
+	t.Run("nothing past a tag's end counts", func(t *testing.T) {
+		stub := &popularStub{pages: map[string]searchPage{
+			"10000@0":  {works: []string{"1:20000"}},
+			"10000@30": {status: http.StatusBadGateway},
+		}}
+		res := doPopular(t, stub, 5, "")
+		if res.status != http.StatusOK {
+			t.Fatalf("status=%d body=%s", res.status, res.rawBody)
+		}
+		assertIDs(t, res.ids, []int{1})
+		assertNext(t, res.next, -1)
+	})
+	t.Run("a deeper 400 ends only its tag", func(t *testing.T) {
+		stub := &popularStub{pages: map[string]searchPage{
+			"5000@30": {status: http.StatusBadRequest},
+			"5000@60": {works: []string{"9:9999"}, more: true},
+			"1000@30": {works: []string{"1:2000"}, more: true},
+			"1000@60": {works: []string{"2:3000"}, more: true},
+		}}
+		res := doPopular(t, stub, 5, "&offset=150")
+		assertIDs(t, res.ids, []int{2, 1})
+		assertNext(t, res.next, 300)
+	})
+	t.Run("other errors fail the window", func(t *testing.T) {
+		for key, status := range map[string]int{
+			"preview": http.StatusBadRequest,
+			"1000@0":  http.StatusBadRequest,
+			"5000@0":  http.StatusForbidden,
+		} {
+			stub := &popularStub{pages: map[string]searchPage{key: {status: status}}}
+			if res := doPopular(t, stub, 5, ""); res.status == http.StatusOK {
+				t.Fatalf("%s: expected an error, got 200 body=%s", key, res.rawBody)
+			}
+		}
+		stub := &popularStub{pages: map[string]searchPage{"5000@30": {status: http.StatusForbidden}}}
+		if res := doPopular(t, stub, 5, "&offset=150"); res.status == http.StatusOK {
+			t.Fatalf("expected an error, got 200 body=%s", res.rawBody)
+		}
+	})
+}
+
+func TestUserSearchSortDropsSyntheticSorts(t *testing.T) {
+	for _, sort := range []SearchSort{PopularMix, BookmarksDesc, ViewsDesc} {
+		if got := userSearchSort(&sort); got != string(DateDesc) {
+			t.Errorf("userSearchSort(%s) = %s", sort, got)
+		}
+	}
+	native := PopularDesc
+	if got := userSearchSort(&native); got != string(PopularDesc) {
+		t.Errorf("userSearchSort(%s) = %s", native, got)
 	}
 }

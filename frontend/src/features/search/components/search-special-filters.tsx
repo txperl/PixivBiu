@@ -37,6 +37,8 @@ function targetLabel(m: Messages, target: SearchTarget): string {
 
 function sortLabel(m: Messages, sort: SearchSort): string {
     switch (sort) {
+        case "popular_mix":
+            return m.search_sort_popular_mix();
         case "date_desc":
             return m.search_sort_date_desc();
         case "date_asc":

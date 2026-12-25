@@ -24,18 +24,24 @@ export const SEARCH_TARGETS: readonly SearchTarget[] = [
 // User search offers only Pixiv-native sorts.
 export const SEARCH_SORTS: readonly SearchSort[] = ["date_desc", "date_asc", "popular_desc"] as const;
 
-// bookmarks_desc / views_desc are synthetic: the backend fetches a date_desc window
-// and ranks it locally, so they work for any account (Pixiv's popular_desc is
-// Premium-only). Like every illust sort they paginate in disjoint windows of
-// SEARCH_PAGE_SIZE * sample.pages; these two are additionally re-ranked within
-// each window (see useIllustSearchPageSize + the backend's SearchIllusts).
-const RANKED_SEARCH_SORTS: readonly SearchSort[] = ["bookmarks_desc", "views_desc"] as const;
+// Sorts the backend builds itself, the same for every account (Pixiv's popular_desc is
+// Premium-only): popular_mix gathers popular works from several sources, bookmarks_desc /
+// views_desc rank a date_desc window. Like every illust sort they paginate in windows
+// (see useIllustSearchPageSize + the backend's SearchIllusts), ranked within each one.
+const SYNTHETIC_SEARCH_SORTS: readonly SearchSort[] = ["popular_mix", "bookmarks_desc", "views_desc"] as const;
 
-// Illust search offers the native sorts plus the synthetic ranked ones.
-export const SEARCH_ILLUST_SORTS: readonly SearchSort[] = [...SEARCH_SORTS, ...RANKED_SEARCH_SORTS];
+// Illust search offers the native and the synthetic sorts, in menu order.
+export const SEARCH_ILLUST_SORTS: readonly SearchSort[] = [
+    "popular_mix",
+    "date_desc",
+    "date_asc",
+    "popular_desc",
+    "bookmarks_desc",
+    "views_desc",
+] as const;
 
-export function isRankedSearchSort(sort: SearchSort): boolean {
-    return (RANKED_SEARCH_SORTS as readonly string[]).includes(sort);
+export function isSyntheticSearchSort(sort: SearchSort): boolean {
+    return (SYNTHETIC_SEARCH_SORTS as readonly string[]).includes(sort);
 }
 
 export const SEARCH_DURATIONS: readonly SearchDuration[] = [
@@ -45,10 +51,10 @@ export const SEARCH_DURATIONS: readonly SearchDuration[] = [
 ] as const;
 
 export const DEFAULT_SEARCH_TARGET: SearchTarget = "partial_match_for_tags";
-// Illust search defaults to bookmarks_desc — the synthetic "Most bookmarked"
-// ranked sort that works for any account (Pixiv's popular_desc is Premium-only).
+// bookmarks_desc over popular_mix: it reaches every work, while popular_mix can hold
+// only a couple of dozen for a niche tag.
 export const DEFAULT_SEARCH_ILLUST_SORT: SearchSort = "bookmarks_desc";
-// User search has no ranked sorts; it stays on Pixiv's native newest-first.
+// User search has no synthetic sorts; it stays on Pixiv's native newest-first.
 export const DEFAULT_SEARCH_USER_SORT: SearchSort = "date_desc";
 
 // URL query keys that scope the search page's state (the search-illust /
