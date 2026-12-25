@@ -664,7 +664,7 @@ export interface paths {
         };
         /**
          * Search illusts
-         * @description Matches by keyword or tag; see `search_target` for matching mode and `sort` for ordering. Every sort returns one window of `search.sample.pages` × 30 upstream results per page; `next_offset` is the offset of the next window, or null at the end.
+         * @description Matches by keyword or tag; see `search_target` for matching mode and `sort` for ordering. Every sort returns one window of `search.sample.pages` upstream pages (`popular_mix` at least 4); `next_offset` is the offset of the next window, or null at the end.
          */
         get: operations["SearchIllusts"];
         put?: never;
@@ -1544,7 +1544,7 @@ export interface components {
          * @default date_desc
          * @enum {string}
          */
-        SearchSort: "date_desc" | "date_asc" | "popular_desc" | "bookmarks_desc" | "views_desc";
+        SearchSort: "popular_mix" | "date_desc" | "date_asc" | "popular_desc" | "bookmarks_desc" | "views_desc";
         /**
          * @default partial_match_for_tags
          * @enum {string}

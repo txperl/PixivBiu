@@ -477,14 +477,15 @@ components:
 
     SearchSort:
       type: string
-      # Illust search: every sort returns one window of search.sample.pages*30
-      # results per response, and next_offset advances to the next disjoint
-      # window. date_*/popular_desc keep Pixiv's order. bookmarks_desc/views_desc
-      # are illust-only synthetic sorts: Pixiv's popularity sort is Premium-only,
-      # so the server fetches the window date_desc and ranks it locally by
-      # total_bookmarks/total_view (works for any account). User search pages by
-      # Pixiv's 30 and ignores the two synthetic values (normalized to date_desc).
-      enum: [date_desc, date_asc, popular_desc, bookmarks_desc, views_desc]
+      # Illust search: every sort pages in windows of search.sample.pages upstream
+      # pages, and next_offset advances by sample.pages*30. date_*/popular_desc keep
+      # Pixiv's order; popular_desc needs Premium. The other three are illust-only
+      # synthetic sorts that work the same for every account: popular_mix merges
+      # Pixiv's popular preview with works tagged as bookmark milestones (at least 4
+      # upstream pages per window), and bookmarks_desc/views_desc rank a date_desc
+      # window. Each ranks its own window only. User search pages by Pixiv's 30 and
+      # normalizes the synthetic values to date_desc.
+      enum: [popular_mix, date_desc, date_asc, popular_desc, bookmarks_desc, views_desc]
       default: date_desc
 
     LoginRequest:

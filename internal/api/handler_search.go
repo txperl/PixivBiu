@@ -3,6 +3,7 @@ package api
 import (
 	"cmp"
 	"context"
+	"errors"
 	"net/http"
 	"slices"
 
@@ -19,110 +20,222 @@ import (
 // next_url one page at a time; the client's fixed-stride pager assumes the same size.
 const upstreamSearchPageSize = 30
 
-// SearchIllusts serves every illust sort as one window of search.sample.pages
-// upstream pages starting at params.Offset, so all sorts share the same page
-// density (the client pages by a fixed stride of sample.pages*30). Pixiv-native
-// sorts (date_desc / date_asc / popular_desc) keep Pixiv's order. bookmarks_desc /
-// views_desc are synthetic: Pixiv's popularity sort is Premium-only, so the window
-// is fetched date_desc and ranked locally on counts every account already sees.
-// next_offset is the upstream offset where the next window begins, or null at the
-// true end of results.
+// popularTags are the bookmark-milestone tags Pixiv users add to popular works.
+// Adding one to a query only narrows it, so every match still fits the query.
+var popularTags = [...]string{"10000users入り", "5000users入り", "1000users入り"}
+
+// popularMinBookmarks drops works that carry a milestone tag they never reached.
+const popularMinBookmarks = 1000
+
+// SearchIllusts serves every illust sort in windows of search.sample.pages upstream
+// pages, so all sorts share one client stride (sample.pages*30). Pixiv-native sorts
+// (date_desc / date_asc / popular_desc) keep Pixiv's order. The synthetic ones work
+// the same for every account: bookmarks_desc / views_desc rank a date_desc window
+// locally, and popular_mix gathers popular works from several sources (fetchPopular).
+// next_offset is where the next window begins, or null at the true end of results.
 func (h *APIHandler) SearchIllusts(w http.ResponseWriter, r *http.Request, params SearchIllustsParams) {
 	if err := h.requireAuth(); err != nil {
 		WriteError(w, r, err)
 		return
 	}
-	sort := derefEnum(params.Sort)
-	ranked := isRankedSort(sort)
-	upstreamSort := pixivgo.Sort(sort)
-	if ranked {
-		upstreamSort = pixivgo.SortDateDesc
-	}
-
-	// Both live via atomic (Manager.Config() is boot-pinned). Clamp concurrency to
-	// [1, pages]: a wider limit can't help a window smaller than it.
+	// Both live via atomic (Manager.Config() is boot-pinned).
 	pages := max(int(h.searchSamplePages.Load()), 1)
-	concurrency := min(max(int(h.searchSampleConcurrency.Load()), 1), pages)
+	concurrency := max(int(h.searchSampleConcurrency.Load()), 1)
 	base := 0
 	if params.Offset != nil {
 		base = int(*params.Offset)
 	}
 
-	illusts, next, err := h.fetchIllustWindow(r.Context(), params, upstreamSort, base, pages, concurrency)
+	var illusts []pixivgo.IllustrationInfo
+	var next *int64
+	var err error
+	sort := derefEnum(params.Sort)
+	switch SearchSort(sort) {
+	case PopularMix:
+		illusts, next, err = h.fetchPopular(r.Context(), params, base, pages, concurrency)
+		rankDesc(illusts, func(il pixivgo.IllustrationInfo) int { return il.TotalBookmarks })
+	case BookmarksDesc:
+		illusts, next, err = h.fetchIllustWindow(r.Context(), params, pixivgo.SortDateDesc, base, pages, concurrency)
+		rankDesc(illusts, func(il pixivgo.IllustrationInfo) int { return il.TotalBookmarks })
+	case ViewsDesc:
+		illusts, next, err = h.fetchIllustWindow(r.Context(), params, pixivgo.SortDateDesc, base, pages, concurrency)
+		rankDesc(illusts, func(il pixivgo.IllustrationInfo) int { return il.TotalView })
+	default:
+		illusts, next, err = h.fetchIllustWindow(r.Context(), params, pixivgo.Sort(sort), base, pages, concurrency)
+	}
 	if err != nil {
 		WriteError(w, r, err)
 		return
 	}
-	if ranked {
-		field := func(il pixivgo.IllustrationInfo) int { return il.TotalBookmarks }
-		if sort == string(ViewsDesc) {
-			field = func(il pixivgo.IllustrationInfo) int { return il.TotalView }
-		}
-		// Stable, so ties keep date order.
-		slices.SortStableFunc(illusts, func(a, b pixivgo.IllustrationInfo) int {
-			return cmp.Compare(field(b), field(a)) // descending
-		})
-	}
 	writeJSON(w, http.StatusOK, IllustPage{Illusts: illusts, NextOffset: next})
 }
 
-// fetchIllustWindow fetches `pages` upstream search pages (sorted by upstreamSort)
-// at offsets base, base+30, ... in parallel, bounded by concurrency, and merges
-// them in offset order, deduped by illust id. Pixiv search offsets are
-// deterministic, so there's no need to walk next_url one page at a time.
-//
-// The merge stops at the tail: the first page that comes back empty or without a
-// next_url ends the results, and every later slot is ignored, including its error.
-// Offsets past the end of results (or past Pixiv's offset ceiling) may fail rather
-// than return empty, and that must not sink a window whose earlier pages hold the
-// real tail. An error before the tail is returned instead of a short window: the
-// client pages by a fixed offset stride, so a partial window would silently skip
-// offsets on the next page. Because a failing slot may lie past the tail, errors
-// don't cancel siblings; the window is small (bounded by search.sample.pages).
-//
-// The returned next offset is base + pages*30, or nil once the tail is reached.
-func (h *APIHandler) fetchIllustWindow(ctx context.Context, params SearchIllustsParams, upstreamSort pixivgo.Sort, base, pages, concurrency int) ([]pixivgo.IllustrationInfo, *int64, error) {
-	// Pre-sized slots: each goroutine writes its own index without locking, and
-	// the order is preserved for the in-order merge below.
-	type slot struct {
-		resp *pixivgo.SearchIllustrations
-		err  error
-	}
-	slots := make([]slot, pages)
+// rankDesc sorts by count, highest first. Stable, so ties keep their fetched order.
+func rankDesc(illusts []pixivgo.IllustrationInfo, count func(pixivgo.IllustrationInfo) int) {
+	slices.SortStableFunc(illusts, func(a, b pixivgo.IllustrationInfo) int {
+		return cmp.Compare(count(b), count(a))
+	})
+}
+
+// searchSlot is the outcome of one upstream page in a window.
+type searchSlot struct {
+	resp *pixivgo.SearchIllustrations
+	err  error
+}
+
+// hasNext reports whether the page fetched at offset points further ahead. An
+// empty page can; a next_url that doesn't move forward ends the results.
+func (s searchSlot) hasNext(offset int) bool {
+	next := pixiv.NextOffset(s.resp.NextURL)
+	return next != nil && *next > int64(offset)
+}
+
+// fetchSlots runs n upstream requests, at most concurrency at a time, and returns
+// their outcomes in order. A failure doesn't cancel the others: it may lie past the
+// end of results, where the caller ignores it.
+func (h *APIHandler) fetchSlots(ctx context.Context, n, concurrency int, fetch func(c *pixivgo.Client, i int) (*pixivgo.SearchIllustrations, error)) []searchSlot {
+	// Pre-sized: each goroutine writes its own index without locking.
+	slots := make([]searchSlot, n)
 	var g errgroup.Group
 	g.SetLimit(concurrency)
-	for i := range pages {
-		off := base + i*upstreamSearchPageSize
+	for i := range n {
 		g.Go(func() error {
-			p := searchIllustParams(params, upstreamSort, &off)
 			slots[i].resp, slots[i].err = pixiv.Call(ctx, h.svc, func(c *pixivgo.Client) (*pixivgo.SearchIllustrations, error) {
-				return c.SearchIllust(ctx, p)
+				return fetch(c, i)
 			})
 			return nil
 		})
 	}
 	_ = g.Wait() // goroutines report through their slots
+	return slots
+}
 
-	seen := make(map[int]struct{}, pages*upstreamSearchPageSize)
-	all := make([]pixivgo.IllustrationInfo, 0, pages*upstreamSearchPageSize)
-	for _, s := range slots {
+// illustSet collects works in order, keeping the first of each id.
+type illustSet struct {
+	seen map[int]struct{}
+	all  []pixivgo.IllustrationInfo
+}
+
+func newIllustSet(pages int) *illustSet {
+	n := pages * upstreamSearchPageSize
+	return &illustSet{seen: make(map[int]struct{}, n), all: make([]pixivgo.IllustrationInfo, 0, n)}
+}
+
+func (s *illustSet) add(il pixivgo.IllustrationInfo) {
+	id := il.ID.Int()
+	if _, dup := s.seen[id]; dup {
+		return
+	}
+	s.seen[id] = struct{}{}
+	s.all = append(s.all, il)
+}
+
+// fetchIllustWindow fetches `pages` upstream search pages (sorted by upstreamSort)
+// at offsets base, base+30, ... in parallel and merges them in offset order. Pixiv
+// search offsets are deterministic, so there's no need to walk next_url one page at
+// a time.
+//
+// The merge stops at the first page without a forward next_url and ignores every
+// later slot, including its error. Offsets past the end of results (or past Pixiv's
+// offset ceiling) may fail rather than return empty, and that must not sink a window
+// whose earlier pages hold the real tail. An error before the tail is returned
+// instead of a short window: the client pages by a fixed offset stride, so a partial
+// window would silently skip offsets on the next page.
+//
+// The returned next offset is base + pages*30, or nil once the tail is reached.
+func (h *APIHandler) fetchIllustWindow(ctx context.Context, params SearchIllustsParams, upstreamSort pixivgo.Sort, base, pages, concurrency int) ([]pixivgo.IllustrationInfo, *int64, error) {
+	offsetOf := func(i int) int { return base + i*upstreamSearchPageSize }
+	slots := h.fetchSlots(ctx, pages, concurrency, func(c *pixivgo.Client, i int) (*pixivgo.SearchIllustrations, error) {
+		return c.SearchIllust(ctx, searchIllustParams(params, params.Word, upstreamSort, offsetOf(i)))
+	})
+
+	set := newIllustSet(pages)
+	for i, s := range slots {
 		if s.err != nil {
 			return nil, nil, s.err
 		}
 		for _, il := range s.resp.Illusts {
-			id := il.ID.Int()
-			if _, dup := seen[id]; dup {
-				continue
-			}
-			seen[id] = struct{}{}
-			all = append(all, il)
+			set.add(il)
 		}
-		if len(s.resp.Illusts) == 0 || pixiv.NextOffset(s.resp.NextURL) == nil {
-			return all, nil, nil
+		if !s.hasNext(offsetOf(i)) {
+			return set.all, nil, nil
 		}
 	}
-	next := int64(base + pages*upstreamSearchPageSize)
-	return all, &next, nil
+	next := int64(offsetOf(pages))
+	return set.all, &next, nil
+}
+
+// fetchPopular gathers one window of popular works for any account. Its sources
+// form one endless row of upstream pages: Pixiv's popular preview first, then the
+// query narrowed by each of popularTags in turn, going one page deeper every round.
+// Each window takes the next `pages` of them, so windows never fetch the same page
+// twice. It takes at least four (the preview and every tag): with fewer, a window
+// could miss a tag and not know whether that tag has more.
+//
+// Each tag's results end on their own. Past its end a tag is ignored, as in
+// fetchIllustWindow; a tag that ended in an earlier window may answer a deeper
+// offset with a 400. Any other error fails the window.
+//
+// base counts in the shared client stride (pages*30), as does the returned next
+// offset, which is nil once every tag has ended.
+func (h *APIHandler) fetchPopular(ctx context.Context, params SearchIllustsParams, base, pages, concurrency int) ([]pixivgo.IllustrationInfo, *int64, error) {
+	stride := pages * upstreamSearchPageSize
+	window := base / stride
+	size := max(pages, 1+len(popularTags))
+	first := window * size
+	// Source 0 is the preview; source n >= 1 is a tag at an upstream offset.
+	tagSource := func(n int) (tag, offset int) {
+		return (n - 1) % len(popularTags), (n - 1) / len(popularTags) * upstreamSearchPageSize
+	}
+
+	slots := h.fetchSlots(ctx, size, concurrency, func(c *pixivgo.Client, i int) (*pixivgo.SearchIllustrations, error) {
+		if first+i == 0 {
+			return c.SearchPopularPreviewIllust(ctx, popularPreviewParams(params))
+		}
+		tag, offset := tagSource(first + i)
+		return c.SearchIllust(ctx, searchIllustParams(params, params.Word+" "+popularTags[tag], pixivgo.SortDateDesc, offset))
+	})
+
+	set := newIllustSet(size)
+	var ended [len(popularTags)]bool
+	for i, s := range slots {
+		if first+i == 0 {
+			if s.err != nil {
+				return nil, nil, s.err
+			}
+			for _, il := range s.resp.Illusts {
+				set.add(il)
+			}
+			continue
+		}
+		tag, offset := tagSource(first + i)
+		if ended[tag] {
+			continue
+		}
+		if s.err != nil {
+			if offset > 0 && isUpstreamBadRequest(s.err) {
+				ended[tag] = true
+				continue
+			}
+			return nil, nil, s.err
+		}
+		for _, il := range s.resp.Illusts {
+			if il.TotalBookmarks >= popularMinBookmarks {
+				set.add(il)
+			}
+		}
+		ended[tag] = !s.hasNext(offset)
+	}
+	if !slices.Contains(ended[:], false) {
+		return set.all, nil, nil
+	}
+	next := int64((window + 1) * stride)
+	return set.all, &next, nil
+}
+
+func isUpstreamBadRequest(err error) bool {
+	pe, ok := errors.AsType[*pixivgo.PixivError](err)
+	return ok && pe.StatusCode == http.StatusBadRequest
 }
 
 func (h *APIHandler) SearchUsers(w http.ResponseWriter, r *http.Request, params SearchUsersParams) {
@@ -149,19 +262,11 @@ func (h *APIHandler) SearchUsers(w http.ResponseWriter, r *http.Request, params 
 	})
 }
 
-// isRankedSort reports whether s is one of the synthetic local-ranking sorts
-// (bookmarks_desc / views_desc) the server fulfills by ranking a
-// date_desc window locally, rather than forwarding the sort to Pixiv.
-func isRankedSort(s string) bool {
-	return s == string(BookmarksDesc) || s == string(ViewsDesc)
-}
-
-// searchIllustParams maps our query params to pixivgo's. The caller supplies the
-// upstream sort (the requested one, or date_desc for ranked sorts) and the offset
-// of one upstream page within the window.
-func searchIllustParams(params SearchIllustsParams, sort pixivgo.Sort, offset *int) pixivgo.SearchIllustParams {
+// searchIllustParams maps our query params to pixivgo's for one upstream page. The
+// caller supplies what synthetic sorts change: the word, the sort and the offset.
+func searchIllustParams(params SearchIllustsParams, word string, sort pixivgo.Sort, offset int) pixivgo.SearchIllustParams {
 	return pixivgo.SearchIllustParams{
-		Word:         params.Word,
+		Word:         word,
 		SearchTarget: pixivgo.SearchTarget(derefEnum(params.SearchTarget)),
 		Sort:         sort,
 		Duration:     durationOpt(params.Duration),
@@ -169,17 +274,30 @@ func searchIllustParams(params SearchIllustsParams, sort pixivgo.Sort, offset *i
 		EndDate:      params.EndDate,
 		Filter:       pixivgo.Filter(derefEnum(params.ClientMode)),
 		SearchAIType: excludeAIOpt(params.ExcludeAi),
-		Offset:       offset,
+		Offset:       &offset,
+	}
+}
+
+func popularPreviewParams(params SearchIllustsParams) pixivgo.SearchPopularPreviewIllustParams {
+	return pixivgo.SearchPopularPreviewIllustParams{
+		Word:         params.Word,
+		SearchTarget: pixivgo.SearchTarget(derefEnum(params.SearchTarget)),
+		Duration:     durationOpt(params.Duration),
+		StartDate:    params.StartDate,
+		EndDate:      params.EndDate,
+		Filter:       pixivgo.Filter(derefEnum(params.ClientMode)),
+		SearchAIType: excludeAIOpt(params.ExcludeAi),
 	}
 }
 
 // userSearchSort maps the shared SearchSort to a value valid for user search.
-// bookmarks_desc/views_desc are illust-only synthetic sorts (the UI doesn't
-// offer them for users); if one slips through, fall back to date_desc so we
-// never hand Pixiv's user-search endpoint a token it would reject.
+// The synthetic sorts are illust-only (the UI doesn't offer them for users); if one
+// slips through, fall back to date_desc so we never hand Pixiv's user-search
+// endpoint a token it would reject.
 func userSearchSort(p *SearchSort) string {
 	sort := derefEnum(p)
-	if isRankedSort(sort) {
+	switch SearchSort(sort) {
+	case PopularMix, BookmarksDesc, ViewsDesc:
 		return string(DateDesc)
 	}
 	return sort

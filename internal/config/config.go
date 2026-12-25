@@ -140,9 +140,9 @@ func (c ImageCacheConfig) MaxBytes() int64 { return c.MaxSizeMB << 20 }
 // SearchConfig groups search-behavior settings. Sample.Pages is the illust search
 // window size: for every illust sort, one search page shows Sample.Pages*30 works
 // and the pager steps to the next disjoint window. Pixiv-native sorts keep Pixiv's
-// order; Pixiv's popularity sort (popular_desc) is Premium-only, so the synthetic
-// bookmarks_desc / views_desc sorts approximate it for any account by fetching the
-// window date-sorted and ranking it locally on total_bookmarks / total_view.
+// order. The synthetic sorts work for any account: bookmarks_desc / views_desc rank
+// a date-sorted window locally, and popular_mix spends the same number of requests
+// on Pixiv's popular preview and bookmark-milestone tags (at least 4, one per source).
 // Sample.Concurrency bounds how many of a window's upstream pages are fetched in
 // parallel (the page offsets are deterministic +30 steps, so the window can be
 // fanned out instead of walked one-by-one). User search is unaffected. The key

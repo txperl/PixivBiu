@@ -62,7 +62,9 @@ Open operations include health, the auth/onboarding surface, the image proxy, sy
 
 Pixiv-backed pagination returns `next_offset` or `next_max_bookmark_id`; send non-null continuation values back unchanged. Null means the end. Downloads use `page`/`per_page`, newest-first ordering, a filtered total, and global active/done counts.
 
-Illust search serves every sort as a window of several upstream pages fetched in parallel; window size and bounded parallelism come from `search.sample.*`. The merge stops at the first short page, so errors past the end of results don't fail the window, while an error before it does (the client pages by a fixed offset stride). Native sorts keep Pixiv's order. Bookmark/view-count sorts fetch the window date-ordered and rank it locally; they are approximations, not Pixiv Premium popularity sorting or a global ranking.
+Illust search fetches several upstream pages in parallel for each result page. Settings under `search.sample.*` control the window size and concurrency. The merge continues through short or empty pages while `next_url` points to a higher offset. Errors past the end are ignored. Earlier errors fail the window because the client's fixed stride would otherwise skip results. Native sorts keep Pixiv's order. Bookmark and view counts rank only the current window of newest-first results. `popular_desc` is Pixiv's own popularity order and needs Premium.
+
+`popular_mix` finds popular works of any age for every account, Premium or not. Its sources form one row of upstream pages: Pixiv's popular preview, then the query with `10000users入り`, `5000users入り` and `1000users入り` added in turn, one page deeper each round. Each window takes the next `search.sample.pages` of them, at least four so that every tag is always covered. Tagged works under 1,000 bookmarks are dropped because milestone tags are user-made and often wrong; the rest are deduplicated and ranked by bookmarks within the window. Paging ends once every tag has run out, so a niche tag may show only the preview's couple of dozen works.
 
 ### Bookmark tags
 

@@ -14,7 +14,7 @@ import {
     DEFAULT_SEARCH_ILLUST_SORT,
     DEFAULT_SEARCH_TARGET,
     DEFAULT_SEARCH_USER_SORT,
-    isRankedSearchSort,
+    isSyntheticSearchSort,
     SEARCH_DURATIONS,
     SEARCH_ILLUST_SORTS,
     SEARCH_PAGE_SIZE,
@@ -54,7 +54,7 @@ function readTarget(sp: URLSearchParams): SearchTarget {
 
 function readSortParam(sp: URLSearchParams): SearchSort | undefined {
     const v = sp.get("sort");
-    // Validate against the illust superset (includes the synthetic ranked sorts);
+    // Validate against the illust superset (includes the synthetic sorts);
     // returns undefined when absent/invalid so the caller applies the per-mode default.
     return (SEARCH_ILLUST_SORTS as readonly string[]).includes(v ?? "") ? (v as SearchSort) : undefined;
 }
@@ -101,16 +101,16 @@ function SearchResults({ keyword }: SearchResultsProps) {
 
     const type = readType(searchParams);
     const target = readTarget(searchParams);
-    // Illust defaults to "Most bookmarked" (ranked, works for any account); user
-    // search has no ranked sorts and defaults to newest-first.
+    // Illust defaults to most bookmarked on the page; user search has no synthetic
+    // sorts and defaults to newest-first.
     const defaultSort = type === "user" ? DEFAULT_SEARCH_USER_SORT : DEFAULT_SEARCH_ILLUST_SORT;
-    // bookmarks_desc / views_desc are illust-only synthetic sorts: in user mode a
-    // ranked sort from the URL is normalized to the mode default so the user
-    // query/cache key, the active-filter count, and the sort control all agree; the
-    // raw URL param is left untouched so it stays active when switching back to illust.
+    // The synthetic sorts are illust-only: in user mode one from the URL is normalized
+    // to the mode default so the user query/cache key, the active-filter count, and the
+    // sort control all agree; the raw URL param is left untouched so it stays active
+    // when switching back to illust.
     const rawSort = readSortParam(searchParams);
     const sort: SearchSort =
-        type === "user" && rawSort && isRankedSearchSort(rawSort) ? defaultSort : (rawSort ?? defaultSort);
+        type === "user" && rawSort && isSyntheticSearchSort(rawSort) ? defaultSort : (rawSort ?? defaultSort);
     const duration = readDuration(searchParams);
     const startDate = readDateParam(searchParams, "start_date");
     const endDate = readDateParam(searchParams, "end_date");
@@ -261,7 +261,16 @@ function SearchResults({ keyword }: SearchResultsProps) {
     }, [keyword, activeQuery.isSuccess, pushHistory]);
 
     const onTabChange = (v: "illust" | "user") => patch({ type: v === "illust" ? undefined : "user" });
-    const noResults = <EmptyState icon={SearchIcon} title={m.search_no_results_title({ word: keyword })} />;
+    const noResults = (
+        <EmptyState
+            icon={SearchIcon}
+            title={
+                activeQuery.data?.next_offset != null
+                    ? m.search_empty_page_title()
+                    : m.search_no_results_title({ word: keyword })
+            }
+        />
+    );
 
     const onJumpPage = (p: number) => {
         patch({ page: p === 1 ? undefined : String(p) }, false);
