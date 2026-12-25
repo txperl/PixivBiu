@@ -71,8 +71,8 @@ func (h *APIHandler) SearchIllusts(w http.ResponseWriter, r *http.Request, param
 // them in offset order, deduped by illust id. Pixiv search offsets are
 // deterministic, so there's no need to walk next_url one page at a time.
 //
-// The merge stops at the tail: the first page that comes back empty or without a
-// next_url ends the results, and every later slot is ignored, including its error.
+// An empty page can still point to more results. Stop at the first page without
+// a forward next_url and ignore every later slot, including its error.
 // Offsets past the end of results (or past Pixiv's offset ceiling) may fail rather
 // than return empty, and that must not sink a window whose earlier pages hold the
 // real tail. An error before the tail is returned instead of a short window: the
@@ -105,7 +105,7 @@ func (h *APIHandler) fetchIllustWindow(ctx context.Context, params SearchIllusts
 
 	seen := make(map[int]struct{}, pages*upstreamSearchPageSize)
 	all := make([]pixivgo.IllustrationInfo, 0, pages*upstreamSearchPageSize)
-	for _, s := range slots {
+	for i, s := range slots {
 		if s.err != nil {
 			return nil, nil, s.err
 		}
@@ -117,7 +117,8 @@ func (h *APIHandler) fetchIllustWindow(ctx context.Context, params SearchIllusts
 			seen[id] = struct{}{}
 			all = append(all, il)
 		}
-		if len(s.resp.Illusts) == 0 || pixiv.NextOffset(s.resp.NextURL) == nil {
+		offset := int64(base + i*upstreamSearchPageSize)
+		if next := pixiv.NextOffset(s.resp.NextURL); next == nil || *next <= offset {
 			return all, nil, nil
 		}
 	}

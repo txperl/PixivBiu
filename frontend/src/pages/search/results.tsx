@@ -261,7 +261,16 @@ function SearchResults({ keyword }: SearchResultsProps) {
     }, [keyword, activeQuery.isSuccess, pushHistory]);
 
     const onTabChange = (v: "illust" | "user") => patch({ type: v === "illust" ? undefined : "user" });
-    const noResults = <EmptyState icon={SearchIcon} title={m.search_no_results_title({ word: keyword })} />;
+    const noResults = (
+        <EmptyState
+            icon={SearchIcon}
+            title={
+                activeQuery.data?.next_offset != null
+                    ? m.search_empty_page_title()
+                    : m.search_no_results_title({ word: keyword })
+            }
+        />
+    );
 
     const onJumpPage = (p: number) => {
         patch({ page: p === 1 ? undefined : String(p) }, false);

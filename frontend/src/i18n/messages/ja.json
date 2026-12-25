@@ -148,6 +148,7 @@
     "search_trending_daily": "デイリーランキング",
     "search_trending_error": "おすすめの取得に失敗しました。ページを再読み込みしてください",
     "search_no_results_title": "「{word}」に一致する結果がありません",
+    "search_empty_page_title": "このページに検索結果はありません。次のページに進めます",
     "search_bar_search": "検索",
     "search_bar_placeholder": "作品、作者、タグを検索…",
     "search_bookmark_private": "非公開",

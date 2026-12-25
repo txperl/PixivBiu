@@ -17,9 +17,10 @@ import (
 // searchPage is one stubbed upstream /v1/search/illust response: works as
 // "id:bookmarks" pairs, whether it carries a next_url, or an HTTP error status.
 type searchPage struct {
-	works  []string
-	more   bool
-	status int
+	works   []string
+	more    bool
+	nextURL string // optional override for malformed or stale continuations
+	status  int
 }
 
 type searchStub struct {
@@ -50,7 +51,9 @@ func (s *searchStub) serve(w http.ResponseWriter, r *http.Request) {
 		illusts = append(illusts, fmt.Sprintf(`{"id":%s,"total_bookmarks":%s,"total_view":%s}`, id, bm, id))
 	}
 	next := "null"
-	if page.more {
+	if page.nextURL != "" {
+		next = strconv.Quote(page.nextURL)
+	} else if page.more {
 		next = fmt.Sprintf(`"https://app-api.pixiv.net/v1/search/illust?offset=%d"`, off+upstreamSearchPageSize)
 	}
 	fmt.Fprintf(w, `{"illusts":[%s],"next_url":%s}`, strings.Join(illusts, ","), next)
@@ -177,6 +180,43 @@ func TestSearchIllustsRankedSortReRanksDateWindow(t *testing.T) {
 }
 
 func TestSearchIllustsWindowTail(t *testing.T) {
+	t.Run("empty page with continuation keeps later results", func(t *testing.T) {
+		stub := &searchStub{pages: map[int]searchPage{
+			0:  {works: []string{"1:5"}, more: true},
+			30: {more: true},
+			60: {works: []string{"2:9"}, more: true},
+		}}
+		res := doSearch(t, stub, 3, 2, "&sort=popular_desc")
+		assertIDs(t, res.ids, []int{1, 2})
+		assertNext(t, res.next, 90)
+	})
+	t.Run("empty page at window boundary keeps next offset", func(t *testing.T) {
+		stub := &searchStub{pages: map[int]searchPage{
+			60: {works: []string{"3:1"}, more: true},
+			90: {more: true},
+		}}
+		res := doSearch(t, stub, 2, 2, "&sort=bookmarks_desc&offset=60")
+		assertIDs(t, res.ids, []int{3})
+		assertNext(t, res.next, 120)
+	})
+	t.Run("empty window can still have a next page", func(t *testing.T) {
+		stub := &searchStub{pages: map[int]searchPage{0: {more: true}}}
+		res := doSearch(t, stub, 1, 1, "&sort=popular_desc")
+		assertIDs(t, res.ids, nil)
+		assertNext(t, res.next, 30)
+	})
+	t.Run("empty page without forward progress ends results", func(t *testing.T) {
+		for _, nextURL := range []string{"", "?offset=90", "?offset=60"} {
+			stub := &searchStub{pages: map[int]searchPage{
+				60:  {works: []string{"1:5"}, more: true},
+				90:  {nextURL: nextURL},
+				120: {status: http.StatusBadRequest},
+			}}
+			res := doSearch(t, stub, 3, 2, "&sort=popular_desc&offset=60")
+			assertIDs(t, res.ids, []int{1})
+			assertNext(t, res.next, -1)
+		}
+	})
 	t.Run("short tail closes paging", func(t *testing.T) {
 		stub := &searchStub{pages: map[int]searchPage{
 			0:  {works: []string{"1:0"}, more: true},
