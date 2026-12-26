@@ -374,7 +374,7 @@ async function prepare() {
     fs.cpSync(source, path.join(clone, file), { verbatimSymlinks: true });
   }
   await git("add", "-A");
-  await git("commit", "-qm", "feat(release): publish core and desktop as one release");
+  await git("commit", "--allow-empty", "-qm", "feat(release): publish core and desktop as one release");
   const goreleaser = path.join(clone, ".goreleaser.yaml");
   const marker = '      - -X main.updateTrustedKeysRaw={{ envOrDefault "UPDATE_PUBLIC_KEYS" "" }}\n';
   const config = fs.readFileSync(goreleaser, "utf8");
