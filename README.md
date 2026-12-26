@@ -18,7 +18,8 @@ An open-source Pixiv browser and downloader, for desktop or server.
 - Browse: a full client experience, with illusts, users, rankings, bookmarks, follows and more
 - Filter: quickly narrow lists by bookmarks, views, tags, type and more
 - Download: original-quality downloads in bulk, of single images, multi-page works, ugoira and more
-- Desktop & server: all platforms, with Windows, macOS and Linux packages
+- Schedule: automatic downloads on a schedule, from followed artists' new works, bookmarks, rankings or a single artist
+- Desktop & server: all platforms, with desktop and server packages for Windows, macOS and Linux
 
 ## Usage
 
