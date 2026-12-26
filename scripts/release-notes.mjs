@@ -17,10 +17,10 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 // Markers fence the changelog inside a GitHub release body so the updaters can
-// extract it from the Releases API without the rest of the page. The plain pair
-// holds English, the only one older apps read; each translation has a pair
-// naming its locale. Mirrored in desktop/src/release-notes.ts and
-// internal/update/checker.go.
+// extract it from the Releases API without the rest of the page. They hold
+// English, the only language the page shows and older apps read; translations
+// travel in comments (commentTranslation). Mirrored in
+// desktop/src/release-notes.ts and internal/update/checker.go.
 export const changelogStartMarker = "<!-- pixivbiu:changelog:start -->";
 export const changelogEndMarker = "<!-- pixivbiu:changelog:end -->";
 
@@ -88,11 +88,15 @@ export function renderChangelog({ highlights = "", commits = [], initial = false
   return `${sections.join("\n\n")}\n`;
 }
 
-// fenceChangelog wraps a changelog in the markers the updaters extract: the
-// plain pair for English, or a translation's own.
-export function fenceChangelog(changelog, locale) {
-  const marker = (plain) => (locale ? plain.replace("changelog:", `changelog:${locale}:`) : plain);
-  return `${marker(changelogStartMarker)}\n\n${changelog.trim()}\n\n${marker(changelogEndMarker)}\n`;
+// fenceChangelog wraps the English changelog in the markers the updaters extract.
+export function fenceChangelog(changelog) {
+  return `${changelogStartMarker}\n\n${changelog.trim()}\n\n${changelogEndMarker}\n`;
+}
+
+// commentTranslation carries a translated changelog inside an HTML comment: the
+// updaters read it from the release body, and the page doesn't show it.
+export function commentTranslation(changelog, locale) {
+  return `<!-- pixivbiu:changelog:${locale}\n\n${changelog.trim()}\n\n-->\n`;
 }
 
 // The app's own locales and group labels, so a written changelog can neither
@@ -151,8 +155,8 @@ export function readChangelog(tag, cwd = process.cwd()) {
     const file = `docs/changelog/${tag}/${locale}.md`;
     const markdown = fs.readFileSync(path.join(cwd, file), "utf8").replaceAll("\r\n", "\n").trim();
     if (!markdown) throw new Error(`${file} is empty`);
-    // A comment could close the fence around the changelog early.
-    if (markdown.includes("<!--")) throw new Error(`${file} must not contain HTML comments`);
+    // A comment could end the fence or the comment around the changelog early.
+    if (/<!--|-->/.test(markdown)) throw new Error(`${file} must not contain HTML comments`);
     try {
       outlines[locale] = outline(markdown, locale);
     } catch (error) {

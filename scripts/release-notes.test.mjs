@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 import {
   changelogEndMarker,
   changelogStartMarker,
+  commentTranslation,
   fenceChangelog,
   changelogLocales,
   generateChangelog,
@@ -67,11 +68,11 @@ test("dependency bumps collapse into one Fixed line", () => {
   );
 });
 
-test("fenced changelog uses the updaters' markers", () => {
+test("the changelog and its translations use the updaters' markers", () => {
   assert.equal(fenceChangelog("- A\n"), `${changelogStartMarker}\n\n- A\n\n${changelogEndMarker}\n`);
   assert.equal(
-    fenceChangelog("- 甲\n", "zh-CN"),
-    "<!-- pixivbiu:changelog:zh-CN:start -->\n\n- 甲\n\n<!-- pixivbiu:changelog:zh-CN:end -->\n",
+    commentTranslation("- 甲\n", "zh-CN"),
+    "<!-- pixivbiu:changelog:zh-CN\n\n- 甲\n\n-->\n",
   );
 });
 
@@ -117,6 +118,7 @@ test("a written changelog must match across languages", (t) => {
     [{ ja: valid.ja.replace("- B\n", "") }, /ja\.md has highlights, New \(1\), Fixed \(1\); en\.md has highlights, New \(2\), Fixed \(1\)/],
     [{ ja: valid.ja.replace("Lead (ja).\n\n", "") }, /ja\.md has New \(2\)/],
     [{ ja: `${valid.ja}\n${changelogEndMarker}\n` }, /must not contain HTML comments/],
+    [{ ja: `${valid.ja}\n-->\n` }, /must not contain HTML comments/],
   ]) {
     write({ ...valid, ...override });
     assert.throws(read, message);

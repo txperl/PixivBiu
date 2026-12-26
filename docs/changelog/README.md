@@ -1,6 +1,6 @@
 # Changelogs
 
-A release's changelog lives in `docs/changelog/<tag>/`, one file per UI language: `en.md`, `zh-CN.md`, `zh-TW.md`, `ja.md`. The app shows the one matching its language, and the GitHub release page carries them all. A release without a directory gets an English changelog generated from its commits.
+A release's changelog lives in `docs/changelog/<tag>/`, one file per UI language: `en.md`, `zh-CN.md`, `zh-TW.md`, `ja.md`. The app shows the one matching its language, and the GitHub release page shows the English one with links to `zh-CN.md` and `ja.md`. A release without a directory gets an English changelog generated from its commits.
 
 ## Format
 

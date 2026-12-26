@@ -311,8 +311,8 @@ jobs:
   # Flip the draft live only after every platform uploaded, the draft holds
   # exactly the expected core and desktop assets, and the updater metadata
   # references those exact filenames and embeds the changelog. The body is
-  # rendered from the same verified names: changelog and translations, then the
-  # download table.
+  # rendered from the same verified names: changelog, download table, and the
+  # translations the updaters read.
   publish:
     name: Publish
     needs: desktop

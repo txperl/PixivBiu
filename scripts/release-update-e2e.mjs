@@ -36,7 +36,7 @@ import os from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { changelogLocales, fenceChangelog, groupLabels, readChangelog } from "./release-notes.mjs";
+import { changelogLocales, commentTranslation, fenceChangelog, groupLabels, readChangelog } from "./release-notes.mjs";
 
 const require = createRequire(import.meta.url);
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -616,7 +616,7 @@ async function cutRelease(tag) {
   assert.equal(release.draft, false);
   assert.equal(release.name, tag);
   assert.equal(repoState(MAIN).latest, tag);
-  assert.ok(release.body.startsWith("<!-- pixivbiu:changelog:start -->"));
+  assert.match(release.body, /^(?:\*\*English\*\* · .+\n\n)?<!-- pixivbiu:changelog:start -->/);
   assert.match(release.body, /## Download\n\n\| Platform \| Core \| Desktop \|/);
   const bridged = findRelease(LEGACY, tag);
   assert.equal(bridged.draft, false);
@@ -630,7 +630,7 @@ async function cutRelease(tag) {
   const written = readChangelog(tag, clone) ?? { en: notes };
   const localized = Object.fromEntries(Object.entries(written).map(([locale, text]) => [locale, text.trim()]));
   assert.equal(notes.trim(), localized.en, "latest*.yml and the first fence carry the English changelog");
-  for (const [locale, text] of Object.entries(localized)) assert.ok(release.body.includes(fenceChangelog(text, locale === "en" ? undefined : locale)), `the release page has the ${locale} changelog`);
+  for (const [locale, text] of Object.entries(localized)) assert.ok(release.body.includes(locale === "en" ? fenceChangelog(text) : commentTranslation(text, locale)), `the release body has the ${locale} changelog`);
   fs.writeFileSync(path.join(reports, `release-body-${tag}.md`), release.body);
   fs.writeFileSync(path.join(reports, `changelog-${tag}.md`), notes);
   json(path.join(reports, `release-assets-${tag}.json`), [...release.assets.keys()].sort());
