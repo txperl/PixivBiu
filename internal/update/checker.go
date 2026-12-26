@@ -237,17 +237,17 @@ func applicableVersion(r *ghRelease, floor int) (string, bool) {
 }
 
 // Release bodies published since the shared notes generator fence their
-// display-ready changelog with these markers: English in the plain pair, each
-// translation in a pair naming its locale (see translatedNotes). Mirrored in
+// display-ready English changelog with these markers and carry each translation
+// in an HTML comment (see translatedNotes). Mirrored in
 // scripts/release-notes.mjs (which writes them) and desktop/src/release-notes.ts.
 const (
 	changelogStart = "<!-- pixivbiu:changelog:start -->"
 	changelogEnd   = "<!-- pixivbiu:changelog:end -->"
 )
 
-// translationStartRe matches the marker that opens a translated changelog, e.g.
-// "<!-- pixivbiu:changelog:zh-CN:start -->".
-var translationStartRe = regexp.MustCompile(`<!-- pixivbiu:changelog:([A-Za-z0-9-]+):start -->`)
+// translationRe matches the comment holding a translated changelog: its locale
+// on the opening line, e.g. "<!-- pixivbiu:changelog:zh-CN", then the markdown.
+var translationRe = regexp.MustCompile(`(?s)<!-- pixivbiu:changelog:([A-Za-z0-9-]+)\r?\n(.*?)-->`)
 
 // Patterns that turn a legacy GoReleaser release body (published before the
 // markers) into the same display format. The app is the single authority for
@@ -302,17 +302,12 @@ func displayNotes(body string) string {
 }
 
 // translatedNotes returns a release body's translated changelogs by locale. The
-// locales come from the markers, so a new one needs no change here.
+// locales come from the comments, so a new one needs no change here.
 func translatedNotes(body string) map[string]string {
 	notes := map[string]string{}
-	for _, m := range translationStartRe.FindAllStringSubmatchIndex(body, -1) {
-		locale, rest := body[m[2]:m[3]], body[m[1]:]
-		end := strings.Index(rest, "<!-- pixivbiu:changelog:"+locale+":end -->")
-		if end < 0 {
-			continue
-		}
-		if text := strings.TrimSpace(rest[:end]); text != "" {
-			notes[locale] = text
+	for _, m := range translationRe.FindAllStringSubmatch(body, -1) {
+		if text := strings.TrimSpace(m[2]); text != "" {
+			notes[m[1]] = text
 		}
 	}
 	return notes

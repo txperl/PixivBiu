@@ -3,14 +3,15 @@
 // The release page of one PixivBiu version (.github/workflows/release.yml):
 // one vX.Y.Z tag publishes the core archives, the desktop installers, and their
 // update metadata together, titled by the tag alone. This script verifies the
-// draft holds exactly the expected assets and renders its body: the fenced changelog
-// and its translations (scripts/release-notes.mjs) followed by a download table
-// built from the same asset names it verified.
+// draft holds exactly the expected assets and renders its body: the English
+// changelog, linking to its translations, followed by a download table built from
+// the same asset names it verified. The translations also travel in the body,
+// unseen, for the updaters (scripts/release-notes.mjs).
 
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { fenceChangelog, readChangelog, releaseTagPattern } from "./release-notes.mjs";
+import { commentTranslation, fenceChangelog, readChangelog, releaseTagPattern } from "./release-notes.mjs";
 
 const repositoryPattern = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const metadataNames = ["latest-mac.yml", "latest.yml", "latest-linux.yml"];
@@ -98,14 +99,15 @@ const productNote = [
   "> **Core** 拥有完整前后端功能，适合轻量、可控、服务器的使用需求；**Desktop** 是对 Core 使用的封装，功能上与 Core 完全相同，适合桌面系统使用。",
 ].join("\n");
 
-// Translations fold under their own names, below the English changelog.
-const localeNames = { "zh-CN": "简体中文", "zh-TW": "繁體中文", ja: "日本語" };
+// The language line of the READMEs, in the same languages, linking to the
+// changelog files of this tag. Every translation reaches the app regardless.
+const linkedLocales = { "zh-CN": "简体中文", ja: "日本語" };
 
-function renderTranslations(translations) {
-  return Object.entries(translations).flatMap(([locale, changelog]) => {
-    if (!localeNames[locale]) throw new Error(`no display name for changelog locale ${JSON.stringify(locale)}`);
-    return ["<details>", `<summary>${localeNames[locale]}</summary>`, "", fenceChangelog(changelog, locale), "</details>", ""];
-  });
+function renderLanguages(info, repository) {
+  const links = Object.entries(linkedLocales).map(
+    ([locale, name]) => `[${name}](https://github.com/${repository}/blob/${info.tag}/docs/changelog/${info.tag}/${locale}.md)`,
+  );
+  return ["**English**", ...links].join(" · ");
 }
 
 function assertRepository(repository) {
@@ -137,9 +139,10 @@ export function renderReleaseBody(info, repository, changelog, translations = {}
   });
   const image = `ghcr.io/${repository.split("/")[0].toLowerCase()}/pixivbiu:${info.version}`;
 
+  const locales = Object.keys(translations);
   return [
+    ...(locales.length > 0 ? [renderLanguages(info, repository), ""] : []),
     fenceChangelog(changelog),
-    ...renderTranslations(translations),
     // GitHub gives release headings no ids; this anchor lets links such as
     // /releases/latest#user-content-download land on the table.
     '<a id="download"></a>',
@@ -153,6 +156,7 @@ export function renderReleaseBody(info, repository, changelog, translations = {}
     "",
     productNote,
     "",
+    ...locales.map((locale) => commentTranslation(translations[locale], locale)),
   ].join("\n");
 }
 

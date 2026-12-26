@@ -8,13 +8,13 @@
 
 import type { ReleaseNote } from "./update-types";
 
-// Must match scripts/release-notes.mjs, whose markers scripts/release.mjs
-// fences the changelog with in each GitHub release body: English in the plain
-// pair, each translation in a pair naming its locale.
+// Must match scripts/release-notes.mjs, which scripts/release.mjs writes each
+// GitHub release body with: English fenced by these markers, each translation
+// in an HTML comment naming its locale.
 export const CHANGELOG_START = "<!-- pixivbiu:changelog:start -->";
 export const CHANGELOG_END = "<!-- pixivbiu:changelog:end -->";
 
-const TRANSLATION_START = /<!-- pixivbiu:changelog:([A-Za-z0-9-]+):start -->/g;
+const TRANSLATION = /<!-- pixivbiu:changelog:([A-Za-z0-9-]+)\r?\n([\s\S]*?)-->/g;
 
 export interface GitHubRelease {
     tag_name: string;
@@ -50,22 +50,17 @@ function compare(a: ParsedVersion, b: ParsedVersion): number {
     return 0;
 }
 
-function section(body: string, from: number, end: string): string | undefined {
-    const to = body.indexOf(end, from);
-    return to < 0 ? undefined : body.slice(from, to).trim() || undefined;
-}
-
 // extractNotes returns the changelog of a release body by locale, or undefined
 // for releases published before the markers existed. English is always present.
 export function extractNotes(body: string | null | undefined): Record<string, string> | undefined {
     const start = body?.indexOf(CHANGELOG_START) ?? -1;
     if (!body || start < 0) return undefined;
-    const en = section(body, start + CHANGELOG_START.length, CHANGELOG_END);
+    const end = body.indexOf(CHANGELOG_END, start);
+    const en = end < 0 ? "" : body.slice(start + CHANGELOG_START.length, end).trim();
     if (!en) return undefined;
     const notes: Record<string, string> = {};
-    for (const match of body.matchAll(TRANSLATION_START)) {
-        const locale = match[1] as string;
-        const text = section(body, match.index + match[0].length, `<!-- pixivbiu:changelog:${locale}:end -->`);
+    for (const [, locale = "", markdown = ""] of body.matchAll(TRANSLATION)) {
+        const text = markdown.trim();
         if (text) notes[locale] = text;
     }
     return { ...notes, en };

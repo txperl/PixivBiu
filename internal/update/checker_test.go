@@ -349,14 +349,14 @@ func TestCheckCollectsNotesAcrossVersions(t *testing.T) {
 // version carries the locales it was published with, and an unterminated or
 // empty one is dropped without affecting the rest.
 func TestCheckReadsTranslatedNotes(t *testing.T) {
-	fence := func(locale, text string) string {
-		return "<!-- pixivbiu:changelog:" + locale + ":start -->\n\n" + text + "\n\n<!-- pixivbiu:changelog:" + locale + ":end -->\n"
+	comment := func(locale, text string) string {
+		return "<!-- pixivbiu:changelog:" + locale + "\n\n" + text + "\n\n-->\n\n"
 	}
 	english := func(text string) string { return changelogStart + "\n\n" + text + "\n\n" + changelogEnd + "\n\n" }
 	s := newTestService(t, "3.0.0", "stable", []ghRelease{
 		withAssets(ghRelease{TagName: "v3.2.0", Body: english("- Two") +
-			"<details>\n<summary>简体中文</summary>\n\n" + fence("zh-CN", "- 二") + "\n</details>\n\n" + fence("ja", "- に") +
-			fence("fr", "") + "<!-- pixivbiu:changelog:zh-TW:start -->\n\n- 未完\n\n## Download"}),
+			"## Download\n\n" + comment("zh-CN", "- 二") + strings.ReplaceAll(comment("ja", "- に"), "\n", "\r\n") +
+			comment("fr", "") + "<!-- pixivbiu:changelog:zh-TW\n\n- 未完"}),
 		{TagName: "v3.1.0", Body: english("- One") + "## Download"},
 	})
 	st, err := s.Check(context.Background())
