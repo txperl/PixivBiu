@@ -1,0 +1,132 @@
+comments:
+  get:
+    operationId: listIllustComments
+    summary: Read an artwork's top-level comments
+    tags: [illusts]
+    parameters:
+      - $ref: '../openapi.yaml#/components/parameters/IllustIdPath'
+      - $ref: '../openapi.yaml#/components/parameters/OffsetQuery'
+    responses: &page
+      '200':
+        description: Comment page.
+        content:
+          application/json:
+            schema: { $ref: '../openapi.yaml#/components/schemas/CommentPage' }
+      '400': { $ref: '../openapi.yaml#/components/responses/BadRequest' }
+      '401': { $ref: '../openapi.yaml#/components/responses/Unauthenticated' }
+      '403': { $ref: '../openapi.yaml#/components/responses/Forbidden' }
+      '404': { $ref: '../openapi.yaml#/components/responses/NotFound' }
+      '502': { $ref: '../openapi.yaml#/components/responses/Upstream' }
+  post:
+    operationId: addIllustComment
+    summary: Publish a comment or reply
+    description: Requires X-PixivBiu-App. Do not automatically retry an uncertain result.
+    tags: [illusts]
+    parameters:
+      - $ref: '../openapi.yaml#/components/parameters/IllustIdPath'
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '../openapi.yaml#/components/schemas/CommentInput' }
+    responses:
+      '201':
+        description: Pixiv confirmed the new comment.
+        content:
+          application/json:
+            schema: { $ref: '../openapi.yaml#/components/schemas/CommentReceipt' }
+      '400': { $ref: '../openapi.yaml#/components/responses/BadRequest' }
+      '401': { $ref: '../openapi.yaml#/components/responses/Unauthenticated' }
+      '403': { $ref: '../openapi.yaml#/components/responses/Forbidden' }
+      '404': { $ref: '../openapi.yaml#/components/responses/NotFound' }
+      '409': { $ref: '../openapi.yaml#/components/responses/Conflict' }
+      '502': { $ref: '../openapi.yaml#/components/responses/Upstream' }
+
+replies:
+  get:
+    operationId: listCommentReplies
+    summary: Read replies to one comment
+    tags: [illusts]
+    parameters:
+      - $ref: '../openapi.yaml#/components/parameters/CommentIdPath'
+      - $ref: '../openapi.yaml#/components/parameters/OffsetQuery'
+    responses: *page
+
+comment:
+  delete:
+    operationId: deleteIllustComment
+    summary: Delete a comment posted by the current account
+    description: Requires X-PixivBiu-App. Supply the original page so the core can check authorship.
+    tags: [illusts]
+    parameters:
+      - $ref: '../openapi.yaml#/components/parameters/CommentIdPath'
+      - name: account_id
+        in: query
+        required: true
+        schema: { type: integer, format: int64, minimum: 1 }
+      - name: illust_id
+        in: query
+        required: true
+        schema: { type: integer, format: int64, minimum: 1 }
+      - name: parent_comment_id
+        in: query
+        description: Root of the thread for a reply. Omit for a top-level comment.
+        schema: { type: integer, format: int64, minimum: 1 }
+      - $ref: '../openapi.yaml#/components/parameters/OffsetQuery'
+    responses:
+      '204': { description: Deleted. }
+      '400': { $ref: '../openapi.yaml#/components/responses/BadRequest' }
+      '401': { $ref: '../openapi.yaml#/components/responses/Unauthenticated' }
+      '403': { $ref: '../openapi.yaml#/components/responses/Forbidden' }
+      '404': { $ref: '../openapi.yaml#/components/responses/NotFound' }
+      '409': { $ref: '../openapi.yaml#/components/responses/Conflict' }
+      '502': { $ref: '../openapi.yaml#/components/responses/Upstream' }
+
+stamps:
+  get:
+    operationId: listCommentStamps
+    summary: List available Pixiv stamps
+    tags: [illusts]
+    responses:
+      '200':
+        description: Stamp catalog.
+        content:
+          application/json:
+            schema:
+              type: array
+              items: { $ref: '../openapi.yaml#/components/schemas/CommentStamp' }
+      '401': { $ref: '../openapi.yaml#/components/responses/Unauthenticated' }
+      '502': { $ref: '../openapi.yaml#/components/responses/Upstream' }
+
+image:
+  get:
+    operationId: getCommentStampImage
+    summary: Display a stamp from a comment or the catalog
+    tags: [illusts]
+    parameters:
+      - name: stampId
+        in: path
+        required: true
+        schema: { type: integer, format: int64, minimum: 1 }
+    responses: &imageResponses
+      '200':
+        description: Cached Pixiv comment image.
+        content:
+          image/*:
+            schema: { type: string, format: binary }
+      '400': { $ref: '../openapi.yaml#/components/responses/BadRequest' }
+      '401': { $ref: '../openapi.yaml#/components/responses/Unauthenticated' }
+      '404': { $ref: '../openapi.yaml#/components/responses/NotFound' }
+      '502': { $ref: '../openapi.yaml#/components/responses/Upstream' }
+
+emoji:
+  get:
+    operationId: getCommentEmojiImage
+    summary: Display a built-in Pixiv inline emoji
+    tags: [illusts]
+    parameters:
+      - name: emojiId
+        in: path
+        required: true
+        schema: { type: integer, format: int64, minimum: 101, maximum: 503 }
+    responses: *imageResponses

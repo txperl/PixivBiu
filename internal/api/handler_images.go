@@ -25,6 +25,10 @@ func (h *APIHandler) ProxyImage(w http.ResponseWriter, r *http.Request, params P
 		WriteError(w, r, imgcache.ErrInvalidURL)
 		return
 	}
+	h.serveImage(w, r, params.Url)
+}
+
+func (h *APIHandler) serveImage(w http.ResponseWriter, r *http.Request, rawURL string) {
 	// A cache miss can spend up to the upstream fetch timeout (download.http_timeout,
 	// 60s default) before any bytes are written — longer than the server's 15s
 	// write deadline, which would otherwise drop the eventual image/error. Widen
@@ -36,7 +40,7 @@ func (h *APIHandler) ProxyImage(w http.ResponseWriter, r *http.Request, params P
 	// must abort the connection: ending the response cleanly would let the
 	// browser cache a truncated image as immutable. httplog re-panics
 	// http.ErrAbortHandler, and net/http then drops the connection quietly.
-	if err := h.img.Serve(w, r, params.Url); err != nil {
+	if err := h.img.Serve(w, r, rawURL); err != nil {
 		if errors.Is(err, imgcache.ErrStreamAborted) {
 			panic(http.ErrAbortHandler)
 		}

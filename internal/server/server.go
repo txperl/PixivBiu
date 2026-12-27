@@ -3,6 +3,7 @@ package server
 import (
 	"log/slog"
 	"net/http"
+	"regexp"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
@@ -20,11 +21,15 @@ const apiBase = "/api/v1"
 // feed issues hundreds of requests to it.
 const imageProxyPath = apiBase + "/proxy/img"
 
+// Opening the comment picker can load a whole catalog at once.
+var commentImagePath = regexp.MustCompile("^" + apiBase + "/comment-(stamps|emojis)/[1-9][0-9]*/image$")
+
 // skipRequestLog drops the request log line for successful image-proxy
 // responses, which otherwise made up most of the business log. Failures (and
 // panics, which surface as 5xx) are still recorded with their error attributes.
 func skipRequestLog(req *http.Request, status int) bool {
-	return req.URL.Path == imageProxyPath && status > 0 && status < http.StatusBadRequest
+	return status > 0 && status < http.StatusBadRequest &&
+		(req.URL.Path == imageProxyPath || commentImagePath.MatchString(req.URL.Path))
 }
 
 func New(cfg *config.Config, logger *slog.Logger, h *api.APIHandler) http.Handler {

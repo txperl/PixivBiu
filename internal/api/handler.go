@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"sync"
 	"sync/atomic"
 
 	"github.com/go-chi/chi/v5/middleware"
@@ -49,7 +50,8 @@ type APIHandler struct {
 	upd     *update.Service
 	version string
 	// img backs GET /proxy/img — fetches + disk-caches Pixiv CDN images.
-	img *imgcache.Proxy
+	img       *imgcache.Proxy
+	stampURLs sync.Map // Pixiv stamp ID (int64) -> validated public image URL
 }
 
 func NewHandler(svc *pixiv.Service, hub *inbox.Hub, dl *download.Manager, sched *schedule.Manager, pkce *auth.Store, heartbeat *atomic.Int64, searchSamplePages *atomic.Int64, searchSampleConcurrency *atomic.Int64, cfgMgr *config.Manager, restart func(), upd *update.Service, img *imgcache.Proxy, version string) *APIHandler {
@@ -104,6 +106,10 @@ var sentinelErrors = []struct {
 	status int
 }{
 	{pixiv.ErrNotAuthenticated, ErrorCodeUnauthenticated, http.StatusUnauthorized},
+	{errCommentInput, ErrorCodeBadRequest, http.StatusBadRequest},
+	{errUnknownStamp, ErrorCodeNotFound, http.StatusNotFound},
+	{pixiv.ErrCommentConflict, ErrorCodeConflict, http.StatusConflict},
+	{pixiv.ErrCommentOwner, ErrorCodeForbidden, http.StatusForbidden},
 	{pixiv.ErrPrivateBookmarkTags, ErrorCodeForbidden, http.StatusForbidden},
 	{pixivgo.ErrAuthRequired, ErrorCodeUnauthenticated, http.StatusUnauthorized},
 	{pixiv.ErrNoRefreshToken, ErrorCodeBadRequest, http.StatusBadRequest},

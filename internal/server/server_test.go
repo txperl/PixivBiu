@@ -18,6 +18,11 @@ func TestSkipRequestLog(t *testing.T) {
 		{imageProxyPath, http.StatusBadRequest, false},
 		{imageProxyPath, http.StatusBadGateway, false},
 		{imageProxyPath, 0, false},
+		{apiBase + "/comment-stamps/304/image", http.StatusOK, true},
+		{apiBase + "/comment-emojis/104/image", http.StatusNotModified, true},
+		{apiBase + "/comment-emojis/104/image", http.StatusBadGateway, false},
+		{apiBase + "/comment-stamps", http.StatusOK, false},
+		{apiBase + "/illusts/1/comments", http.StatusCreated, false},
 		{apiBase + "/illusts/1", http.StatusOK, false},
 		{"/assets/index.js", http.StatusOK, false},
 	}

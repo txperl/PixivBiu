@@ -21,7 +21,7 @@ export { CORE_BASE_URL, CORE_ORIGIN } from "./security";
 // 2.2 s) while the grid loaded. Image requests therefore bypass Chromium and
 // use Node's HTTP client with a pool of their own, leaving the session's
 // connections to API calls and SSE.
-const IMAGE_PATH = "/api/v1/proxy/img";
+const IMAGE_PATH = /^\/api\/v1\/(?:proxy\/img|comment-(?:stamps|emojis)\/[1-9]\d*\/image)$/;
 // More than Chromium's 6 so a screenful of thumbnails streams in parallel;
 // the core fetches them over one multiplexed HTTP/2 connection to Pixiv.
 const IMAGE_SOCKETS = 16;
@@ -117,7 +117,7 @@ export function installCoreProtocol(ses: Session, getPort: () => number | null):
             const upstreamCtrl = new AbortController();
             request.signal.addEventListener("abort", () => upstreamCtrl.abort());
             const target = `http://127.0.0.1:${port}${url.pathname}${url.search}`;
-            const isImage = url.pathname === IMAGE_PATH && (request.method === "GET" || request.method === "HEAD");
+            const isImage = IMAGE_PATH.test(url.pathname) && (request.method === "GET" || request.method === "HEAD");
             const upstream = isImage
                 ? await fetchImage(target, request.method, headers, upstreamCtrl.signal)
                 : await ses.fetch(target, {

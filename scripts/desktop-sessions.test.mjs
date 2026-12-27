@@ -119,6 +119,12 @@ test("core protocol sends images through its own pool and cancels them upstream"
         const timeout = new Promise((resolve) => setTimeout(() => resolve("still open"), 3000).unref());
         assert.equal(await Promise.race([upstreamClosed.then(() => "closed"), timeout]), "closed");
         assert.deepEqual(seen.map((s) => s.split("?")[0]), ["GET /api/v1/proxy/img", "HEAD /api/v1/proxy/img", "GET /api/v1/proxy/img"]);
+        const stamp = await handler(new Request("pixivbiu://core/api/v1/comment-stamps/304/image"));
+        assert.equal(await stamp.text(), "jpeg-bytes");
+        assert.equal(seen.at(-1), "GET /api/v1/comment-stamps/304/image origin=-");
+        const emoji = await handler(new Request("pixivbiu://core/api/v1/comment-emojis/304/image"));
+        assert.equal(await emoji.text(), "jpeg-bytes");
+        assert.equal(seen.at(-1), "GET /api/v1/comment-emojis/304/image origin=-");
         assert.ok(seen.every((s) => s.endsWith("origin=-")), "renderer Origin is stripped");
     } finally {
         server.closeAllConnections();

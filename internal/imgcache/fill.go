@@ -10,6 +10,8 @@ import (
 	"mime"
 	"net/http"
 	"path"
+	"regexp"
+	"strconv"
 	"sync"
 	"time"
 
@@ -218,6 +220,21 @@ func (p *Proxy) fetchInto(ctx context.Context, f *fill, rawURL string) error {
 	return err
 }
 
+// Only Pixiv's generated stamps and built-in inline emoji are eligible.
+// The generic image proxy continues to accept only i.pximg.net.
+var stampURL = regexp.MustCompile(`^https://s\.pximg\.net/common/images/stamp/generated-stamps/([1-9][0-9]*)(_[a-z]+)?\.(jpg|png|gif|webp)(\?[0-9]+)?$`)
+var emojiURL = regexp.MustCompile(`^https://s\.pximg\.net/common/images/emoji/(?:[14]0[1-8]|20[1-9]|30[1-9]|310|50[1-3])\.png$`)
+
+func CommentEmojiURL(id int64) (string, bool) {
+	raw := "https://s.pximg.net/common/images/emoji/" + strconv.FormatInt(id, 10) + ".png"
+	return raw, emojiURL.MatchString(raw)
+}
+
+func ValidStampURL(id int64, raw string) bool {
+	parts := stampURL.FindStringSubmatch(raw)
+	return parts != nil && parts[1] == strconv.FormatInt(id, 10)
+}
+
 // fetchTarget performs one bounded GET of target into f. started reports
 // whether any body byte was handed to f, after which no fallback is possible.
 func (p *Proxy) fetchTarget(ctx context.Context, client *http.Client, f *fill, target string) (started bool, err error) {
@@ -230,6 +247,17 @@ func (p *Proxy) fetchTarget(ctx context.Context, client *http.Client, f *fill, t
 	}
 	req.Header.Set("User-Agent", userAgent)
 
+	limit := int64(maxImageBytes)
+	commentImage := req.URL.Hostname() == "s.pximg.net"
+	if commentImage {
+		if !stampURL.MatchString(target) && !emojiURL.MatchString(target) {
+			return false, ErrInvalidURL
+		}
+		limit = 2 << 20
+		hc := *client
+		hc.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+		client = &hc
+	}
 	resp, err := client.Do(req)
 	if err != nil {
 		return false, &UpstreamError{err: err}
@@ -242,11 +270,15 @@ func (p *Proxy) fetchTarget(ctx context.Context, client *http.Client, f *fill, t
 	// non-image body (e.g. a mirror's HTML error page sent with 200) must not
 	// be stored. Untyped bodies are accepted and typed from the extension.
 	ct, ok := imageType(resp.Header.Get("Content-Type"))
+	if commentImage {
+		mt, _, _ := mime.ParseMediaType(ct)
+		ok = mt == "image/jpeg" || mt == "image/png" || mt == "image/gif" || mt == "image/webp"
+	}
 	if !ok {
 		return false, &UpstreamError{err: fmt.Errorf("unexpected content type %q", resp.Header.Get("Content-Type"))}
 	}
-	if resp.ContentLength > maxImageBytes {
-		return false, &UpstreamError{err: fmt.Errorf("image too large: %d bytes (cap %d)", resp.ContentLength, maxImageBytes)}
+	if resp.ContentLength > limit {
+		return false, &UpstreamError{err: fmt.Errorf("image too large: %d bytes (cap %d)", resp.ContentLength, limit)}
 	}
 	// Waiters only use the header once the first byte arrives, so a fallback
 	// before that simply replaces it.
@@ -260,8 +292,8 @@ func (p *Proxy) fetchTarget(ctx context.Context, client *http.Client, f *fill, t
 		n, rerr := resp.Body.Read(buf)
 		if n > 0 {
 			total += int64(n)
-			if total > maxImageBytes {
-				return true, &UpstreamError{err: fmt.Errorf("image exceeds cap of %d bytes", maxImageBytes)}
+			if total > limit {
+				return true, &UpstreamError{err: fmt.Errorf("image exceeds cap of %d bytes", limit)}
 			}
 			f.append(buf[:n])
 		}
