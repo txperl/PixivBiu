@@ -15,6 +15,7 @@ const { registerCoreScheme, installCoreProtocol } = require('../desktop/dist/cor
 const { chromeOptions, chromeArgs, trackWindowChrome } = require('../desktop/dist/window-chrome');
 const { isTrustedIPCEvent, startingPage, failurePage } = require('../desktop/dist/security');
 const checkViewerKeyboard = require('./viewer-keyboard-smoke.cjs');
+const comments = require('./viewer-comments-smoke.cjs')();
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pixivbiu-chrome-smoke-'));
 const assets = path.resolve(__dirname, '../internal/web/dist');
@@ -237,6 +238,7 @@ app.whenReady().then(async () => {
             res.setHeader('Content-Type', 'image/svg+xml');
             return res.end('<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400"><rect width="400" height="400" fill="#9180bb"/></svg>');
         }
+        if (viewerOnly && comments.handle(req, res, pathname)) return;
         if (pathname.startsWith('/api/')) {
             res.setHeader('Content-Type', 'application/json');
             if (pathname === '/api/v1/auth/status') return res.end(JSON.stringify({ authenticated, user_id: 1 }));
@@ -286,6 +288,7 @@ app.whenReady().then(async () => {
             await win.loadURL(`${baseUrl}/fixture-setup.html`);
             await win.webContents.executeJavaScript('localStorage.setItem("PARAGLIDE_LOCALE", "en")');
             await checkViewerKeyboard({ win, click, waitFor, mode, baseUrl });
+            await comments.check({ win, click, waitFor, mode, baseUrl });
             win.destroy();
             continue;
         }

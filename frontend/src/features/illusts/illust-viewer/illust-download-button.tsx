@@ -24,14 +24,14 @@ function IllustDownloadButton({ illustId }: { illustId: number }) {
             onClick={trigger}
             aria-label={label}
             className={cn(
-                "inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-4 font-medium text-[13px] outline-none transition-[background-color,color,scale] duration-150 ease-standard focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-96",
+                "inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full @max-[310px]/actions:px-2.5 px-3 font-medium text-[13px] outline-none transition-[background-color,color,scale] duration-150 ease-standard focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-96",
                 errorTitle
                     ? "bg-destructive/12 text-destructive hover:bg-destructive/18"
                     : "bg-primary text-primary-foreground hover:bg-primary/90",
             )}
         >
             <HugeiconsIcon icon={icon} size={16} strokeWidth={1.9} className={cn(downloading && "animate-spin")} />
-            {m.illust_action_download()}
+            <span className="@max-[310px]/actions:hidden">{m.illust_action_download()}</span>
         </button>
     );
 }

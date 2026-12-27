@@ -214,7 +214,7 @@ function IllustStage({
     return (
         <div
             className={cn(
-                "group/stage relative flex h-[45vh] shrink-0 flex-col overflow-hidden transition-[height,background-color] md:h-full md:min-w-0 md:flex-1",
+                "group/stage relative flex h-[var(--stage-height,45vh)] shrink-0 flex-col overflow-hidden transition-[height,background-color] md:h-full md:min-w-0 md:flex-1",
                 VIEWER_MORPH,
                 fullscreen && "h-full",
                 surface,
@@ -341,6 +341,7 @@ function IllustStage({
                 // Folds away in fullscreen (0fr row) instead of unmounting, so it animates;
                 // the unpadded clip lets the row reach zero despite the strip's padding.
                 <div
+                    data-page-strip=""
                     inert={fullscreen}
                     className={cn(
                         "grid shrink-0 transition-[grid-template-rows]",

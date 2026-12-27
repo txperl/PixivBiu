@@ -1,6 +1,6 @@
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useQuery } from "@tanstack/react-query";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -14,7 +14,7 @@ import type { ViewerKeyboardScope } from "./use-viewer-keyboard";
 import { VIEWER_MORPH } from "./viewer-motion";
 
 // Fullscreen preview: the artwork alone, filling the window content area.
-type ViewerMode = { fullscreen: boolean; onToggleFullscreen: () => void };
+type ViewerMode = { escapeRef: RefObject<(() => void) | null>; fullscreen: boolean; onToggleFullscreen: () => void };
 
 // Top-right dialog controls: ghost over the panel (or over black in fullscreen),
 // with a scrim only where they overlay artwork (narrow stacked layout).
@@ -52,6 +52,7 @@ function ViewerContent({
     open,
     dialogRef,
     keyDownRef,
+    escapeRef,
 }: { illust: Illust } & ViewerMode & ViewerKeyboardScope) {
     return (
         <div className="flex h-full flex-col overflow-hidden md:flex-row">
@@ -80,7 +81,7 @@ function ViewerContent({
                     {/* key resets per-work local UI state (editor, download "sent"/error)
                         when the viewer switches works; bookmark state itself is cache-derived,
                         so a same-id detail refetch updates it via props. */}
-                    <IllustInfoPane key={illust.id} illust={illust} />
+                    <IllustInfoPane key={illust.id} illust={illust} escapeRef={escapeRef} />
                 </div>
             </aside>
         </div>
@@ -162,6 +163,7 @@ function IllustViewerDialog({
 }) {
     const open = illustId != null;
     const dialogRef = useRef<HTMLDivElement>(null);
+    const escapeRef = useRef<(() => void) | null>(null);
     const keyDownRef = useRef<((event: KeyboardEvent) => void) | null>(null);
 
     // Retain the last opened work so the content stays painted through the close
@@ -198,6 +200,11 @@ function IllustViewerDialog({
                     setFullscreen(false);
                     return;
                 }
+                if (details.reason === "escape-key" && escapeRef.current) {
+                    details.cancel();
+                    escapeRef.current();
+                    return;
+                }
                 onClose();
             }}
             onOpenChangeComplete={(isOpen) => {
@@ -226,7 +233,7 @@ function IllustViewerDialog({
                 // open/close animation keeps the shared dialog's 100ms.
                 className={cn(
                     // --pane-inset: the info pane's one inset, shared with the controls below.
-                    "block h-[calc(var(--window-content-height)*0.85)] w-[calc(100%-2rem)] max-w-6xl gap-0 overflow-hidden rounded-2xl bg-viewer p-0 ring-hairline transition-[width,height,max-width,max-height,border-radius,background-color,box-shadow] [--pane-inset:22px] [--tw-animation-duration:100ms] sm:max-w-6xl",
+                    "block h-[calc(var(--window-content-height)*0.85)] w-[calc(100%-2rem)] max-w-6xl gap-0 overflow-hidden rounded-2xl bg-viewer p-0 ring-hairline transition-[width,height,max-width,max-height,border-radius,background-color,box-shadow] [--pane-inset:22px] [--tw-animation-duration:100ms] sm:max-w-6xl max-md:has-[[data-comments]]:[--stage-height:25%] max-md:[&:has([data-comments])_[data-page-strip]]:hidden",
                     VIEWER_MORPH,
                     fullscreen &&
                         "h-(--window-content-height) w-full max-w-full rounded-none bg-black ring-0 sm:max-w-full",
@@ -269,6 +276,7 @@ function IllustViewerDialog({
                     <ViewerBody
                         illustId={shown.id}
                         seed={shown.seed}
+                        escapeRef={escapeRef}
                         fullscreen={fullscreen}
                         onToggleFullscreen={toggleFullscreen}
                         open={open}
