@@ -22,8 +22,8 @@ const applyWriteDeadline = 15 * time.Minute
 // dropped request instead of the result. Must exceed that ~20s check budget.
 const checkWriteDeadline = 30 * time.Second
 
-// appRequestHeader is a custom header the SPA sends on every request. On the
-// binary-replacing ApplyUpdate it doubles as a CSRF guard: a browser cannot add
+// appRequestHeader is a custom header the SPA sends on every request. On comment
+// writes and ApplyUpdate it doubles as a CSRF guard: a browser cannot add
 // a non-safelisted header to a cross-origin request without a CORS preflight,
 // which this server never grants — so a malicious page can *send* a simple POST
 // to localhost (CORS blocks reading the response, not sending it) but cannot
@@ -39,7 +39,7 @@ const appRequestHeader = "X-PixivBiu-App"
 var ErrMissingAppHeader = errors.New("missing " + appRequestHeader + " request header")
 
 // requireAppRequest rejects a request missing appRequestHeader — the CSRF guard
-// for the binary-replacing ApplyUpdate (see appRequestHeader).
+// for comment writes and ApplyUpdate (see appRequestHeader).
 func requireAppRequest(r *http.Request) error {
 	if r.Header.Get(appRequestHeader) == "" {
 		return ErrMissingAppHeader

@@ -14,6 +14,25 @@
    applyDesktopChrome() (lib/desktop-chrome.ts). Inert in the browser. */
 @custom-variant frost (&:is([data-frost] *));
 
+/* The editor and the viewer's Back button share one expansion state.
+   The picker takes focus in a portal, keeping its trigger marked open. */
+@custom-variant comment-expanded (&:is(
+    [data-comments]:has([data-comment-editor]:focus-within, [data-comment-editor] [data-popup-open]) *
+));
+
+/* Keep the field, three targets and send feedback on the same grid. */
+[data-comment-editor] {
+    --tool: 32px;
+    --tool-gap: 8px;
+    --pad-x: 5px;
+    --pad-y: 4px;
+    --send-center: calc(100% - var(--pad-x) - var(--tool) / 2) calc(100% - var(--pad-y) - var(--tool) / 2);
+
+    @media (pointer: coarse) {
+        --tool: 40px;
+    }
+}
+
 /* Window drag regions for the frameless desktop shell. */
 @utility app-drag {
     /* macOS uses the top band and side rails. Windows explicitly opts in its
@@ -306,11 +325,26 @@
 
 @theme {
     --animate-bookmark-pop: bookmark-pop 0.42s var(--ease-spring);
+    --animate-comment-sent: comment-sent 700ms var(--ease-standard) both;
     /* transitions.dev number pop-in and text swap (enter half), as on the
        website (PixivBiu-Official src/styles/motion.css). Key the element by
        its value so each change replays it; pair with motion-reduce:animate-none. */
     --animate-number-pop: number-pop 500ms cubic-bezier(0.34, 1.45, 0.64, 1) both;
     --animate-text-in: text-in 200ms var(--ease-standard) both;
+}
+
+/* The centre of Send follows the bottom-right corner as the editor shrinks. */
+@keyframes comment-sent {
+    from {
+        clip-path: circle(0 at var(--send-center));
+    }
+    35% {
+        opacity: 1;
+    }
+    to {
+        clip-path: circle(145% at var(--send-center));
+        opacity: 0;
+    }
 }
 
 @keyframes number-pop {

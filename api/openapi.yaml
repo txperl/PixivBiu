@@ -71,6 +71,19 @@ paths:
   /illusts/{id}/bookmark:
     $ref: './paths/illusts.yaml#/bookmark'
 
+  /illusts/{id}/comments:
+    $ref: './paths/comments.yaml#/comments'
+  /illust-comments/{commentId}/replies:
+    $ref: './paths/comments.yaml#/replies'
+  /illust-comments/{commentId}:
+    $ref: './paths/comments.yaml#/comment'
+  /comment-stamps:
+    $ref: './paths/comments.yaml#/stamps'
+  /comment-stamps/{stampId}/image:
+    $ref: './paths/comments.yaml#/image'
+  /comment-emojis/{emojiId}/image:
+    $ref: './paths/comments.yaml#/emoji'
+
   /users/{id}:
     $ref: './paths/users.yaml#/byId'
   /users/{id}/illusts:
@@ -127,6 +140,11 @@ components:
       in: path
       required: true
       description: Pixiv illustration ID.
+      schema: { type: integer, format: int64, minimum: 1 }
+    CommentIdPath:
+      name: commentId
+      in: path
+      required: true
       schema: { type: integer, format: int64, minimum: 1 }
     UserIdPath:
       name: id
@@ -745,6 +763,70 @@ components:
         is_followed:             { type: boolean, nullable: true }
         is_access_blocking_user: { type: boolean }
         is_accept_request:       { type: boolean }
+
+    CommentUser:
+      x-go-type: pixivgo.CommentUser
+      x-go-type-import: *pixivgoImport
+      type: object
+      required: [id, name, account, profile_image_urls]
+      properties:
+        id: { type: integer, format: int64 }
+        name: { type: string }
+        account: { type: string }
+        profile_image_urls: { $ref: '#/components/schemas/ProfileImageUrls' }
+
+    Comment:
+      x-go-type: pixivgo.Comment
+      x-go-type-import: *pixivgoImport
+      type: object
+      required: [id, comment, date, user]
+      properties:
+        id: { type: integer, format: int64 }
+        comment: { type: string }
+        date: { type: string }
+        user:
+          allOf: [{ $ref: '#/components/schemas/CommentUser' }]
+          nullable: true
+        parent_comment: { $ref: '#/components/schemas/Comment' }
+        has_replies: { type: boolean }
+        stamp: { $ref: '#/components/schemas/CommentStamp' }
+
+    CommentStamp:
+      x-go-type: pixivgo.CommentStamp
+      x-go-type-import: *pixivgoImport
+      type: object
+      required: [stamp_id, stamp_url]
+      properties:
+        stamp_id: { type: integer, format: int64 }
+        stamp_url: { type: string, description: Use the same-origin image endpoint for display. }
+
+    CommentPage:
+      type: object
+      required: [comments, closed]
+      properties:
+        comments:
+          type: array
+          items: { $ref: '#/components/schemas/Comment' }
+        closed: { type: boolean, description: The creator has closed comments. }
+        can_comment: { type: boolean, description: Personal posting permission when supplied. }
+        total_comments: { type: integer, minimum: 0 }
+        next_offset: { type: integer, format: int64, nullable: true }
+
+    CommentInput:
+      type: object
+      description: Supply exactly one of comment and stamp_id. The expected account must match the active session.
+      required: [account_id]
+      properties:
+        account_id: { type: integer, format: int64, minimum: 1 }
+        parent_comment_id: { type: integer, format: int64, minimum: 1 }
+        comment: { type: string, minLength: 1, maxLength: 140 }
+        stamp_id: { type: integer, format: int64, minimum: 1 }
+
+    CommentReceipt:
+      type: object
+      required: [comment_id]
+      properties:
+        comment_id: { type: integer, format: int64, minimum: 1 }
 
     UserPreview:
       x-go-type: pixivgo.UserPreview

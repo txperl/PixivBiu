@@ -88,7 +88,7 @@ export function MyBookmarkButton({ illust, viewer }: { illust: Illust; viewer: V
                 aria-label={bookmark.bookmarked ? m.illust_action_unbookmark() : m.illust_action_bookmark()}
                 aria-busy={loading || undefined}
                 disabled={bookmark.pending}
-                className="relative inline-flex h-9 min-w-0 cursor-pointer items-center gap-2 overflow-hidden rounded-full bg-secondary px-3.5 text-[13px] text-secondary-foreground outline-none transition-[background-color,scale] duration-150 ease-standard hover:bg-secondary/80 focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-96 disabled:cursor-wait aria-expanded:bg-secondary/80"
+                className="relative inline-flex h-9 min-w-0 cursor-pointer items-center gap-2 overflow-hidden rounded-full bg-secondary @max-[300px]/actions:px-2.5 px-3.5 text-[13px] text-secondary-foreground outline-none transition-[background-color,scale] duration-150 ease-standard hover:bg-secondary/80 focus-visible:ring-3 focus-visible:ring-ring/50 active:scale-96 disabled:cursor-wait aria-expanded:bg-secondary/80 @max-[390px]/actions:[&:lang(en,ja)]:px-2.5"
             >
                 <HugeiconsIcon
                     key={bookmark.popVersion}
@@ -103,7 +103,10 @@ export function MyBookmarkButton({ illust, viewer }: { illust: Illust; viewer: V
                         bookmark.popVersion > 0 && "animate-bookmark-pop motion-reduce:animate-none",
                     )}
                 />
-                <span className="truncate" aria-hidden="true">
+                <span
+                    className="@max-[300px]/actions:hidden truncate @max-[390px]/actions:[&:lang(en,ja)]:hidden"
+                    aria-hidden="true"
+                >
                     <SwapText value={label} />
                 </span>
                 {loading && <Skeleton className="absolute inset-0 rounded-[inherit]" aria-hidden="true" />}

@@ -166,6 +166,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/comment-emojis/{emojiId}/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Display a built-in Pixiv inline emoji */
+        get: operations["GetCommentEmojiImage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/comment-stamps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List available Pixiv stamps */
+        get: operations["ListCommentStamps"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/comment-stamps/{stampId}/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Display a stamp from a comment or the catalog */
+        get: operations["GetCommentStampImage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/config": {
         parameters: {
             query?: never;
@@ -444,6 +495,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/illust-comments/{commentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a comment posted by the current account
+         * @description Requires X-PixivBiu-App. Supply the original page so the core can check authorship.
+         */
+        delete: operations["DeleteIllustComment"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/illust-comments/{commentId}/replies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read replies to one comment */
+        get: operations["ListCommentReplies"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/illusts/following": {
         parameters: {
             query?: never;
@@ -526,6 +614,27 @@ export interface paths {
         post?: never;
         /** Remove an illust bookmark */
         delete: operations["DeleteBookmark"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/illusts/{id}/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read an artwork's top-level comments */
+        get: operations["ListIllustComments"];
+        put?: never;
+        /**
+         * Publish a comment or reply
+         * @description Requires X-PixivBiu-App. Do not automatically retry an uncertain result.
+         */
+        post: operations["AddIllustComment"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -946,6 +1055,53 @@ export interface components {
          * @enum {string}
          */
         ClientMode: "for_ios" | "none";
+        Comment: {
+            comment: string;
+            date: string;
+            has_replies?: boolean;
+            /** Format: int64 */
+            id: number;
+            parent_comment?: components["schemas"]["Comment"];
+            stamp?: components["schemas"]["CommentStamp"];
+            user: components["schemas"]["CommentUser"] | null;
+        };
+        /** @description Supply exactly one of comment and stamp_id. The expected account must match the active session. */
+        CommentInput: {
+            /** Format: int64 */
+            account_id: number;
+            comment?: string;
+            /** Format: int64 */
+            parent_comment_id?: number;
+            /** Format: int64 */
+            stamp_id?: number;
+        };
+        CommentPage: {
+            /** @description Personal posting permission when supplied. */
+            can_comment?: boolean;
+            /** @description The creator has closed comments. */
+            closed: boolean;
+            comments: components["schemas"]["Comment"][];
+            /** Format: int64 */
+            next_offset?: number | null;
+            total_comments?: number;
+        };
+        CommentReceipt: {
+            /** Format: int64 */
+            comment_id: number;
+        };
+        CommentStamp: {
+            /** Format: int64 */
+            stamp_id: number;
+            /** @description Use the same-origin image endpoint for display. */
+            stamp_url: string;
+        };
+        CommentUser: {
+            account: string;
+            /** Format: int64 */
+            id: number;
+            name: string;
+            profile_image_urls: components["schemas"]["ProfileImageUrls"];
+        };
         /**
          * @description Free-form map of writes. Keys are either nested (matching the
          *     struct shape) or flat dotted paths (e.g. `"download.max_concurrent": 8`);
@@ -1763,6 +1919,7 @@ export interface components {
          *     pass `none` to disable.
          */
         ClientModeQuery: components["schemas"]["ClientMode"];
+        CommentIdPath: number;
         /** @description Download job identifier returned by `POST /downloads`. */
         DownloadIdPath: string;
         /** @description 1-based page index. */
@@ -1962,6 +2119,80 @@ export interface operations {
                     "application/json": components["schemas"]["AuthStatus"];
                 };
             };
+        };
+    };
+    GetCommentEmojiImage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                emojiId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cached Pixiv comment image. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/*": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            502: components["responses"]["Upstream"];
+        };
+    };
+    ListCommentStamps: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Stamp catalog. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommentStamp"][];
+                };
+            };
+            401: components["responses"]["Unauthenticated"];
+            502: components["responses"]["Upstream"];
+        };
+    };
+    GetCommentStampImage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                stampId: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Cached Pixiv comment image. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/*": string;
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            404: components["responses"]["NotFound"];
+            502: components["responses"]["Upstream"];
         };
     };
     GetConfig: {
@@ -2326,6 +2557,69 @@ export interface operations {
             };
         };
     };
+    DeleteIllustComment: {
+        parameters: {
+            query: {
+                account_id: number;
+                illust_id: number;
+                /** @description Root of the thread for a reply. Omit for a top-level comment. */
+                parent_comment_id?: number;
+                /** @description Offset for offset-paginated list endpoints. */
+                offset?: components["parameters"]["OffsetQuery"];
+            };
+            header?: never;
+            path: {
+                commentId: components["parameters"]["CommentIdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            502: components["responses"]["Upstream"];
+        };
+    };
+    ListCommentReplies: {
+        parameters: {
+            query?: {
+                /** @description Offset for offset-paginated list endpoints. */
+                offset?: components["parameters"]["OffsetQuery"];
+            };
+            header?: never;
+            path: {
+                commentId: components["parameters"]["CommentIdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Comment page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommentPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            502: components["responses"]["Upstream"];
+        };
+    };
     ListFollowingIllusts: {
         parameters: {
             query?: {
@@ -2515,6 +2809,70 @@ export interface operations {
             204: components["responses"]["NoContent"];
             401: components["responses"]["Unauthenticated"];
             404: components["responses"]["NotFound"];
+            502: components["responses"]["Upstream"];
+        };
+    };
+    ListIllustComments: {
+        parameters: {
+            query?: {
+                /** @description Offset for offset-paginated list endpoints. */
+                offset?: components["parameters"]["OffsetQuery"];
+            };
+            header?: never;
+            path: {
+                /** @description Pixiv illustration ID. */
+                id: components["parameters"]["IllustIdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Comment page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommentPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            502: components["responses"]["Upstream"];
+        };
+    };
+    AddIllustComment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Pixiv illustration ID. */
+                id: components["parameters"]["IllustIdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommentInput"];
+            };
+        };
+        responses: {
+            /** @description Pixiv confirmed the new comment. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommentReceipt"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthenticated"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             502: components["responses"]["Upstream"];
         };
     };

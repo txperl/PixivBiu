@@ -22,11 +22,14 @@ import { SKIP_LIST_INVALIDATION } from "@/lib/query/use-invalidate-illust-lists"
 // do NOT use this — they stay on a per-page useQuery + numbered pager (see the user page).
 export function offsetInfiniteQueryOptions<T extends { next_offset?: number | null }>(opts: {
     queryKey: QueryKey;
-    fetchPage: (offset: number) => Promise<T>; // caller resolves with `.then(unwrap)`
+    // Reading TanStack's lazy signal opts into cancellation on unmount.
+    // Preserve background completion for the existing keep-alive feeds.
+    abortable?: boolean;
+    fetchPage: (offset: number, signal?: AbortSignal) => Promise<T>; // caller resolves with `.then(unwrap)`
 }) {
     return infiniteQueryOptions<T, ApiError, InfiniteData<T, number>, QueryKey, number>({
         queryKey: opts.queryKey,
-        queryFn: ({ pageParam }) => opts.fetchPage(pageParam),
+        queryFn: (ctx) => opts.fetchPage(ctx.pageParam, opts.abortable ? ctx.signal : undefined),
         initialPageParam: 0,
         getNextPageParam: (last) => last.next_offset ?? undefined, // undefined ⇒ hasNextPage:false
         meta: SKIP_LIST_INVALIDATION,

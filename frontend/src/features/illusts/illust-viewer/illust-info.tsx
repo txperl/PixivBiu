@@ -1,5 +1,6 @@
 import { HugeiconsIcon } from "@hugeicons/react";
-import type { ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { type ReactNode, type RefObject, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import Avatar from "@/components/avatar";
 import PixivIcon from "@/components/pixiv-icon";
@@ -7,6 +8,10 @@ import PximgImage from "@/components/pximg-image";
 import { DialogTitle } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { useAuth } from "@/features/auth";
+import { discardInactiveComments } from "@/features/comments/api";
+import CommentFooter from "@/features/comments/comment-footer";
+import CommentPane from "@/features/comments/comment-pane";
 import type { Illust } from "@/features/illusts/api";
 import {
     MyBookmarkButton,
@@ -19,6 +24,7 @@ import UserLink from "@/features/users/components/user-link";
 import { useLocale, useMessages } from "@/i18n";
 import { formatCount, formatDate, hueFromId } from "@/lib/format";
 import { AiIcon, CheckIcon, CommentIcon, CopyIcon, HeartIcon, ViewsIcon } from "@/lib/icons";
+import { useChangeEffect } from "@/lib/use-change-effect";
 import { useCopyToClipboard } from "@/lib/use-copy-to-clipboard";
 import { cn } from "@/lib/utils";
 import IllustDownloadButton from "./illust-download-button";
@@ -74,26 +80,27 @@ function Badges({ illust }: { illust: Illust }) {
     );
 }
 
-// The figures, number over name, in equal columns (two when Pixiv omits the
-// comment count).
 function StatsGrid({ illust }: { illust: Illust }) {
     const m = useMessages();
     const items = [
         { icon: ViewsIcon, value: illust.total_view, label: m.illust_stat_views() },
         { icon: HeartIcon, value: illust.total_bookmarks, label: m.illust_stat_bookmarks() },
-        ...(illust.total_comments != null
-            ? [{ icon: CommentIcon, value: illust.total_comments, label: m.illust_stat_comments() }]
-            : []),
+        { icon: CommentIcon, value: illust.total_comments, label: m.illust_stat_comments() },
     ];
     return (
-        <div className="grid auto-cols-fr grid-flow-col">
+        <div className="@container/stats grid grid-cols-3">
             {items.map((item) => (
                 <div key={item.label} className="flex flex-col gap-1">
                     <span className="font-semibold text-[15px] text-foreground tabular-nums leading-tight">
-                        {formatCount(item.value)}
+                        {item.value == null ? "—" : formatCount(item.value)}
                     </span>
-                    <span className="inline-flex items-center gap-1 text-[11.5px] text-outline">
-                        <HugeiconsIcon icon={item.icon} size={13} strokeWidth={1.8} />
+                    <span className="inline-flex items-center gap-1 text-[clamp(10px,5cqw,11.5px)] text-outline">
+                        <HugeiconsIcon
+                            icon={item.icon}
+                            size={13}
+                            strokeWidth={1.8}
+                            className="@max-[270px]/stats:[&:lang(en,ja)]:hidden"
+                        />
                         {item.label}
                     </span>
                 </div>
@@ -218,7 +225,18 @@ function IllustInfo({ illust, viewer }: { illust: Illust; viewer: ViewerBookmark
             {illust.series?.title && <MetaRow label={m.illust_meta_series()}>{illust.series.title}</MetaRow>}
             {illust.tools.length > 0 && <MetaRow label={m.illust_meta_tools()}>{illust.tools.join(", ")}</MetaRow>}
             <MetaRow label={m.illust_meta_id()}>
-                <CopyableId id={illust.id} />
+                <div className="flex items-center justify-between">
+                    <CopyableId id={illust.id} />
+                    <a
+                        href={`https://www.pixiv.net/artworks/${illust.id}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={m.illust_open_on_pixiv()}
+                        className="-my-1 -mr-1.5 flex size-7 items-center justify-center rounded-full text-outline outline-none transition-colors hover:bg-control hover:text-primary focus-visible:ring-3 focus-visible:ring-ring/50"
+                    >
+                        <PixivIcon size={13} />
+                    </a>
+                </div>
             </MetaRow>
         </dl>
     );
@@ -244,32 +262,49 @@ function IllustInfo({ illust, viewer }: { illust: Illust; viewer: ViewerBookmark
 }
 
 // The pane: the work's details scroll; what you can do with it stays pinned
-// below (the source on the left, bookmark and download on the right). Keyed per work by the
+// below (comments on the left, bookmark and download on the right). Keyed per work by the
 // dialog, so local state (editor, download "sent", errors) starts fresh.
-function IllustInfoPane({ illust }: { illust: Illust }) {
-    const m = useMessages();
+function IllustInfoPane({ illust, escapeRef }: { illust: Illust; escapeRef: RefObject<(() => void) | null> }) {
     const viewer = useViewerBookmark(illust);
+    const { session } = useAuth();
+    const client = useQueryClient();
+    const m = useMessages();
+    const [comments, setComments] = useState(false);
+    const entryRef = useRef<HTMLButtonElement>(null);
+    const toggleComments = () => {
+        if (!comments) discardInactiveComments(client, { generation: session.current.generation, illustId: illust.id });
+        setComments(!comments);
+    };
+    useChangeEffect(String(comments), () => entryRef.current?.focus({ preventScroll: true }));
     return (
-        <>
-            <ScrollArea className="min-h-0 flex-1" fade>
+        <section
+            data-comments={comments ? "" : undefined}
+            aria-label={comments ? m.illust_stat_comments() : undefined}
+            className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)_auto]"
+        >
+            <ScrollArea
+                className={cn(
+                    "fade-in-0 slide-in-from-left-2 col-start-1 row-start-1 min-h-0 animate-in duration-200 ease-standard motion-reduce:animate-none",
+                    comments && "hidden",
+                )}
+                fade
+            >
                 <IllustInfo illust={illust} viewer={viewer} />
             </ScrollArea>
-            {/* The source, quietly on the left; the two actions together on the right. */}
-            <div className="flex h-16 shrink-0 items-center gap-2 border-hairline border-t px-(--pane-inset)">
-                <a
-                    href={`https://www.pixiv.net/artworks/${illust.id}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label={m.illust_open_on_pixiv()}
-                    // The mark sits on the inset; its 28px hover circle hangs outside it.
-                    className="mr-auto -ml-[calc((28px-13px)/2)] flex size-7 shrink-0 items-center justify-center rounded-full text-outline/70 outline-none transition-colors duration-150 ease-standard hover:bg-foreground/5 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50"
-                >
-                    <PixivIcon size={13} />
-                </a>
+            {/* The composer shares the footer row. Keep the toggle mounted across both views. */}
+            <CommentFooter back={comments} count={illust.total_comments} buttonRef={entryRef} onToggle={toggleComments}>
                 <MyBookmarkButton illust={illust} viewer={viewer} />
                 <IllustDownloadButton illustId={illust.id} />
-            </div>
-        </>
+            </CommentFooter>
+            {comments && (
+                <CommentPane
+                    key={session.current.generation}
+                    illust={illust}
+                    onBack={() => setComments(false)}
+                    escapeRef={escapeRef}
+                />
+            )}
+        </section>
     );
 }
 
