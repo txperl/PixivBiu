@@ -75,6 +75,28 @@ export function SettingsField({
             hint={hint}
             hintId={hintId}
             inline={field.control === "switch"}
+            reset={
+                overridden && (
+                    <Tooltip>
+                        <TooltipTrigger
+                            render={
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    disabled={busy}
+                                    aria-label={resetLabel}
+                                    className="text-muted-foreground hover:text-foreground"
+                                    onClick={onReset}
+                                >
+                                    <HugeiconsIcon icon={UndoIcon} />
+                                </Button>
+                            }
+                        />
+                        <TooltipContent>{resetLabel}</TooltipContent>
+                    </Tooltip>
+                )
+            }
             note={
                 error && (
                     <ControlNote id={errorId} tone="error">
@@ -83,26 +105,6 @@ export function SettingsField({
                 )
             }
         >
-            {overridden && (
-                <Tooltip>
-                    <TooltipTrigger
-                        render={
-                            <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon-sm"
-                                disabled={busy}
-                                aria-label={resetLabel}
-                                className="shrink-0 text-muted-foreground hover:text-foreground"
-                                onClick={onReset}
-                            >
-                                <HugeiconsIcon icon={UndoIcon} />
-                            </Button>
-                        }
-                    />
-                    <TooltipContent>{resetLabel}</TooltipContent>
-                </Tooltip>
-            )}
             <FieldControl
                 field={field}
                 id={id}

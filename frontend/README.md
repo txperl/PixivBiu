@@ -118,6 +118,8 @@ Follow buttons use local optimism via `usePropSyncedState`, adopting fresh serve
 
 Settings save themselves, with no Save button: a choice (switch, select, segmented, preset, template dialog's Done, proxy detect) saves as it's picked, and text saves on blur or Enter, with Esc restoring the saved value. `useConfigForm` keeps only unsaved edits as drafts over the view; `createConfigWriter` (`features/settings/config-writer.ts`) sends one key per PATCH, one at a time, so responses can't land out of order and every error shows on its own row, where a rejected value stays until changed. Nothing confirms a save beyond the control itself; only a needed restart or a page-wide failure floats in the restart bar. Settings' `applyView` mirrors adopted saves/resets/refetches into `CONFIG_QUERY_KEY`. Keep that path so consumers such as ranked-search page-size calculation immediately see settings changes. Restart and update flows use `pollUntil` for authoritative catch-up rather than relying only on an SSE edge.
 
+In [SettingsRow](src/pages/settings/components/settings-row.tsx), the reset button sits immediately before the primary control. For settings with multiple lines, render the primary control, additional inputs and notes as grid siblings. Give each extra input and note `col-span-full` so a long message or a wider input leaves the button aligned with the primary control.
+
 ## Events and downloads
 
 `EventStreamProvider` opens EventSource while authenticated, closes it on logout, and exposes topic subscriptions. Use `useRefreshOnReconnect` to refetch after connection establishment/reconnection and `system.resync`. REST remains authoritative.

@@ -45,7 +45,7 @@ export function ControlNote({
             id={id}
             role={role}
             className={cn(
-                "m-0 @lg:max-w-80 text-xs leading-relaxed",
+                "col-span-full m-0 @lg:max-w-80 text-xs leading-relaxed",
                 tone === "error" ? "text-destructive" : "text-muted-foreground",
             )}
         >
@@ -369,7 +369,7 @@ function ProxyControl(props: ControlProps) {
     };
 
     return (
-        <div className="flex @lg:w-auto w-full flex-col @lg:items-end gap-1.5">
+        <>
             <SecretControl
                 {...props}
                 placeholder={m.cfg_pixiv_proxy_none()}
@@ -385,7 +385,7 @@ function ProxyControl(props: ControlProps) {
                 }
             />
             {note && <ControlNote>{note}</ControlNote>}
-        </div>
+        </>
     );
 }
 
@@ -464,7 +464,7 @@ function ImageUpstreamControl({
     };
 
     return (
-        <div className="flex @lg:w-auto w-full flex-col @lg:items-end gap-1.5">
+        <>
             <Select items={items} value={selected} onValueChange={(v) => onSelect(String(v))}>
                 <SelectTrigger
                     id={id}
@@ -497,7 +497,7 @@ function ImageUpstreamControl({
                     aria-invalid={invalid || undefined}
                     aria-describedby={describedBy}
                     placeholder="https://example.com"
-                    className={cn("font-mono", WIDE_WIDTH)}
+                    className={cn("col-span-full font-mono", WIDE_WIDTH)}
                     onChange={(e) => onChange(e.target.value)}
                     onBlur={leave}
                     onKeyDown={textKeys(leave, cancel)}
@@ -506,7 +506,7 @@ function ImageUpstreamControl({
             {selected !== UPSTREAM_OFFICIAL_ITEM && (
                 <ControlNote>{m.settings_image_upstream_mirror_note()}</ControlNote>
             )}
-        </div>
+        </>
     );
 }
 
