@@ -5,8 +5,8 @@ import { cn } from "@/lib/utils";
 // one-line description) on the left, the control on the right, so every
 // control in a card shares one trailing edge. Below the card's @lg container
 // width the name stacks above the control; an `inline` control (a switch)
-// stays beside it. `note` (an error or the control's own note) sits under the
-// control. Backend fields (SettingsField) and local preferences share it.
+// stays beside it. The reset button shares the first row with the control.
+// Extra inputs and notes span both columns so they can't push the button away.
 export function SettingsRow({
     label,
     labelId,
@@ -14,6 +14,7 @@ export function SettingsRow({
     hint,
     hintId,
     inline = false,
+    reset,
     note,
     children,
 }: {
@@ -23,6 +24,7 @@ export function SettingsRow({
     hint?: string;
     hintId?: string;
     inline?: boolean;
+    reset?: ReactNode;
     note?: ReactNode;
     children: ReactNode;
 }) {
@@ -47,7 +49,15 @@ export function SettingsRow({
                     inline ? "shrink-0" : "@lg:w-auto w-full @lg:shrink-0",
                 )}
             >
-                <div className="flex min-h-8 items-center @lg:justify-end gap-1">{children}</div>
+                <div
+                    className={cn(
+                        "grid min-h-8 items-center @lg:justify-items-end gap-x-1 gap-y-1.5",
+                        reset ? "@lg:grid-cols-[1fr_auto] grid-cols-[auto_minmax(0,1fr)]" : "grid-cols-1",
+                    )}
+                >
+                    {reset}
+                    {children}
+                </div>
                 {note}
             </div>
         </div>
